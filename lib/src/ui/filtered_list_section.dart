@@ -511,7 +511,7 @@ class _FilteredListSectionState extends State<FilteredListSection> {
     final phone = WindowSize.fromContext(context) == WindowSize.compact;
     final target = WindowSize.fromContext(context).showsTwoPanes ? Sizes.leafSort : Sizes.touchTarget;
     final read = howLongSince(widget.readAt);
-    final unread = !widget.read || widget.busy && widget.rows.isEmpty;
+    final unread = !widget.read || widget.busy && widget.rows.isEmpty && widget.blocks == null;
     final total = widget.problem != null || unread
         ? 'not read'
         : widget.subtitle ?? counted(widget.rows.length, 'entry', 'entries');

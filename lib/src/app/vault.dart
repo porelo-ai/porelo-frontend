@@ -207,17 +207,29 @@ class Vault extends ChangeNotifier {
   /// **Another machine's answer is forgotten first**, so the button never shows one machine's
   /// store on another machine's title while the new answer is on its way.
   Future<void> lookAt(FleetBackend backend, String machine) async {
-    if (machine != about) {
-      about = machine;
-      state = null;
-      shut = null;
-      devices.forget();
+    _turnTo(machine);
+    await Future.wait(<Future<void>>[look(backend), _lookAtDevices(backend)]);
+  }
+
+  /// Reads only the devices of the machine called [machine], where another reader of [answers] reads the store.
+  Future<void> lookAtDevices(FleetBackend backend, String machine) async {
+    _turnTo(machine);
+    await _lookAtDevices(backend);
+  }
+
+  void _turnTo(String machine) {
+    if (machine == about) return;
+    about = machine;
+    state = null;
+    shut = null;
+    devices.forget();
+  }
+
+  Future<void> _lookAtDevices(FleetBackend backend) async {
+    // A device's key is kept by the machine's node, so one that does not say it enrolls none.
+    if (offeredBy(backend, PoreloFunction.vault) && offeredBy(backend, PoreloFunction.machine)) {
+      await devices.look(backend);
     }
-    await Future.wait(<Future<void>>[
-      look(backend),
-      // A device's key is kept by the machine's node, so one that does not say it enrolls none.
-      if (offeredBy(backend, PoreloFunction.vault) && offeredBy(backend, PoreloFunction.machine)) devices.look(backend),
-    ]);
   }
 
   /// Reads what the store says about itself; a machine that offers no vault is not asked, and none is said to be there.

@@ -24,7 +24,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - *Central forges* is a table: each forge with what it offers (Git, pull requests, builds, issues), and under it each of your keys and tokens there with what its kind can be used for. A forge you reach over https and over ssh is one entry, so the count on the side bar can be lower than before.
-- *Credentials* shows on one page what a machine's work signs in with: what its vault keeps and what lies outside it, with *Destinations* below. *Vault* is no longer an entry of its own in the side bar; its block on the page opens and locks it and names the devices that open it.
+- *Credentials* shows on one page what a machine's work signs in with: what its vault keeps and what lies outside it, with *Destinations* below. *Vault* is no longer an entry of its own in the side bar; its block on the page opens and locks it and names the devices that open it. The page asks its machine once for both, and while it asks again, the list it shows is not called unread.
 - *Remove…* in a credential's row takes it away whole, its description and its secret in the vault, where *Forget* left the secret behind. A file, a variable and a key in the ssh agent stay; a secret that could not be deleted is said to be there still, and its deleting is offered again.
 - *Add a credential* asks in plain words, without *instance*, *adapter* and *system*.
 - A dialog that runs a command in a terminal shows the command only on *Show the command*, and as you would type it.

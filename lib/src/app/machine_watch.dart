@@ -266,9 +266,10 @@ class MachineWatch {
     await of.run(() async {
       switch (section) {
         case MachineSection.credentials:
+          // One answer for the whole page: it is slow on a small machine, and the vault is given what the credentials read.
           await Future.wait([
+            of.vault.lookAtDevices(fleet.backend, machine.name),
             of.connections.lookAt(fleet.backend, machine.name),
-            of.vault.lookAt(fleet.backend, machine.name),
           ]);
         case MachineSection.agents:
           await of.inventory.load(fleet.backend);

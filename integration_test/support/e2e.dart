@@ -362,6 +362,7 @@ Future<void> tapInTheMenuOf(WidgetTester tester, String credential, String id) a
           tester.widget<CommandMenu>(menu).commands.any((each) => each.id == id && each.available),
       what: 'the entry $id of the connections runnable, the machine having answered',
     );
+    await tester.ensureVisible(menu);
     await tester.tap(menu);
     await pumpUntil(tester, () => entry.evaluate().isNotEmpty, what: 'the entry $id in the menu of the connections');
     // Found is not in place: the menu is still growing, and a tap during it lands beside the entry.
