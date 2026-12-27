@@ -84,6 +84,75 @@ esac
     );
   });
 
+  // Harm: a program that was slow to start cannot be told from one that ended; or what is kept hands out a secret.
+  test(
+    'the journal of the account and the times of the starts are kept, and nothing that looks like a secret',
+    () async {
+      aVmWhoseDaemonIsDown();
+      // Put together here, so no file of this repository holds what a scanner takes for a secret.
+      final secrets = [
+        ['gh', 'p_', 'a1B2' * 9].join(),
+        ['github', '_pat_', 'a1B2' * 9].join(),
+        'aB3' * 14,
+        'hunter2',
+        'pa55',
+        'correcthorse',
+        ['MII', 'kept'].join('line'),
+      ];
+      final digest = 'd21bb750' * 8;
+      File('${where.path}/said').writeAsStringSync('''
+porelod listening
+== starts.txt
+porelo: 0.06
+== journal.log
+porelo[7]: image untag $digest
+porelo[7]: pushed with ${secrets[0]} and ${secrets[1]}
+porelo[7]: Authorization: Bearer ${secrets[2]}
+porelo[7]: GET https://someone:${secrets[3]}@forge.example/x
+porelo[7]: password=${secrets[4]} for the vault
+porelo[7]: sent Basic ${secrets[5]}
+-----BEGIN ${'PRIVATE'} KEY-----
+${secrets[6]}
+-----END ${'PRIVATE'} KEY-----
+porelo[7]: the end
+''');
+      standIn('ssh', "cat '${where.path}/said'");
+      File('${where.path}/.lima/porelo/serial.log').writeAsStringSync('it booted\ntoken=${secrets[4]}\n');
+      final ran = await run('lima_evidence.sh', ['porelo', 'build/lima-logs']);
+
+      expect(ran.exitCode, 0, reason: '${ran.stderr}');
+      expect(kept('serial.log'), allOf(startsWith('it booted\n'), isNot(contains(secrets[4]))));
+      expect(kept('porelod.log'), 'porelod listening\n');
+      expect(kept('starts.txt'), 'porelo: 0.06\n');
+      final journal = kept('journal.log');
+      expect(journal, allOf(contains(digest), contains('@forge.example/x'), contains('the end')));
+      for (final secret in secrets) {
+        expect(journal, isNot(contains(secret)));
+      }
+    },
+  );
+
+  // Harm: a long journal is kept without its beginning, where the slow start was.
+  test('all of a long journal is kept', () async {
+    aVmWhoseDaemonIsDown();
+    standIn('journalctl', 'seq 60000');
+    standIn('systemctl', ':');
+    standIn('systemd-analyze', ':');
+    standIn('ssh', 'for said; do :; done; exec bash -c "\$said"');
+    await run('lima_evidence.sh', ['porelo', 'build/lima-logs']);
+    final lines = kept('journal.log').split('\n');
+    expect(lines.first, '1');
+    expect(lines, contains('60000'));
+  });
+
+  // Harm: a VM that says no word leaves an empty file, and nobody sees that it could not be asked.
+  test('a VM that cannot be reached is said in the daemon\'s log', () async {
+    aVmWhoseDaemonIsDown();
+    standIn('ssh', 'exit 255');
+    await run('lima_evidence.sh', ['porelo', 'build/lima-logs']);
+    expect(kept('porelod.log'), contains('ended with 255 0 0'));
+  });
+
   // Harm: the steps that fail for want of the VM hide the one that did not make it.
   test('the verdict names the first step that failed', () async {
     aVmWhoseDaemonIsDown();
