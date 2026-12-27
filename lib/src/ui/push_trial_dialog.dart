@@ -4,6 +4,7 @@ import 'package:porelo_frontend/client.dart';
 import '../app/push_trial.dart';
 import 'dialog_scroll.dart';
 import 'fact_rows.dart';
+import 'field_column.dart';
 import 'tokens.dart';
 
 /// Asks before a trial of [push] starts on [machine], pinned to [commit]: what it is, how far its source is trusted
@@ -66,35 +67,40 @@ class _TrialDialogState extends State<_TrialDialog> {
       content: SizedBox(
         width: Sizes.dialog,
         child: DialogScroll(
-          child: Column(
+          child: FieldColumn(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text(
-                'On ${widget.machine}, a new container is made from the project\'s image, holding $short of '
-                '"${push.subject}", the commit you reviewed. You then work in its shell.',
-                key: const Key('trial-what'),
-              ),
-              const SizedBox(height: Space.small),
-              FactRows(
-                facts: <Fact>[
-                  Fact('Source level', Text(trialSourceLevel(push), key: const Key('trial-source-level'))),
-                  Fact('Risk class', Text(trialRiskClass(push), key: const Key('trial-risk-class'))),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'On ${widget.machine}, a new container is made from the project\'s image, holding $short of '
+                    '"${push.subject}", the commit you reviewed. You then work in its shell.',
+                    key: const Key('trial-what'),
+                  ),
+                  const SizedBox(height: Space.small),
+                  FactRows(
+                    facts: <Fact>[
+                      Fact('Source level', Text(trialSourceLevel(push), key: const Key('trial-source-level'))),
+                      Fact('Risk class', Text(trialRiskClass(push), key: const Key('trial-risk-class'))),
+                    ],
+                  ),
+                  const SizedBox(height: Space.small),
+                  Text(
+                    warning.words,
+                    key: warning.strong ? const Key('trial-warning') : const Key('trial-caution'),
+                    style: warning.strong ? text.titleSmall : null,
+                  ),
+                  const SizedBox(height: Space.small),
+                  Text(
+                    'It has no task secrets or vault credentials and no agent, and, as the machine promises for a '
+                    'no-agent start, no MCP, no right, and nothing it does reaches the gate.',
+                    key: const Key('trial-isolation'),
+                  ),
                 ],
               ),
-              const SizedBox(height: Space.small),
-              Text(
-                warning.words,
-                key: warning.strong ? const Key('trial-warning') : const Key('trial-caution'),
-                style: warning.strong ? text.titleSmall : null,
-              ),
-              const SizedBox(height: Space.small),
-              Text(
-                'It has no task secrets or vault credentials and no agent, and, as the machine promises for a '
-                'no-agent start, no MCP, no right, and nothing it does reaches the gate.',
-                key: const Key('trial-isolation'),
-              ),
-              const SizedBox(height: Space.normal),
               TextField(
                 key: const Key('trial-command'),
                 controller: _command,

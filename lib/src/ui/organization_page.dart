@@ -13,6 +13,7 @@ import '../app/key_recovery.dart' show BackupScope;
 import '../app/organization_source.dart';
 import '../app/shell_model.dart' show OrganizationSection;
 import '../app/shown_text.dart' show oneLineShown;
+import 'field_column.dart';
 import 'choice_field.dart';
 import 'expandable_list_row.dart';
 import '../client/models.dart' show defaultProject;
@@ -1410,102 +1411,112 @@ class _AddressDialogState extends State<_AddressDialog> {
         ? 'Choose another Porelo organization'
         : 'Choose the Porelo organization',
     confirm: widget.creating ? 'Create it' : 'Choose it',
-    body: (context, changed) => Column(
+    body: (context, changed) => FieldColumn(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (widget.creating && widget.replacing)
-          const Text(
-            'Make an empty repository on your forge first: Porelo does not make it. This computer reads one Porelo organization, '
-            'so it will read the new one instead of this one. This one stays on its forge, and you can choose it again.',
-          )
-        else if (widget.creating)
-          const Text(
-            'Make an empty repository on your forge first: Porelo does not make it. Give its address here, and your '
-            'card goes in as its first, and only, owner.',
-          )
-        else if (widget.replacing)
-          const Text(
-            'This computer reads one Porelo organization, so it will read that one instead of this one. An empty repository '
-            'cannot be chosen here: it is filled by Create another Porelo organization…',
-          )
-        else
-          const Text(
-            'An empty repository is not chosen but filled: cancel this and use Create the Porelo organization…',
-          ),
-        const SizedBox(height: Space.small),
-        Text(
-          "A Porelo organization lives in a repository inside ${forgeOrganizationWords(null)}, outside every machine: a machine follows it, and cannot hold it.",
-        ),
-        const SizedBox(height: Space.small),
-        TextField(
-          key: const Key('organization-address'),
-          controller: _address,
-          autofocus: true,
-          decoration: InputDecoration(
-            labelText: "The Porelo organization's repository address",
-            errorText: _holdsCredential(_address.text.trim())
-                ? 'The address only: no password or token, so it stays out of what other programs can read.'
-                : null,
-          ),
-          onChanged: (_) {
-            _asked++;
-            _checking = false;
-            _needs = null;
-            _needsRefused = null;
-            // Chosen for the old address alone.
-            _askWhichAdapter(const []);
-            changed();
-          },
-        ),
-        // Before anything is filed: there it works, and the stop comes only at the first machine.
-        if (widget.creating && _address.text.trim().toLowerCase().startsWith('https://')) ...[
-          const SizedBox(height: Space.small),
-          const Text(
-            'A machine follows a Porelo organization with an ssh key of its own, so no machine can follow an https '
-            'address. If it is to have machines, give the ssh form: git@…',
-            key: Key('organization-https-word'),
-          ),
-        ],
-        if (widget.creating)
-          if (widget.organization.source case final FoundingChecks checks) ...[
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.creating && widget.replacing)
+              const Text(
+                'Make an empty repository on your forge first: Porelo does not make it. This computer reads one '
+                'Porelo organization, so it will read the new one instead of this one. This one stays on its forge, '
+                'and you can choose it again.',
+              )
+            else if (widget.creating)
+              const Text(
+                'Make an empty repository on your forge first: Porelo does not make it. Give its address here, and '
+                'your card goes in as its first, and only, owner.',
+              )
+            else if (widget.replacing)
+              const Text(
+                'This computer reads one Porelo organization, so it will read that one instead of this one. An empty '
+                'repository cannot be chosen here: it is filled by Create another Porelo organization…',
+              )
+            else
+              const Text(
+                'An empty repository is not chosen but filled: cancel this and use Create the Porelo organization…',
+              ),
             const SizedBox(height: Space.small),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                key: const Key('organization-founding-check'),
-                onPressed: _checking || _address.text.trim().isEmpty || _holdsCredential(_address.text.trim())
-                    ? null
-                    : () => unawaited(_check(checks, () => changed())),
-                child: Text(_checking ? 'Asking…' : 'What does creating it need?'),
-              ),
+            Text(
+              'A Porelo organization lives in a repository inside ${forgeOrganizationWords(null)}, outside every '
+              'machine: a machine follows it, and cannot hold it.',
             ),
-            if (_needsRefused case final refused?) Text(refused, key: const Key('organization-founding-refused')),
-            for (final need in _needs ?? const <FoundingNeed>[])
-              Padding(
-                padding: const EdgeInsets.only(top: Space.small),
-                child: Row(
-                  key: ValueKey('organization-founding ${need.name}'),
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(switch (need.state) {
-                      'ready' => Icons.check_circle_outline,
-                      'missing' => Icons.error_outline,
-                      _ => Icons.help_outline,
-                    }, size: Sizes.rowIcon),
-                    const SizedBox(width: Space.small),
-                    Expanded(
-                      child: Text(switch (need.next) {
-                        final next? when next.isNotEmpty => '${need.words} $next',
-                        _ => need.words,
-                      }),
-                    ),
-                  ],
-                ),
-              ),
           ],
+        ),
+        FieldGroup(
+          field: TextField(
+            key: const Key('organization-address'),
+            controller: _address,
+            autofocus: true,
+            decoration: InputDecoration(
+              labelText: "The Porelo organization's repository address",
+              errorText: _holdsCredential(_address.text.trim())
+                  ? 'The address only: no password or token, so it stays out of what other programs can read.'
+                  : null,
+            ),
+            onChanged: (_) {
+              _asked++;
+              _checking = false;
+              _needs = null;
+              _needsRefused = null;
+              // Chosen for the old address alone.
+              _askWhichAdapter(const []);
+              changed();
+            },
+          ),
+          explanation: widget.creating && _address.text.trim().toLowerCase().startsWith('https://')
+              ? const Text(
+                  'A machine follows a Porelo organization with an ssh key of its own, so no machine can follow an '
+                  'https address. If it is to have machines, give the ssh form: git@…',
+                  key: Key('organization-https-word'),
+                )
+              : null,
+        ),
+        if (widget.creating)
+          if (widget.organization.source case final FoundingChecks checks)
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    key: const Key('organization-founding-check'),
+                    onPressed: _checking || _address.text.trim().isEmpty || _holdsCredential(_address.text.trim())
+                        ? null
+                        : () => unawaited(_check(checks, () => changed())),
+                    child: Text(_checking ? 'Asking…' : 'What does creating it need?'),
+                  ),
+                ),
+                if (_needsRefused case final refused?) Text(refused, key: const Key('organization-founding-refused')),
+                for (final need in _needs ?? const <FoundingNeed>[])
+                  Padding(
+                    padding: const EdgeInsets.only(top: Space.small),
+                    child: Row(
+                      key: ValueKey('organization-founding ${need.name}'),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(switch (need.state) {
+                          'ready' => Icons.check_circle_outline,
+                          'missing' => Icons.error_outline,
+                          _ => Icons.help_outline,
+                        }, size: Sizes.rowIcon),
+                        const SizedBox(width: Space.small),
+                        Expanded(
+                          child: Text(switch (need.next) {
+                            final next? when next.isNotEmpty => '${need.words} $next',
+                            _ => need.words,
+                          }),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
         if (_adapters.isNotEmpty) ...[
-          const SizedBox(height: Space.small),
           ChoiceField<String>(
             id: const Key('organization-forge-adapter'),
             label: 'The adapter that serves this forge',
@@ -1680,7 +1691,7 @@ class _KeyDialogState extends State<_KeyDialog> {
               : view == null
               ? 'Make my card'
               : 'Add my card',
-          body: (context, changed) => Column(
+          body: (context, changed) => FieldColumn(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1707,7 +1718,6 @@ class _KeyDialogState extends State<_KeyDialog> {
                 ),
               ] else
                 Text('Login: ${view?.me ?? ''}'),
-              const SizedBox(height: Space.small),
               if (snapshot.hasError)
                 Text('${snapshot.error}')
               else if (snapshot.connectionState != ConnectionState.done)
@@ -1718,34 +1728,35 @@ class _KeyDialogState extends State<_KeyDialog> {
                       ? 'No key is in your ssh agent. Add one to it, then open this again.'
                       : 'Your ssh agent holds no other key. Add the new one to it, then open this again.',
                 )
-              else ...[
-                DropdownButtonFormField<String>(
-                  key: const Key('organization-key'),
-                  isExpanded: true,
-                  initialValue: chosenKey()?.fingerprint,
-                  decoration: const InputDecoration(labelText: 'Your key'),
-                  items: [
-                    for (final key in keys)
-                      DropdownMenuItem(
-                        value: key.fingerprint,
-                        child: Text(
-                          key.label.isEmpty ? key.fingerprint : '${key.fingerprint} (${key.label})',
-                          overflow: TextOverflow.ellipsis,
+              else
+                FieldGroup(
+                  field: DropdownButtonFormField<String>(
+                    key: const Key('organization-key'),
+                    isExpanded: true,
+                    initialValue: chosenKey()?.fingerprint,
+                    decoration: const InputDecoration(labelText: 'Your key'),
+                    items: [
+                      for (final key in keys)
+                        DropdownMenuItem(
+                          value: key.fingerprint,
+                          child: Text(
+                            key.label.isEmpty ? key.fingerprint : '${key.fingerprint} (${key.label})',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                      ),
-                  ],
-                  onChanged: (fingerprint) {
-                    _chosen = fingerprint;
-                    changed();
-                  },
+                    ],
+                    onChanged: (fingerprint) {
+                      _chosen = fingerprint;
+                      changed();
+                    },
+                  ),
+                  explanation: Text(switch (chosenKey()?.vouched) {
+                    true => '$vouchedBy lists this key for ${_me(view)}',
+                    false => '$vouchedBy does not list this key for ${_me(view)}: add it there first.',
+                    null =>
+                      '$vouchedBy could not say whether this key is yours; the organization asks when it is filed.',
+                  }),
                 ),
-                const SizedBox(height: Space.small),
-                Text(switch (chosenKey()?.vouched) {
-                  true => '$vouchedBy lists this key for ${_me(view)}',
-                  false => '$vouchedBy does not list this key for ${_me(view)}: add it there first.',
-                  null => '$vouchedBy could not say whether this key is yours; the organization asks when it is filed.',
-                }),
-              ],
             ],
           ),
           ask: () {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/loopback_carrier.dart' show CarrierBudget;
 import '../../app/settings.dart';
+import '../field_column.dart';
 import '../tokens.dart';
 
 /// Asks how many connections wait ready for each service, starting from what [settings] keeps now. Answers the number,
@@ -18,7 +19,7 @@ Future<int?> askReadyRelays(BuildContext context, Settings settings) {
           title: const Text('Connections held ready'),
           content: SizedBox(
             width: Sizes.dialogNarrow,
-            child: Column(
+            child: FieldColumn(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -26,7 +27,6 @@ Future<int?> askReadyRelays(BuildContext context, Settings settings) {
                   'A press is answered sooner when a connection waits for it. Each one takes about '
                   '${CarrierBudget.megabytesEach} MB on the machine for each service while a page of it is open.',
                 ),
-                const SizedBox(height: Space.normal),
                 TextFormField(
                   initialValue: '${settings.readyRelays}',
                   keyboardType: TextInputType.number,

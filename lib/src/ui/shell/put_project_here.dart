@@ -5,6 +5,7 @@ import '../../app/commands/work.dart' show notWatchedYet;
 import '../../app/machines.dart';
 import '../../app/organization_source.dart';
 import '../choice_field.dart';
+import '../dialog_scroll.dart';
 import '../machine_view.dart' show Highlight;
 import '../organization_dialogs.dart';
 import '../organization_token_words.dart';
@@ -145,7 +146,7 @@ class _ProjectForMachineDialogState extends State<ProjectForMachineDialog> {
         title: Text('Put a project on ${widget.host}'),
         content: SizedBox(
           width: Sizes.dialogSmall,
-          child: SingleChildScrollView(
+          child: DialogScroll(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,

@@ -5,6 +5,7 @@ import 'package:porelo_frontend/client.dart';
 
 import '../app/fleet_backend.dart';
 import '../app/lost_contact.dart';
+import 'field_column.dart';
 import 'dialog_scroll.dart';
 import 'expandable_list_row.dart';
 import 'filtered_list_section.dart';
@@ -160,7 +161,7 @@ class _DestinationsDialogState extends State<DestinationsDialog> {
         if (destinations != null && destinations.isEmpty)
           const Text('No destination is declared on this machine.', key: Key('no-destinations')),
         for (final each in destinations ?? const <Destination>[]) _row(context, each),
-        const SizedBox(height: Space.small),
+        SizedBox(height: draft == null ? Space.small : Space.fieldGroup),
         if (draft == null)
           OutlinedButton.icon(
             key: const Key('add-destination'),
@@ -218,7 +219,7 @@ class _DestinationsDialogState extends State<DestinationsDialog> {
                 alignment: Alignment.centerLeft,
                 child: TextButton(onPressed: () => unawaited(_read()), child: const Text('Try again')),
               ),
-            const SizedBox(height: Space.small),
+            SizedBox(height: draft == null ? Space.small : Space.fieldGroup),
             if (draft == null)
               Align(
                 alignment: Alignment.centerLeft,
@@ -487,7 +488,7 @@ class _DraftFormState extends State<_DraftForm> {
       decoration: InputDecoration(labelText: label),
       onChanged: (_) => setState(() {}),
     );
-    return Column(
+    return FieldColumn(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         field(const Key('destination-name'), 'Name', draft.name),
@@ -496,7 +497,6 @@ class _DraftFormState extends State<_DraftForm> {
         field(const Key('destination-header'), 'The header the key goes in', draft.header),
         field(const Key('destination-prefix'), 'Text before the key in it (optional)', draft.prefix),
         field(const Key('destination-query'), 'Or the URL parameter it goes in instead (optional)', draft.query),
-        const SizedBox(height: Space.small),
         if (_busy) const Text('Asking the machine to check or write this destination… Any failure will appear here.'),
         if (_refused != null)
           Text(

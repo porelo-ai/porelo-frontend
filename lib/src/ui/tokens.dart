@@ -361,6 +361,9 @@ abstract final class Space {
   /// Between rows, and inside a dense control.
   static const normal = Primitives.space3;
 
+  /// Between field groups, beyond the tight space under a field for its own explanation.
+  static const fieldGroup = Primitives.space4;
+
   /// Inside a pane, around its content.
   static const wide = Primitives.space4;
 

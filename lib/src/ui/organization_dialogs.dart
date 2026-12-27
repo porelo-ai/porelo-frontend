@@ -6,6 +6,8 @@ import '../app/commands.dart';
 import '../app/organization_source.dart';
 import 'choice_field.dart';
 import 'command_menu.dart';
+import 'dialog_scroll.dart';
+import 'field_column.dart';
 import 'filtered_list_section.dart';
 import 'organization_token_words.dart';
 import 'placing_project_dialog.dart';
@@ -148,7 +150,7 @@ class _OrganizationChangeDialogState extends State<OrganizationChangeDialog> {
       title: Text(widget.title),
       content: SizedBox(
         width: Sizes.dialogSmall,
-        child: SingleChildScrollView(
+        child: DialogScroll(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -636,7 +638,7 @@ class _OrganizationPersonDialogState extends State<OrganizationPersonDialog> {
       confirm: widget.confirm,
       base: widget.base,
       waitsForItsWrite: widget.waitsForItsWrite,
-      body: (context, changed) => Column(
+      body: (context, changed) => FieldColumn(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -648,24 +650,24 @@ class _OrganizationPersonDialogState extends State<OrganizationPersonDialog> {
               decoration: InputDecoration(labelText: widget.nameLabel, hintText: widget.nameHint),
               onChanged: (_) => changed(),
             ),
-          const SizedBox(height: Space.small),
           // A long list of people or machines narrows as one types.
-          ChoiceField<String>(
-            id: const Key('organization-person'),
-            label: widget.personLabel,
-            helper: widget.helper,
-            value: _person,
-            choices: [
-              for (final login in widget.people ?? [for (final person in view.holdingRoles) person.login])
-                Choice(login, login == view.me ? '$login (you)' : login, id: Key('organization-person $login')),
-            ],
-            onChanged: (person) {
-              _person = person;
-              changed();
-            },
+          FieldGroup(
+            field: ChoiceField<String>(
+              id: const Key('organization-person'),
+              label: widget.personLabel,
+              helper: widget.helper,
+              value: _person,
+              choices: [
+                for (final login in widget.people ?? [for (final person in view.holdingRoles) person.login])
+                  Choice(login, login == view.me ? '$login (you)' : login, id: Key('organization-person $login')),
+              ],
+              onChanged: (person) {
+                _person = person;
+                changed();
+              },
+            ),
+            explanation: Text(widget.words),
           ),
-          const SizedBox(height: Space.small),
-          Text(widget.words),
           ?widget.below?.call(_person, changed),
         ],
       ),

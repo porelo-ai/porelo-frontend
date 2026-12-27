@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'field_column.dart';
 import 'dialog_scroll.dart';
 import 'tokens.dart';
 
@@ -833,12 +834,7 @@ class WizardFrame extends StatelessWidget {
                 child: DialogScroll(
                   key: scrollKey,
                   controller: scrollController,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: Space.normal,
-                    children: children,
-                  ),
+                  child: FieldColumn(children: children),
                 ),
               ),
               if (foot case final foot?)

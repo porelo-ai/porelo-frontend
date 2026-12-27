@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'field_column.dart';
 import 'tokens.dart';
 import 'dialog_scroll.dart';
 
@@ -65,12 +66,11 @@ class _WordsDialogState extends State<WordsDialog> {
     content: SizedBox(
       width: Sizes.dialog,
       child: DialogScroll(
-        child: Column(
+        child: FieldColumn(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             Text(widget.explain, style: Theme.of(context).textTheme.bodySmall),
-            const SizedBox(height: Space.small),
             TextField(
               key: const Key('words'),
               controller: _words,

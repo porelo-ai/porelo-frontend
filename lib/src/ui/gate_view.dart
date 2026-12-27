@@ -12,6 +12,7 @@ import '../app/gate.dart';
 import '../app/makers.dart';
 import '../app/push_trial.dart' show PushTrial, isFullCommit;
 import '../telemetry/press_binding.dart';
+import 'field_column.dart';
 import 'panes.dart';
 import 'reading.dart';
 import 'refused_key.dart';
@@ -1499,25 +1500,37 @@ class _WhichBranchState extends State<_WhichBranch> {
     content: SizedBox(
       width: Sizes.dialogSmall,
       child: DialogScroll(
-        child: Column(
+        child: FieldColumn(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(_destination),
-            const SizedBox(height: Space.small),
-            Text(widget.subject, style: Theme.of(context).textTheme.bodyMedium),
-            if (widget.partlyRead case final partly?) ...<Widget>[
-              const SizedBox(height: Space.small),
-              Text('$partly. Forwarding sends all of it, read or not.', key: const Key('forward-partly-read')),
-            ],
-            const SizedBox(height: Space.normal),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_destination),
+                const SizedBox(height: Space.small),
+                Text(widget.subject, style: Theme.of(context).textTheme.bodyMedium),
+                if (widget.partlyRead case final partly?) ...<Widget>[
+                  const SizedBox(height: Space.small),
+                  Text('$partly. Forwarding sends all of it, read or not.', key: const Key('forward-partly-read')),
+                ],
+              ],
+            ),
             // Chosen from the repository's own where its forge says them, the default first.
             if (_offered.isNotEmpty) ...<Widget>[
               DropdownButtonFormField<String?>(
                 key: const Key('forward-branch'),
                 initialValue: _chosen,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Branch to push to', border: OutlineInputBorder()),
+                decoration: InputDecoration(
+                  labelText: 'Branch to push to',
+                  border: const OutlineInputBorder(),
+                  helperText: _chosen != null && _named == widget.initialBranch && widget.branchSource.isNotEmpty
+                      ? widget.branchSource
+                      : null,
+                  helperMaxLines: 3,
+                ),
                 items: <DropdownMenuItem<String?>>[
                   for (final each in _offered)
                     DropdownMenuItem<String?>(
@@ -1528,7 +1541,6 @@ class _WhichBranchState extends State<_WhichBranch> {
                 ],
                 onChanged: (chosen) => setState(() => _chosen = chosen),
               ),
-              const SizedBox(height: Space.small),
             ],
             if (_chosen == null)
               TextField(
@@ -1538,17 +1550,16 @@ class _WhichBranchState extends State<_WhichBranch> {
                 decoration: InputDecoration(
                   labelText: _offered.isEmpty ? 'Branch to push to' : 'The new branch',
                   hintText: 'e.g. fix-rounding',
+                  helperText: _named == widget.initialBranch && widget.branchSource.isNotEmpty
+                      ? widget.branchSource
+                      : null,
+                  helperMaxLines: 3,
                   border: const OutlineInputBorder(),
                   errorText: whyNotABranch(_branch.text.trim()),
                 ),
                 onChanged: (_) => setState(() {}),
                 onSubmitted: (_) => onEnter(_submit),
               ),
-            if (_named == widget.initialBranch && widget.branchSource.isNotEmpty) ...<Widget>[
-              const SizedBox(height: Space.small),
-              Text(widget.branchSource, style: Theme.of(context).textTheme.bodySmall),
-            ],
-            const SizedBox(height: Space.normal),
             Text(
               'The branch is named rather than guessed.',
               key: const Key('only-thing-that-sends'),

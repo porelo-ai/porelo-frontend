@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:porelo_host/porelo_host.dart';
 
+import 'field_column.dart';
 import 'tokens.dart';
 
 /// Each host feature's name in a sentence, in [hostFeatures]' order.
@@ -144,8 +145,7 @@ class _HostPreparationSettingsFormState extends State<HostPreparationSettingsFor
     children: [
       Form(
         key: _form,
-        child: Column(
-          spacing: Space.small,
+        child: FieldColumn(
           children: [
             for (final entry in {
               'people': (hostPeopleField.label, hostPeopleField.help),

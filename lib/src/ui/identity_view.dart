@@ -12,6 +12,8 @@ import '../app/links.dart';
 import '../app/machines.dart';
 import '../app/run_porelo.dart';
 import '../app/session.dart';
+import 'dialog_scroll.dart';
+import 'field_column.dart';
 import 'pick_a_file.dart';
 import 'tokens.dart';
 import 'unlock_terminal.dart';
@@ -583,10 +585,9 @@ class _KeepassxcFields extends StatelessWidget {
   final VoidCallback onShow;
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => FieldColumn(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const SizedBox(height: Space.small),
       const Text('Porelo makes the key and hands it to KeePassXC; it is never written to a file.'),
       TextField(
         key: const Key('identity-database'),
@@ -604,7 +605,6 @@ class _KeepassxcFields extends StatelessWidget {
           helperText: 'GROUP/NAME of the entry to keep the key in; Porelo names one when empty',
         ),
       ),
-      const SizedBox(height: Space.small),
       FilledButton(
         key: const Key('identity-open-terminal'),
         onPressed: busy ? null : onShow,
@@ -1261,20 +1261,23 @@ class _ProposedCardDialogState extends State<_ProposedCardDialog> {
       title: const Text('Make my card'),
       content: SizedBox(
         width: Sizes.dialog,
-        child: SingleChildScrollView(
-          child: Column(
+        child: DialogScroll(
+          child: FieldColumn(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Wrap(
-                spacing: Space.normal,
-                runSpacing: Space.small,
-                children: [
-                  for (final field in ['login', 'name', 'email', 'key'])
-                    if (!widget.proposal.missing.contains(field) && !widget.proposal.ambiguous.containsKey(field))
-                      _found(field, widget.proposal.values[field]),
-                ],
-              ),
+              if (['login', 'name', 'email', 'key'].any(
+                (field) => !widget.proposal.missing.contains(field) && !widget.proposal.ambiguous.containsKey(field),
+              ))
+                Wrap(
+                  spacing: Space.normal,
+                  runSpacing: Space.small,
+                  children: [
+                    for (final field in ['login', 'name', 'email', 'key'])
+                      if (!widget.proposal.missing.contains(field) && !widget.proposal.ambiguous.containsKey(field))
+                        _found(field, widget.proposal.values[field]),
+                  ],
+                ),
               for (final field in widget.proposal.missing)
                 TextField(
                   key: Key('identity-proposal $field'),
@@ -1444,7 +1447,7 @@ class _FirstStartWizardState extends State<FirstStartWizard> {
       WizardStep(
         title: 'Who you are',
         words: 'Your card names you. Others read these values when they let you into a project or a machine.',
-        panel: (context) => Column(
+        panel: (context) => FieldColumn(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
@@ -1523,7 +1526,7 @@ class _FirstStartWizardState extends State<FirstStartWizard> {
 
   Widget _whichKey(BuildContext context) {
     final keys = _model.keys;
-    return Column(
+    return FieldColumn(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1544,26 +1547,31 @@ class _FirstStartWizardState extends State<FirstStartWizard> {
             ),
           ],
         ),
-        if (_choice.value == _KeyChoice.existing) ...[
-          if (_model.busy) const LinearProgressIndicator(),
-          if (_model.problem case final problem?) Text(problem),
-          if (keys != null && keys.isEmpty) const Text('Your SSH agent serves no key.'),
-          for (final key in keys ?? const <AgentKey>[])
-            ListTile(
-              key: Key('identity-key ${key.fingerprint}'),
-              selected: _chosen.value?.fingerprint == key.fingerprint,
-              title: Text(key.comment.isEmpty ? key.fingerprint : '${key.comment} · ${key.fingerprint}'),
-              subtitle: Text(
-                key.whyNot ??
-                    (key.keyListed == false
-                        ? 'Not listed at your forge yet: add it there first.'
-                        : 'Ed25519, usable for your card.'),
-              ),
-              // An unusable key is shown with its reason and never offered.
-              enabled: key.usable,
-              onTap: () => _chosen.value = key,
-            ),
-        ],
+        if (_choice.value == _KeyChoice.existing)
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (_model.busy) const LinearProgressIndicator(),
+              if (_model.problem case final problem?) Text(problem),
+              if (keys != null && keys.isEmpty) const Text('Your SSH agent serves no key.'),
+              for (final key in keys ?? const <AgentKey>[])
+                ListTile(
+                  key: Key('identity-key ${key.fingerprint}'),
+                  selected: _chosen.value?.fingerprint == key.fingerprint,
+                  title: Text(key.comment.isEmpty ? key.fingerprint : '${key.comment} · ${key.fingerprint}'),
+                  subtitle: Text(
+                    key.whyNot ??
+                        (key.keyListed == false
+                            ? 'Not listed at your forge yet: add it there first.'
+                            : 'Ed25519, usable for your card.'),
+                  ),
+                  // An unusable key is shown with its reason and never offered.
+                  enabled: key.usable,
+                  onTap: () => _chosen.value = key,
+                ),
+            ],
+          ),
         if (_choice.value == _KeyChoice.keepassxc) ...[
           const Text(_firstRunMakesNoCard, key: Key('identity-new-key-first')),
           TextField(

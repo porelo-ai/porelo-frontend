@@ -12,6 +12,7 @@ import '../app/task_parts.dart';
 import '../app/work_held.dart';
 import '../app/missing_credentials.dart' show MissingCredentialWords;
 import '../telemetry/press_binding.dart';
+import 'field_column.dart';
 import 'block_task_elements.dart';
 import 'how_long.dart';
 import 'missing_credentials_view.dart';
@@ -442,7 +443,7 @@ class _WhatItReadsAsState extends State<_WhatItReadsAs> {
     title: const Text('What should this read as?'),
     content: SizedBox(
       width: Sizes.dialogSmall,
-      child: Column(
+      child: FieldColumn(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -453,7 +454,6 @@ class _WhatItReadsAsState extends State<_WhatItReadsAs> {
             key: const Key('name-does-not-move'),
             style: Theme.of(context).textTheme.bodySmall,
           ),
-          const SizedBox(height: Space.normal),
           TextField(
             key: const Key('what-it-reads-as'),
             controller: _caption,

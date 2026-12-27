@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../telemetry/press_binding.dart';
+import 'field_column.dart';
 import 'tokens.dart';
 
 /// One option of a [ChoiceField]: what it is, what it is called, and what choosing it means.
@@ -72,27 +73,19 @@ class ChoiceField<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final chosen = choices.where((each) => each.value == value).firstOrNull;
-    return Padding(
-      padding: const EdgeInsets.only(top: Space.small),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          if (choices.length > filterAbove)
-            _filtered(context, chosen)
-          else
-            // Built afresh when its choices change: a drop-down keeps the value it started with, and one no longer
-            // offered fails it.
-            KeyedSubtree(
-              key: ValueKey<int>(Object.hashAll([for (final each in choices) each.value])),
-              child: _dropDown(chosen),
-            ),
-          if (chosen != null && chosen.means.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: Space.tight),
-              child: Text(chosen.means, key: const Key('choice-means'), style: Theme.of(context).textTheme.bodySmall),
-            ),
-        ],
-      ),
+    final field = choices.length > filterAbove
+        ? _filtered(context, chosen)
+        // Built afresh when its choices change: a drop-down keeps the value it started with, and one no longer
+        // offered fails it.
+        : KeyedSubtree(
+            key: ValueKey<int>(Object.hashAll([for (final each in choices) each.value])),
+            child: _dropDown(chosen),
+          );
+    return FieldGroup(
+      field: field,
+      explanation: chosen != null && chosen.means.isNotEmpty
+          ? Text(chosen.means, key: const Key('choice-means'), style: Theme.of(context).textTheme.bodySmall)
+          : null,
     );
   }
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/narrowing.dart';
+import 'field_column.dart';
 import 'choice_field.dart';
 import 'tokens.dart';
 import 'dialog_scroll.dart';
@@ -62,7 +63,7 @@ class _NarrowingDialogState extends State<NarrowingDialog> {
         content: SizedBox(
           width: Sizes.reachDialog,
           child: DialogScroll(
-            child: Column(
+            child: FieldColumn(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -75,7 +76,6 @@ class _NarrowingDialogState extends State<NarrowingDialog> {
                   key: const Key('stops-new-connections'),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
-                const SizedBox(height: Space.normal),
                 TextField(
                   key: const Key('narrow-names'),
                   controller: _names,
@@ -91,27 +91,31 @@ class _NarrowingDialogState extends State<NarrowingDialog> {
                   ),
                   onChanged: narrowing.ask,
                 ),
-                const SizedBox(height: Space.wide),
-                if (result == null) ...<Widget>[
-                  Text('How far it goes', style: Theme.of(context).textTheme.labelLarge),
-                  const SizedBox(height: Space.tight),
-                  // Nothing preselected, for the daemon's own reason: narrowing only the run
-                  // when somebody meant the project too leaves the next task starting with
-                  // the host still open.
-                  _WhichScope(narrowing: narrowing),
-                ],
-                if (narrowing.problem != null) ...<Widget>[
-                  const SizedBox(height: Space.normal),
-                  _Bad(words: narrowing.problem!, id: const Key('narrow-problem')),
-                ],
-                if (narrowing.preview != null) ...<Widget>[
-                  const SizedBox(height: Space.wide),
-                  _WhatItWouldTake(preview: narrowing.preview!),
-                ],
-                if (result != null) ...<Widget>[
-                  const SizedBox(height: Space.normal),
-                  Text(narrowing.words, key: const Key('narrow-result')),
-                ],
+                if (result == null)
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('How far it goes', style: Theme.of(context).textTheme.labelLarge),
+                      const SizedBox(height: Space.tight),
+                      // Nothing preselected, for the daemon's own reason: narrowing only the run
+                      // when somebody meant the project too leaves the next task starting with
+                      // the host still open.
+                      _WhichScope(narrowing: narrowing),
+                    ],
+                  ),
+                if (narrowing.problem != null || narrowing.preview != null || result != null)
+                  FieldColumn(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (narrowing.problem != null) ...<Widget>[
+                        _Bad(words: narrowing.problem!, id: const Key('narrow-problem')),
+                      ],
+                      if (narrowing.preview != null) ...<Widget>[_WhatItWouldTake(preview: narrowing.preview!)],
+                      if (result != null) ...<Widget>[Text(narrowing.words, key: const Key('narrow-result'))],
+                    ],
+                  ),
               ],
             ),
           ),

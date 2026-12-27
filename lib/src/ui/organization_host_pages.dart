@@ -15,6 +15,7 @@ import '../app/organization_source.dart';
 import '../app/settings.dart';
 import '../app/shell_model.dart' show MachineSection;
 import '../app/tunnel.dart' show Tunnel;
+import 'field_column.dart';
 import 'asking_button.dart';
 import 'command_menu.dart';
 import 'filtered_list_section.dart';
@@ -1852,11 +1853,9 @@ class _HostAddressDialogState extends State<HostAddressDialog> {
     organization: widget.organization,
     title: 'Address and SSH key of ${widget.host.name}',
     confirm: widget.host.hasNoReach ? 'Enter them' : 'Change them',
-    body: (context, changed) => Column(
+    body: (context, changed) => FieldColumn(
       mainAxisSize: MainAxisSize.min,
-      spacing: Space.small,
       children: [
-        const SizedBox.shrink(),
         TextField(
           key: const Key('organization-host-address'),
           controller: _address,
@@ -1890,7 +1889,6 @@ class _HostAddressDialogState extends State<HostAddressDialog> {
             decoration: InputDecoration(labelText: label),
             onChanged: (_) => changed(),
           ),
-        const SizedBox(height: Space.small),
         const Text('Everyone connected to this machine is asked to trust the new key before reaching it again.'),
       ],
     ),

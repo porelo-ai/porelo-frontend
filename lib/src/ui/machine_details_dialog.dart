@@ -5,6 +5,7 @@ import 'package:porelo_host/porelo_host.dart' show HostPreparationSettings;
 
 import '../app/machine_page.dart';
 import '../app/settings.dart';
+import 'field_column.dart';
 import 'dialog_scroll.dart';
 import 'host_preparation_settings.dart';
 import 'how_long.dart';
@@ -142,10 +143,9 @@ class _SetupAgainQuestionState extends State<_SetupAgainQuestion> {
     content: SizedBox(
       width: Sizes.dialogMedium,
       child: DialogScroll(
-        child: Column(
+        child: FieldColumn(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: Space.wide,
           children: [
             const Text(
               'It goes through every step of its setup once more and brings the host to it as it is now. Its projects, '

@@ -11,6 +11,7 @@ import '../app/organization_source.dart';
 import '../app/repository_address.dart';
 import '../app/run_here.dart' show WorkspaceRefused;
 import '../app/settings.dart';
+import 'field_column.dart';
 import 'command_menu.dart';
 import 'filtered_list_section.dart';
 import 'page_explanation.dart';
@@ -1183,7 +1184,7 @@ class _AddRepositoryDialogState extends State<_AddRepositoryDialog> {
     organization: widget.organization,
     title: 'Add a repository to ${widget.view.name}',
     confirm: _showTheEntry,
-    body: (context, changed) => Column(
+    body: (context, changed) => FieldColumn(
       mainAxisSize: MainAxisSize.min,
       children: [
         const Text(_byHandWords),
@@ -1194,7 +1195,6 @@ class _AddRepositoryDialogState extends State<_AddRepositoryDialog> {
           decoration: const InputDecoration(labelText: 'Name', helperText: 'What it is called in this project.'),
           onChanged: (_) => changed(),
         ),
-        const SizedBox(height: Space.small),
         TextField(
           key: const Key('organization-repository-address'),
           controller: _address,

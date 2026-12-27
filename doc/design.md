@@ -572,6 +572,11 @@ The wizard asks one question per page, and a page opens only once the one before
   and what stays with its reason; only a yes removes, and the page then says what went, what stayed and what could not be
   looked at, naming what went without having been shown. Work nobody has looked at is never asked to go with it.
 
+### Fields in a dialog
+
+`FieldColumn` holds a form's fields and its introduction, `Space.fieldGroup` apart. A text that explains one field is that
+field's `helperText`, or stands `Space.tight` under it in a `FieldGroup`; it never stands above the field.
+
 ### Agents & providers
 
 *Install an agent…* installs one of Porelo's agents the machine does not list, by its package manager, with the line shown

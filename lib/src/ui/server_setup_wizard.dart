@@ -7,6 +7,7 @@ import '../app/host_token_sources.dart';
 import '../app/server_first_login.dart';
 import '../app/server_setup.dart';
 import '../telemetry/press_binding.dart';
+import 'field_column.dart';
 import 'command_to_copy.dart';
 import 'following_output.dart';
 import 'host_check_list.dart';
@@ -157,9 +158,8 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
         if (mounted && _setup.accessRead && !_setup.choices.contains(_setup.name)) _setup.name = '';
       });
     }
-    return Column(
+    return FieldColumn(
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: Space.small,
       children: [
         if (choices.isNotEmpty)
           // Its own state reads the first value alone, so another list or choice makes a new field.
@@ -216,9 +216,8 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
     );
   }
 
-  Widget _where(BuildContext context) => Column(
+  Widget _where(BuildContext context) => FieldColumn(
     crossAxisAlignment: CrossAxisAlignment.start,
-    spacing: Space.small,
     children: [
       TextField(
         key: const Key('setup-address'),
@@ -416,29 +415,35 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
   Widget _vmPool(VmPool pool) => Padding(
     key: const Key('host-vm-pool'),
     padding: const EdgeInsets.only(left: Space.wide),
-    child: Column(
+    child: FieldColumn(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Its systems'),
-        for (final system in vmPoolSystems)
-          CheckboxListTile(
-            key: Key('host-vm-pool $system'),
-            contentPadding: EdgeInsets.zero,
-            title: Text(_systemNames[system] ?? system),
-            value: pool.systems.contains(system),
-            // A pool holds at least one system, so its last one stays.
-            onChanged: pool.systems.length == 1 && pool.systems.contains(system)
-                ? null
-                : (value) => _choosePool(
-                    VmPool(
-                      systems: [
-                        for (final each in vmPoolSystems)
-                          if (each == system ? value == true : pool.systems.contains(each)) each,
-                      ],
-                      accounts: pool.accounts,
-                    ),
-                  ),
-          ),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Its systems'),
+            for (final system in vmPoolSystems)
+              CheckboxListTile(
+                key: Key('host-vm-pool $system'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(_systemNames[system] ?? system),
+                value: pool.systems.contains(system),
+                // A pool holds at least one system, so its last one stays.
+                onChanged: pool.systems.length == 1 && pool.systems.contains(system)
+                    ? null
+                    : (value) => _choosePool(
+                        VmPool(
+                          systems: [
+                            for (final each in vmPoolSystems)
+                              if (each == system ? value == true : pool.systems.contains(each)) each,
+                          ],
+                          accounts: pool.accounts,
+                        ),
+                      ),
+              ),
+          ],
+        ),
         Wrap(
           spacing: Space.normal,
           crossAxisAlignment: WrapCrossAlignment.center,

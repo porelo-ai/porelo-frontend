@@ -15,6 +15,7 @@ import '../app/session.dart';
 import '../app/settings.dart';
 import '../app/setup_run.dart';
 import '../app/tunnel.dart';
+import 'field_column.dart';
 import 'host_key_dialog.dart';
 import 'lima_machine.dart';
 import 'new_machine.dart';
@@ -435,7 +436,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
       width: Sizes.dialogMedium,
       child: DialogScroll(
         controller: _scroll,
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: children),
+        child: FieldColumn(children: children),
       ),
     ),
     actions: <Widget>[
@@ -537,7 +538,6 @@ class _AskForAMachineState extends State<_AskForAMachine> {
           ],
         ),
       ),
-      const SizedBox(height: Space.wide),
     ],
     // Always a tooltip, shown only when it has something to say: toggling the wrapper
     // would rebuild the field and take the cursor out of it mid-word.
@@ -561,114 +561,132 @@ class _AskForAMachineState extends State<_AskForAMachine> {
       ),
     ),
     if (widget.only == null && widget.onWindows) ...<Widget>[
-      const SizedBox(height: Space.wide),
-      Text('How to reach it', style: Theme.of(context).textTheme.labelLarge),
-      ChoiceField<MachineKind>(
-        id: const Key('machine-kind-choice'),
-        label: 'How to reach it',
-        value: _kind,
-        onChanged: (chosen) => setState(() => _kind = chosen),
-        choices: <Choice<MachineKind>>[
-          if (!widget.wslLast) _wsl,
-          const Choice(
-            MachineKind.raiseIt,
-            'A Porelo already running on a machine over ssh',
-            id: Key('machine-raise-it'),
-            means:
-                'Reached with Windows OpenSSH and the keys in its agent; a key with a passphrase must be in the agent.',
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        spacing: Space.tight,
+        children: [
+          Text('How to reach it', style: Theme.of(context).textTheme.labelLarge),
+          ChoiceField<MachineKind>(
+            id: const Key('machine-kind-choice'),
+            label: 'How to reach it',
+            value: _kind,
+            onChanged: (chosen) => setState(() => _kind = chosen),
+            choices: <Choice<MachineKind>>[
+              if (!widget.wslLast) _wsl,
+              const Choice(
+                MachineKind.raiseIt,
+                'A Porelo already running on a machine over ssh',
+                id: Key('machine-raise-it'),
+                means:
+                    'Reached with Windows OpenSSH and the keys in its agent; a key with a passphrase must be in '
+                    'the agent.',
+              ),
+              if (widget.wslLast) _wsl,
+            ],
           ),
-          if (widget.wslLast) _wsl,
         ],
       ),
     ],
     if (widget.only == null && !widget.onWindows) ...<Widget>[
-      const SizedBox(height: Space.wide),
-      Text('Are you an administrator there?', style: Theme.of(context).textTheme.labelLarge),
-      ChoiceField<bool>(
-        id: const Key('machine-admin'),
-        label: 'Are you an administrator there?',
-        value: _admin,
-        onChanged: (chosen) => setState(() {
-          _admin = chosen;
-          // A way that sets the machine up is not left chosen once it is not offered.
-          if (chosen == false && _makesAUser) _kind = null;
-        }),
-        choices: const <Choice<bool>>[
-          Choice(
-            true,
-            'Yes: I may run commands as root there',
-            id: Key('machine-admin-yes'),
-            means:
-                'With sudo, or because root logs in. Porelo can be set up there from here, every '
-                'command shown before it runs.',
-          ),
-          Choice(
-            false,
-            'No: somebody else set Porelo up there for me',
-            id: Key('machine-admin-no'),
-            means: 'Only connecting to a Porelo that already runs there is offered.',
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        spacing: Space.tight,
+        children: [
+          Text('Are you an administrator there?', style: Theme.of(context).textTheme.labelLarge),
+          ChoiceField<bool>(
+            id: const Key('machine-admin'),
+            label: 'Are you an administrator there?',
+            value: _admin,
+            onChanged: (chosen) => setState(() {
+              _admin = chosen;
+              // A way that sets the machine up is not left chosen once it is not offered.
+              if (chosen == false && _makesAUser) _kind = null;
+            }),
+            choices: const <Choice<bool>>[
+              Choice(
+                true,
+                'Yes: I may run commands as root there',
+                id: Key('machine-admin-yes'),
+                means:
+                    'With sudo, or because root logs in. Porelo can be set up there from here, every '
+                    'command shown before it runs.',
+              ),
+              Choice(
+                false,
+                'No: somebody else set Porelo up there for me',
+                id: Key('machine-admin-no'),
+                means: 'Only connecting to a Porelo that already runs there is offered.',
+              ),
+            ],
           ),
         ],
       ),
       if (_admin != null) ...<Widget>[
-        const SizedBox(height: Space.normal),
-        Text('How to reach it', style: Theme.of(context).textTheme.labelLarge),
-        ChoiceField<MachineKind>(
-          id: const Key('machine-kind-choice'),
-          label: 'How to reach it',
-          value: _kind,
-          onChanged: (chosen) => setState(() => _kind = chosen),
-          choices: <Choice<MachineKind>>[
-            if (widget.onMac)
-              const Choice(
-                MachineKind.lima,
-                'A Lima VM on this Mac',
-                id: Key('machine-lima'),
-                means:
-                    'Reached over an ssh connection of this window alone, with no open port. Porelo can be set up '
-                    'there from here, every command shown before it runs.',
-              ),
-            const Choice(
-              MachineKind.forwarded,
-              'Something else already connects it',
-              id: Key('machine-already-forwarded'),
-              means:
-                  'Another program already connects this machine’s socket to this computer. '
-                  'This window uses that connection and leaves it running when it closes.',
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          spacing: Space.tight,
+          children: [
+            Text('How to reach it', style: Theme.of(context).textTheme.labelLarge),
+            ChoiceField<MachineKind>(
+              id: const Key('machine-kind-choice'),
+              label: 'How to reach it',
+              value: _kind,
+              onChanged: (chosen) => setState(() => _kind = chosen),
+              choices: <Choice<MachineKind>>[
+                if (widget.onMac)
+                  const Choice(
+                    MachineKind.lima,
+                    'A Lima VM on this Mac',
+                    id: Key('machine-lima'),
+                    means:
+                        'Reached over an ssh connection of this window alone, with no open port. Porelo can be set up '
+                        'there from here, every command shown before it runs.',
+                  ),
+                const Choice(
+                  MachineKind.forwarded,
+                  'Something else already connects it',
+                  id: Key('machine-already-forwarded'),
+                  means:
+                      'Another program already connects this machine’s socket to this computer. '
+                      'This window uses that connection and leaves it running when it closes.',
+                ),
+                const Choice(
+                  MachineKind.raiseIt,
+                  'Connect over ssh for me',
+                  id: Key('machine-raise-it'),
+                  means:
+                      'This window connects over ssh for you and ends the connection when it closes. '
+                      'It never asks for a passphrase: use an agent, and accept the SSH host key '
+                      'once in a shell.',
+                ),
+                if (_admin == true)
+                  const Choice(
+                    MachineKind.newMachine,
+                    'A new machine',
+                    id: Key('machine-new'),
+                    means:
+                        'A server you have, not prepared yet. The wizard makes a key, then logs in as root once to '
+                        'prepare it, showing every command before it runs.',
+                  ),
+                if (_admin == true)
+                  const Choice(
+                    MachineKind.newUser,
+                    'Another user on a machine already prepared',
+                    id: Key('machine-new-user'),
+                    means:
+                        'Its own daemon, tasks and vault, beside the ones there. Root logs in with '
+                        'the key the machine already knows.',
+                  ),
+              ],
             ),
-            const Choice(
-              MachineKind.raiseIt,
-              'Connect over ssh for me',
-              id: Key('machine-raise-it'),
-              means:
-                  'This window connects over ssh for you and ends the connection when it closes. '
-                  'It never asks for a passphrase: use an agent, and accept the SSH host key '
-                  'once in a shell.',
-            ),
-            if (_admin == true)
-              const Choice(
-                MachineKind.newMachine,
-                'A new machine',
-                id: Key('machine-new'),
-                means:
-                    'A server you have, not prepared yet. The wizard makes a key, then logs in as root once to '
-                    'prepare it, showing every command before it runs.',
-              ),
-            if (_admin == true)
-              const Choice(
-                MachineKind.newUser,
-                'Another user on a machine already prepared',
-                id: Key('machine-new-user'),
-                means:
-                    'Its own daemon, tasks and vault, beside the ones there. Root logs in with '
-                    'the key the machine already knows.',
-              ),
           ],
         ),
       ],
     ],
     if (_makesAUser) ...<Widget>[
-      const SizedBox(height: Space.normal),
       TextField(
         key: const Key('work-user-name'),
         controller: _user,
@@ -695,7 +713,6 @@ class _AskForAMachineState extends State<_AskForAMachine> {
   List<Widget> _secondPage(BuildContext context) => <Widget>[
     if (_makesAUser && _run != null)
       NewMachineSteps(run: _run!, onGrew: _showTheEnd, openTerminal: widget.openTerminal),
-    const SizedBox(height: Space.normal),
     if (_raiseIt == true) ...<Widget>[
       TextField(
         controller: _host,
@@ -709,7 +726,6 @@ class _AskForAMachineState extends State<_AskForAMachine> {
           border: OutlineInputBorder(),
         ),
       ),
-      const SizedBox(height: Space.normal),
       TextField(
         controller: _remote,
         key: const Key('machine-remote-socket'),
@@ -723,28 +739,39 @@ class _AskForAMachineState extends State<_AskForAMachine> {
         ),
       ),
     ] else if (_raiseIt == false) ...<Widget>[
-      TextField(
-        controller: _socket,
-        key: const Key('machine-socket'),
-        decoration: const InputDecoration(
-          labelText: 'Forwarded socket',
-          hintText: '/tmp/porelod-remote.sock',
-          border: OutlineInputBorder(),
+      FieldGroup(
+        field: TextField(
+          controller: _socket,
+          key: const Key('machine-socket'),
+          decoration: const InputDecoration(
+            labelText: 'Forwarded socket',
+            hintText: '/tmp/porelod-remote.sock',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        explanation: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.tight,
+          children: [
+            Text('Forward it first, and this opens it:', style: Theme.of(context).textTheme.bodySmall),
+            _Recipe(command: _recipe),
+            Text(
+              'A remote Porelo is its own socket, forwarded — same calls, same replies, same '
+              'code.',
+              key: const Key('how-to-forward'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
         ),
       ),
-      const SizedBox(height: Space.normal),
-      Text('Forward it first, and this opens it:', style: Theme.of(context).textTheme.bodySmall),
-      const SizedBox(height: Space.tight),
-      _Recipe(command: _recipe),
-      const SizedBox(height: Space.normal),
-      Text(
-        'A remote Porelo is its own socket, forwarded — same calls, same replies, same '
-        'code.',
-        key: const Key('how-to-forward'),
-        style: Theme.of(context).textTheme.bodySmall,
-      ),
     ],
-    if (_raiseIt != null && widget.trying != null) ..._trialRow(context),
+    if (_raiseIt != null && widget.trying != null)
+      Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: _trialRow(context),
+      ),
   ];
 
   /// The button that tries it, and what the last try found while the fields still say the same.
@@ -752,7 +779,6 @@ class _AskForAMachineState extends State<_AskForAMachine> {
     final scheme = Theme.of(context).colorScheme;
     final trial = _triedFor == _signature ? _trial : null;
     return <Widget>[
-      const SizedBox(height: Space.normal),
       Row(
         children: <Widget>[
           OutlinedButton.icon(

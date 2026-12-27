@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/merge_by_git.dart' show isBranchName;
+import 'field_column.dart';
 import '../app/repository_names.dart' show fullNameOf;
 import '../app/shown_address.dart';
 import '../app/shown_text.dart';
@@ -298,26 +299,8 @@ class _WaitingChangesDialogState extends State<WaitingChangesDialog> {
     ];
   }
 
-  List<Widget> _keys(PreparedMerge prepared, MergeKey? key, TextStyle? small) => <Widget>[
-    if (prepared.keys.length > 1)
-      DropdownButtonFormField<MergeKey>(
-        key: ValueKey<String>('binding-key ${prepared.preparation}'),
-        isExpanded: true,
-        initialValue: key,
-        decoration: const InputDecoration(labelText: 'The key you sign with'),
-        items: <DropdownMenuItem<MergeKey>>[
-          for (final each in prepared.keys)
-            DropdownMenuItem<MergeKey>(
-              value: each,
-              child: Text(
-                each.comment.isEmpty ? lineWhole(each.fingerprint) : lineWhole(each.comment),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-        ],
-        onChanged: (chosen) => chosen == null ? null : widget.changes.choose(chosen),
-      ),
-    SelectableText(
+  List<Widget> _keys(PreparedMerge prepared, MergeKey? key, TextStyle? small) {
+    final explanation = SelectableText(
       key == null
           ? 'Choose the key to sign with.'
           : 'It will be signed with ${lineWhole(key.type)} ${lineWhole(key.fingerprint)}'
@@ -325,8 +308,33 @@ class _WaitingChangesDialogState extends State<WaitingChangesDialog> {
                 '${key.configured ? ', the key git signs with' : ''}.',
       key: const Key('merge-key'),
       style: small,
-    ),
-  ];
+    );
+    return <Widget>[
+      if (prepared.keys.length > 1)
+        FieldGroup(
+          field: DropdownButtonFormField<MergeKey>(
+            key: ValueKey<String>('binding-key ${prepared.preparation}'),
+            isExpanded: true,
+            initialValue: key,
+            decoration: const InputDecoration(labelText: 'The key you sign with'),
+            items: <DropdownMenuItem<MergeKey>>[
+              for (final each in prepared.keys)
+                DropdownMenuItem<MergeKey>(
+                  value: each,
+                  child: Text(
+                    each.comment.isEmpty ? lineWhole(each.fingerprint) : lineWhole(each.comment),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+            ],
+            onChanged: (chosen) => chosen == null ? null : widget.changes.choose(chosen),
+          ),
+          explanation: explanation,
+        )
+      else
+        explanation,
+    ];
+  }
 }
 
 const _code = TextStyle(fontFamily: 'monospace', fontSize: 12);

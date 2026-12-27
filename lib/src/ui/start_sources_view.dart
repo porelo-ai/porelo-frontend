@@ -11,6 +11,7 @@ import '../app/forge_names.dart' show forgeNameKey;
 import '../app/source_problems.dart';
 import '../app/start_sources.dart';
 import '../app/start_work.dart';
+import 'field_column.dart';
 import 'default_start_view.dart';
 import 'choose_folder_dialog.dart';
 import 'reading.dart';
@@ -762,9 +763,8 @@ class _TheNewCheckoutState extends State<_TheNewCheckout> {
       children: <Widget>[
         LayoutBuilder(
           builder: (context, room) => room.maxWidth < Sizes.sideBySide
-              ? Column(
+              ? FieldColumn(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: Space.small,
                   children: <Widget>[where, if (starting.readsFolders) choose, name],
                 )
               : Row(

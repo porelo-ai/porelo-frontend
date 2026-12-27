@@ -10,6 +10,7 @@ import '../app/start_place.dart';
 import '../app/start_sources.dart';
 import '../app/shown_address.dart' show saidShown;
 import '../app/start_work.dart';
+import 'field_column.dart';
 import 'checkout_subtrees_view.dart';
 import 'choice_field.dart';
 import 'choose_folder_dialog.dart';
@@ -638,7 +639,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
 
   Widget _taskPanel(BuildContext context) {
     final starting = widget.starting;
-    return Column(
+    return FieldColumn(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
@@ -648,10 +649,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             sources: _sources,
             machine: widget.machine.isEmpty ? 'the machine' : widget.machine,
           ),
-          const SizedBox(height: Space.normal),
         ],
         // Required, and filled in from the repository.
-        const SizedBox(height: Space.wide),
         LabelledField(
           label: 'A name for this run',
           child: TextField(
@@ -671,89 +670,96 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             onChanged: starting.callIt,
           ),
         ),
-        const SizedBox(height: Space.wide),
-        Text('Which agent', style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: Space.small),
-        if (starting.busy)
-          const Reading(words: 'Asking the machine what it has…')
-        else if (starting.agents.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: Space.small),
-            child: NoAgentYet(
-              onInstall: widget.onInstallAnAgent == null ? null : () => unawaited(widget.onInstallAnAgent!()),
-              wordsKey: const Key('start-no-agents'),
-            ),
-          ),
-        _SideBySide(
-          first: starting.busy || starting.agents.isEmpty
-              ? null
-              : DropdownButtonFormField<String>(
-                  key: const Key('start-agent'),
-                  initialValue: starting.agent,
-                  isExpanded: true,
-                  itemHeight: null,
-                  decoration: const InputDecoration(border: OutlineInputBorder()),
-                  selectedItemBuilder: (context) => <Widget>[
-                    Text(starting.machineMayChoose ? 'The machine chooses' : 'Choose an agent'),
-                    for (final agent in starting.agentsInOrder) Text(_nameOf(agent), overflow: TextOverflow.ellipsis),
-                  ],
-                  items: <DropdownMenuItem<String>>[
-                    const DropdownMenuItem<String>(child: Text('The machine chooses')),
-                    for (final agent in starting.agentsInOrder)
-                      DropdownMenuItem<String>(
-                        value: agent.name,
-                        child: StartAgentChoice(agent: agent, foundSignedIn: starting.foundSignedIn(agent)),
-                      ),
-                  ],
-                  onChanged: starting.chooseAgent,
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.tight,
+          children: [
+            Text('Which agent', style: Theme.of(context).textTheme.titleSmall),
+            if (starting.busy)
+              const Reading(words: 'Asking the machine what it has…')
+            else if (starting.agents.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: Space.small),
+                child: NoAgentYet(
+                  onInstall: widget.onInstallAnAgent == null ? null : () => unawaited(widget.onInstallAnAgent!()),
+                  wordsKey: const Key('start-no-agents'),
                 ),
-          second: StartModelField(
-            fieldKey: const Key('start-model'),
-            controller: _modelShown(starting.model),
-            onChanged: starting.chooseModel,
-          ),
-        ),
-        // Shown, never dropped: an agent missing from a list looks exactly like one
-        // that was never installed, and only one of those is worth fixing.
-        for (final failure in starting.failures.entries)
-          Padding(
-            padding: const EdgeInsets.only(top: Space.tight),
-            child: Text(
-              '${failure.key} could not be read: ${failure.value}',
-              key: const Key('start-agent-failure'),
-              style: Theme.of(context).textTheme.bodySmall,
+              ),
+            _SideBySide(
+              first: starting.busy || starting.agents.isEmpty
+                  ? null
+                  : DropdownButtonFormField<String>(
+                      key: const Key('start-agent'),
+                      initialValue: starting.agent,
+                      isExpanded: true,
+                      itemHeight: null,
+                      decoration: const InputDecoration(border: OutlineInputBorder()),
+                      selectedItemBuilder: (context) => <Widget>[
+                        Text(starting.machineMayChoose ? 'The machine chooses' : 'Choose an agent'),
+                        for (final agent in starting.agentsInOrder)
+                          Text(_nameOf(agent), overflow: TextOverflow.ellipsis),
+                      ],
+                      items: <DropdownMenuItem<String>>[
+                        const DropdownMenuItem<String>(child: Text('The machine chooses')),
+                        for (final agent in starting.agentsInOrder)
+                          DropdownMenuItem<String>(
+                            value: agent.name,
+                            child: StartAgentChoice(agent: agent, foundSignedIn: starting.foundSignedIn(agent)),
+                          ),
+                      ],
+                      onChanged: starting.chooseAgent,
+                    ),
+              second: FieldGroup(
+                field: StartModelField(
+                  fieldKey: const Key('start-model'),
+                  controller: _modelShown(starting.model),
+                  onChanged: starting.chooseModel,
+                ),
+                explanation: Stack(
+                  children: <Widget>[
+                    // The longest words keep room until the machine answers, so the fields below stay in place.
+                    Visibility(
+                      visible: false,
+                      maintainState: true,
+                      maintainAnimation: true,
+                      maintainSize: true,
+                      child: Text(StartWork.modelHelpBefore, style: Theme.of(context).textTheme.bodySmall),
+                    ),
+                    Text(
+                      starting.modelHelp,
+                      key: const Key('start-model-help'),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-        // The provider's default is filled in once the machine says which provider runs; sent only
-        // when it holds one.
-        Padding(
-          padding: const EdgeInsets.only(top: Space.tight),
-          child: Stack(
-            children: <Widget>[
-              // Keeps the room of the longest words, which stand here until the machine has answered: the fields below
-              // stay where they are when shorter ones take their place.
-              Visibility(
-                visible: false,
-                maintainState: true,
-                maintainAnimation: true,
-                maintainSize: true,
-                child: Text(StartWork.modelHelpBefore, style: Theme.of(context).textTheme.bodySmall),
+            // Shown, never dropped: an agent missing from a list looks exactly like one
+            // that was never installed, and only one of those is worth fixing.
+            for (final failure in starting.failures.entries)
+              Padding(
+                padding: const EdgeInsets.only(top: Space.tight),
+                child: Text(
+                  '${failure.key} could not be read: ${failure.value}',
+                  key: const Key('start-agent-failure'),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
               ),
-              Text(
-                starting.modelHelp,
-                key: const Key('start-model-help'),
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-            ],
-          ),
+          ],
         ),
-        const SizedBox(height: Space.wide),
-        Text('How you are involved', style: Theme.of(context).textTheme.titleSmall),
-        _WhichMode(starting: starting),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: Space.tight,
+          children: [
+            Text('How you are involved', style: Theme.of(context).textTheme.titleSmall),
+            _WhichMode(starting: starting),
+          ],
+        ),
         // Only where it belongs: a greyed box for the two ways a person drives took the
         // room the start's buttons needed on a small window.
         if (starting.takesAPrompt) ...<Widget>[
-          const SizedBox(height: Space.normal),
           TextField(
             key: const Key('start-prompt'),
             controller: _prompt,
@@ -766,7 +772,6 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             ),
             onChanged: starting.ask,
           ),
-          const SizedBox(height: Space.normal),
           TextField(
             key: const Key('start-minutes'),
             controller: _minutesShown(starting.minutesText),
@@ -923,7 +928,7 @@ class _SideBySide extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, room) => first == null || room.maxWidth < Sizes.sideBySide
-        ? Column(spacing: Space.normal, children: <Widget>[?first, second])
+        ? FieldColumn(children: <Widget>[?first, second])
         : Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: Space.normal,

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/widening.dart';
+import 'field_column.dart';
 import 'choice_field.dart';
 import 'tokens.dart';
 import 'dialog_scroll.dart';
@@ -66,7 +67,7 @@ class _WideningDialogState extends State<WideningDialog> {
         content: SizedBox(
           width: Sizes.reachDialog,
           child: DialogScroll(
-            child: Column(
+            child: FieldColumn(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
@@ -75,7 +76,6 @@ class _WideningDialogState extends State<WideningDialog> {
                   'connection it attempts.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
-                const SizedBox(height: Space.normal),
                 TextField(
                   key: const Key('widen-names'),
                   controller: _names,
@@ -91,32 +91,37 @@ class _WideningDialogState extends State<WideningDialog> {
                   ),
                   onChanged: widening.ask,
                 ),
-                const SizedBox(height: Space.wide),
-                if (result == null) ...<Widget>[
-                  Text('How far it goes', style: Theme.of(context).textTheme.labelLarge),
-                  const SizedBox(height: Space.tight),
-                  // Nothing is preselected, deliberately. The daemon refuses a call with no
-                  // scope rather than picking one, and the reason is the same here: these are
-                  // two different intentions, not a setting with a sensible default.
-                  _WhichScope(widening: widening),
-                ],
-                if (widening.problem != null) ...<Widget>[
-                  const SizedBox(height: Space.normal),
-                  _Bad(words: widening.problem!, id: const Key('widen-problem')),
-                ],
-                // A preview the machine refused is an answer, not a list of what it would grant:
-                // drawn as the refusal, with nothing left to grant.
-                if (widening.preview != null && refused) ...<Widget>[
-                  const SizedBox(height: Space.wide),
-                  _WhatItDid(result: widening.preview!, scope: widening.scope),
-                ] else if (widening.preview != null) ...<Widget>[
-                  const SizedBox(height: Space.wide),
-                  _WhatItWouldGrant(preview: widening.preview!, scope: widening.scope),
-                ],
-                if (result != null) ...<Widget>[
-                  const SizedBox(height: Space.normal),
-                  _WhatItDid(result: result, scope: widening.scope),
-                ],
+                if (result == null)
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('How far it goes', style: Theme.of(context).textTheme.labelLarge),
+                      const SizedBox(height: Space.tight),
+                      // Nothing is preselected, deliberately. The daemon refuses a call with no
+                      // scope rather than picking one, and the reason is the same here: these are
+                      // two different intentions, not a setting with a sensible default.
+                      _WhichScope(widening: widening),
+                    ],
+                  ),
+                if (widening.problem != null || widening.preview != null || result != null)
+                  FieldColumn(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (widening.problem != null) ...<Widget>[
+                        _Bad(words: widening.problem!, id: const Key('widen-problem')),
+                      ],
+                      // A preview the machine refused is an answer, not a list of what it would grant:
+                      // drawn as the refusal, with nothing left to grant.
+                      if (widening.preview != null && refused) ...<Widget>[
+                        _WhatItDid(result: widening.preview!, scope: widening.scope),
+                      ] else if (widening.preview != null) ...<Widget>[
+                        _WhatItWouldGrant(preview: widening.preview!, scope: widening.scope),
+                      ],
+                      if (result != null) ...<Widget>[_WhatItDid(result: result, scope: widening.scope)],
+                    ],
+                  ),
               ],
             ),
           ),

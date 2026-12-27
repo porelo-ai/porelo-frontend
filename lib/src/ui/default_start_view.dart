@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../app/default_sources.dart';
 import '../app/shown_address.dart';
+import 'field_column.dart';
 import 'reading.dart';
 import 'start_parts.dart';
 import 'tokens.dart';
@@ -54,10 +55,9 @@ class _DefaultStartPanelState extends State<DefaultStartPanel> {
     builder: (context, _) {
       final sources = widget.sources;
       final scheme = Theme.of(context).colorScheme;
-      return Column(
+      return FieldColumn(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: Space.small,
         children: <Widget>[
           if (sources.problem case final problem? when sources.speaksOfThis)
             Text(
@@ -182,7 +182,6 @@ class _DefaultStartPanelState extends State<DefaultStartPanel> {
         )
       else
         _itsAddress(),
-      const SizedBox(height: Space.tight),
       _itsName(),
     ];
   }
