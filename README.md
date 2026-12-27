@@ -4,8 +4,8 @@
 
 > **Crazy chicken - just hatched.** Interfaces, formats and even the purpose may change any day. Use it only to try ideas, never to build on.
 
-The desktop interface for [Porelo](https://github.com/porelo-ai/porelo), on Linux and on Windows: it does
-what Porelo's command line does, without a terminal.
+The desktop interface for [Porelo](https://github.com/porelo-ai/porelo), on Linux, on Windows and on a
+Mac: it does what Porelo's command line does, without a terminal.
 
 - **Every machine in one window**: this computer, machines reached over ssh, and on Windows a WSL
   distribution.
@@ -23,12 +23,11 @@ or drop it. Nothing it did leaves the server before you say so.
 
 ## Install
 
-On Linux, the `porelo-frontend` package from the same package repository as Porelo itself, for Debian,
-Ubuntu and Fedora. How to add the repository, and the first steps after installing, are on the
-[chapter's page](https://porelo-ai.github.io/frontend/).
+Each system has a page of its own, from nothing to the running app:
 
-On Windows, a ZIP or an MSIX from [the Windows section](https://porelo-ai.github.io/frontend/#windows) of
-the chapter's page, with how to check it before unpacking.
+- [Linux](https://porelo-ai.github.io/frontend/linux/): Ubuntu, Debian and Fedora
+- [Windows](https://porelo-ai.github.io/frontend/windows/)
+- [macOS](https://porelo-ai.github.io/frontend/macos/): a Mac with Apple silicon
 
 ## How it works
 

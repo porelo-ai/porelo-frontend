@@ -1,0 +1,82 @@
+# Porelo on Linux
+
+You have a computer with Ubuntu 26.04, Debian 13, Fedora 43 or Fedora 44 and want to see an agent work on it.
+
+This page takes you there in this order:
+
+1. [Install the app](#1-install-the-app) from Porelo's package repository.
+2. [Let work run on this computer](#2-let-work-run-on-this-computer).
+3. [Open the app](#3-open-the-app).
+
+## 1. Install the app
+
+The commands ask for your password, since they install packages.
+
+### Ubuntu and Debian
+
+First the tool that fetches the repository's key:
+
+```bash
+sudo apt update && sudo apt install -y curl
+```
+
+Then the key, the repository and the app:
+
+```bash
+curl -fsSL https://fuinorg.jfrog.io/artifactory/api/security/keypair/porelo-packages/public \
+  | sudo tee /usr/share/keyrings/porelo.asc > /dev/null
+echo "deb [signed-by=/usr/share/keyrings/porelo.asc] https://fuinorg.jfrog.io/artifactory/porelo-dist-deb releases main" \
+  | sudo tee /etc/apt/sources.list.d/porelo.list
+sudo apt update && sudo apt install porelo-frontend
+```
+
+### Fedora
+
+```bash
+sudo tee /etc/yum.repos.d/porelo.repo > /dev/null <<'REPO'
+[porelo]
+name=Porelo
+baseurl=https://fuinorg.jfrog.io/artifactory/porelo-dist-rpm/releases
+enabled=1
+gpgcheck=0
+REPO
+sudo dnf install porelo-frontend
+```
+
+The repository's index is signed, not each package, so there is no package signature to check.
+
+## 2. Let work run on this computer
+
+You can skip this part if you only want to watch and drive other machines over ssh.
+
+1. Install Porelo itself and an agent, here Claude Code. On Ubuntu and Debian:
+
+    ```bash
+    sudo apt install porelo porelo-agent-claude
+    ```
+
+    On Fedora:
+
+    ```bash
+    sudo dnf install porelo porelo-agent-claude
+    ```
+
+2. Set it up for your account, without `sudo`:
+
+    ```bash
+    porelo setup
+    ```
+
+    It asks twice for a passphrase. It opens Porelo's vault, where your sign-ins are kept. Nobody can read it back to
+    you, so keep it in your password manager.
+
+[Porelo's own first steps](https://porelo-ai.github.io/core/getting-started/) name the other agents and what to do when
+a check fails.
+
+## 3. Open the app
+
+Open *Porelo Control Tower* among your applications, and go on with the [first steps](index.md#first-steps).
+
+A newer version comes with your system's updates.
+
+In detail: [Design](design.md).
