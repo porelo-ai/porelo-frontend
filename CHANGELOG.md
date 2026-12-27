@@ -227,6 +227,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- On a Mac the app shows Porelo's icon, where it showed Flutter's.
 - A sign-in that renews itself with its next use is no longer marked as ended.
 - On a slow machine or connection, a task's terminal no longer puts characters nobody typed, such as `[?1;2c`, into the agent's input line when it is opened.
 - Where a server of your organization answers with another SSH host key than its card names, the window says so, and that a Machine Admin files a key changed on purpose with *Change address and key…*. It told you to run `porelo-host up` again, which does not help there.
