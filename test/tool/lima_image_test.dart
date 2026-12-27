@@ -60,7 +60,7 @@ void main() {
     expect(kept.existsSync(), isFalse);
   });
 
-  // Harm: the kept image hides that its address is gone, or an outage of the server turns the Build red.
+  // Harm: the kept image hides that its address is gone, or an outage of the server turns the job red.
   test('an address that is gone is red, and one that does not answer is only said', () async {
     for (final gone in ['404', '410']) {
       expect((await run('check', answers: gone)).exitCode, 1, reason: gone);

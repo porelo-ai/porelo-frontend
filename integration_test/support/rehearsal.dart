@@ -433,7 +433,7 @@ Future<void> keepAPicture(WidgetTester tester, String named) async {
     final bounds = layer is TransformLayer && layer.transform != null
         ? MatrixUtils.transformRect(layer.transform!, whole)
         : whole;
-    final image = await layer.toImage(bounds);
+    final image = await layer.toImage(bounds).timeout(const Duration(seconds: 20));
     final png = await image.toByteData(format: ui.ImageByteFormat.png);
     if (png == null) return;
     await Directory(into).create(recursive: true);

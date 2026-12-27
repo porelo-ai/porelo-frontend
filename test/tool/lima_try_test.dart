@@ -1,12 +1,15 @@
 @Tags(<String>['linux', 'tool'])
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yaml/yaml.dart';
 
-/// What the Build's job against a Lima VM does around its test: `tool/lima_try.sh`, `tool/lima_evidence.sh`,
+import '../../integration_test/support/e2e.dart' show aFrame;
+
+/// What the nightly job against a Lima VM does around its test: `tool/lima_try.sh`, `tool/lima_evidence.sh`,
 /// `tool/lima_within.sh` and `tool/lima_outside.sh`, with stand-ins for `limactl` and `ssh`.
 ///
 /// Linux only: the job that calls them runs on macOS, and their Bash is held to what both have.
@@ -22,6 +25,9 @@ void main() {
       ..writeAsStringSync('#!/bin/bash\n$body');
     Process.runSync('chmod', ['755', file.path]);
   }
+
+  // Notes how it was called, then runs the command it was given, as the Mac's own does.
+  setUp(() => standIn('caffeinate', 'echo "caffeinate \$1" >> "\$HOME/awake"; shift; exec "\$@"\n'));
 
   /// A VM that runs and whose daemon does not answer until it is started; every call is noted in `asked`, in order.
   void aVmWhoseDaemonIsDown() {
@@ -212,6 +218,76 @@ asked shown; touch "$LIMA_TEST_MARKS/typing"; asked hidden; exit 1''',
     expect(File('${where.path}/build/lima-logs/try-1/hidden.png').existsSync(), isFalse);
   });
 
+  // Harm: the Mac's display sleeps, the window gets no frame, and nothing tells it from a fault of the app.
+  test('the Mac is kept awake, and a window without a frame is named with how the Mac stood', () async {
+    standIn('limactl', 'exit 1\n');
+    standIn('screencapture', 'echo picture > "\$2"\n');
+    standIn('pmset', 'echo "Display is turned off, password=hunter2 (\$2)"\n');
+    standIn('sample', 'echo "Call graph of \$1"\n');
+    final ran = await run('lima_try.sh', [
+      '900',
+      '--',
+      'bash',
+      '-c',
+      'echo "no frame came to the window within 60 s"; '
+          r'for i in {1..20}; do [ -e "$PORELO_REHEARSAL_SHOTS/still.png" ] && break; sleep 1; done; exit 1',
+    ]);
+    expect(File('${where.path}/awake').readAsLinesSync(), ['caffeinate -dimsu']);
+    expect(ran.stdout, contains('::error title=Not told::the Mac gave the window no frame'));
+    expect(kept('try-1/still.png'), 'picture\n');
+    expect(kept('try-1/sample.txt'), 'Call graph of porelo_frontend\n');
+    expect(
+      kept('try-1/power.log'),
+      allOf(contains('(assertions)'), contains('Display is turned off'), isNot(contains('hunter2'))),
+    );
+  });
+
+  // Harm: the test ends at once, and what would tell why is cut off while the verdict still names it.
+  for (final after in ['0', '3']) {
+    test('a test that ends $after s after it missed a frame leaves all of how the Mac stood', () async {
+      standIn('limactl', 'exit 1\n');
+      standIn('screencapture', 'sleep 1; echo picture > "\$2"\n');
+      standIn('pmset', 'echo "Display is turned off (\$2)"\n');
+      standIn('sample', 'sleep 4; echo "Call graph of \$1"\n');
+      await run('lima_try.sh', [
+        '900',
+        '--',
+        'bash',
+        '-c',
+        'echo "no frame came to the window within 60 s"; sleep $after; exit 1',
+      ]);
+      expect(kept('try-1/sample.txt'), 'Call graph of porelo_frontend\n');
+      expect(kept('try-1/power.log'), contains('(log)'));
+      expect(kept('try-1/still.png'), 'picture\n');
+    });
+  }
+
+  // Harm: a test that says nothing is ended, and what it waited for is gone with it.
+  test('a test that stands still without a word leaves how the Mac stood, and no picture of a passphrase', () async {
+    standIn('limactl', 'exit 1\n');
+    standIn('screencapture', 'echo picture > "\$2"\n');
+    standIn('pmset', 'echo "Display is on"\n');
+    standIn('sample', 'echo "Call graph"\n');
+    await run(
+      'lima_try.sh',
+      ['900', '--', 'bash', '-c', r'touch "$LIMA_TEST_MARKS/typing"; sleep 8; exit 1'],
+      environment: {'LIMA_TEST_STILL': '3'},
+    );
+    expect(kept('try-1/sample.txt'), 'Call graph\n');
+    expect(File('${where.path}/build/lima-logs/try-1/still.png').existsSync(), isFalse);
+  });
+
+  // Harm: the test waits for a frame without end, or says it in words the script does not know.
+  test('a frame that does not come fails the step in the words the script looks for', () async {
+    final looked = RegExp("grep -q '([^']+)' \"\\\$1/test.log\"")
+        .firstMatch(File('tool/lima_try.sh').readAsStringSync())![1]!;
+    await expectLater(
+      aFrame(() => Completer<void>().future, within: const Duration(milliseconds: 20)),
+      throwsA(isA<TestFailure>().having((failed) => failed.message, 'message', contains(looked))),
+    );
+    await aFrame(() async {});
+  });
+
   // Harm: a second try begun without the time for one ends red for the clock, and hides why the first failed.
   test('a fault of the runner is tried once more, only where time for a whole try is left', () async {
     standIn('limactl', 'exit 1\n');
@@ -272,8 +348,8 @@ asked shown; touch "$LIMA_TEST_MARKS/typing"; asked hidden; exit 1''',
 
   // Harm: a step before the test takes so long that the job ends before a failure is explained and its logs are kept.
   test('the limits of its steps fit into the job', () {
-    final build = loadYaml(File('.github/workflows/build.yml').readAsStringSync()) as YamlMap;
-    final job = (build['jobs'] as YamlMap)['lima'] as YamlMap;
+    final nightly = loadYaml(File('.github/workflows/lima.yml').readAsStringSync()) as YamlMap;
+    final job = (nightly['jobs'] as YamlMap)['lima'] as YamlMap;
     final steps = (job['steps'] as YamlList).cast<YamlMap>();
     final limits = [for (final step in steps) step['timeout-minutes'] as int];
     expect(limits.reduce((a, b) => a + b), lessThanOrEqualTo(job['timeout-minutes'] as int));

@@ -67,7 +67,7 @@ void _asLargeAsItOpens(WidgetTester tester) {
 Future<PoreloApp> showTheInterface(WidgetTester tester) async {
   _asLargeAsItOpens(tester);
   final interface = await app.porelo();
-  await tester.pumpWidget(interface);
+  await aFrame(() => tester.pumpWidget(interface));
   await pumpUntil(tester, () => find.byKey(const Key('shell-rail')).evaluate().isNotEmpty);
   return interface;
 }
@@ -165,8 +165,19 @@ Future<void> toTheMachines(WidgetTester tester) async {
 /// Real time, not fake: the machine is real, and only waiting lets its answers arrive.
 Future<void> pumpFor(WidgetTester tester, [Duration wait = const Duration(milliseconds: 300)]) async {
   await Future<void>.delayed(wait);
-  await tester.pump();
+  await aFrame(tester.pump);
 }
+
+/// Waits for the frame [pump] asks for, [within] at most: a computer whose display sleeps gives a window none, and the
+/// test would wait without a word. The words are those tool/lima_try.sh looks for.
+Future<void> aFrame(Future<void> Function() pump, {Duration within = const Duration(minutes: 1)}) => pump().timeout(
+  within,
+  onTimeout: () {
+    final said = 'no frame came to the window within ${within.inSeconds} s';
+    debugPrint(said);
+    fail(said);
+  },
+);
 
 /// Pumps until [key] is on screen: the next page or menu, drawn when the window gets to it.
 Future<void> pumpUntilShown(WidgetTester tester, Key key) =>
@@ -195,7 +206,7 @@ Future<void> switchTo(WidgetTester tester, String name) async {
   await toTheMachines(tester);
   final entry = machineEntry(name);
   await tester.ensureVisible(entry.first);
-  await tester.pump();
+  await aFrame(tester.pump);
   await tester.tap(entry.first);
   await pumpFor(tester);
 }
@@ -277,7 +288,7 @@ Future<void> watchAnotherMachine(WidgetTester tester) async {
 /// the field keeps a copy of every entry for its width, and a tap on that copy chooses nothing.
 Future<void> choose(WidgetTester tester, String field, String choice) async {
   await tester.ensureVisible(find.byKey(Key(field)));
-  await tester.pump();
+  await aFrame(tester.pump);
   await tester.tap(find.byKey(Key(field)));
   await pumpFor(tester);
   await tester.tap(find.descendant(of: find.byKey(Key(choice)).last, matching: find.byType(Text)));
@@ -335,10 +346,10 @@ Future<void> enterTheInstance(WidgetTester tester, String match) async {
     find.byKey(const Key('connection-address')),
     '${uri.scheme}://${uri.host}${uri.hasPort ? ':${uri.port}' : ''}/',
   );
-  await tester.pump();
+  await aFrame(tester.pump);
   final path = uri.path.replaceAll(RegExp(r'^/+'), '');
   if (path.isNotEmpty) await tester.enterText(find.byKey(const Key('connection-path')), path);
-  await tester.pump();
+  await aFrame(tester.pump);
 }
 
 /// The record of [kind] the machine lists for [match], an instance's address with its path, or null.

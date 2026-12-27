@@ -1,0 +1,167 @@
+name: Lima
+
+# The window against a Lima VM it sets up itself, on a Mac with an Intel processor, since GitHub's runners with Apple's
+# chip start no VM. Apart from the Build, so a slow or silent runner turns no push red: a red run holds nothing back.
+#
+# - **Once a night**, on main's newest commit, apart from the hours of the other nightly workflows.
+# - **By hand**, on the branch chosen.
+# - **For a release tag** `v*`.
+#
+# It uses no secret and publishes nothing. What tells why a run failed is kept as its artifact `lima-logs`.
+on:
+    schedule:
+        - cron: '47 4 * * *'
+    workflow_dispatch:
+    push:
+        tags: ['v*']
+
+permissions:
+    contents: read
+
+# The snapshot repository Maven reads besides Sonatype's (settings.xml) is a forge's own, named by this variable, which
+# is empty on GitHub.
+env:
+    MAVEN_SNAPSHOTS_URL: ${{ vars.MAVEN_SNAPSHOTS_URL }}
+
+jobs:
+    lima:
+        name: The window sets Porelo up in a Lima VM
+        # Only where the build goes out: a host has no macOS runner, so a job there would wait for ever.
+        if: vars.PORELO_PUBLISH == 'true'
+        runs-on: macos-15-intel
+        # The steps' limits add up to it, those that tell why a failure was and keep its logs among them, so none of these
+        # is cut off by what came before. Before the test each has at most twice what it was measured to take.
+        timeout-minutes: 65
+        env:
+            DEFINITION: lib/src/app/lima_setup.dart
+        steps:
+            # Without the job's token in .git/config: nothing here pushes with git.
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+              timeout-minutes: 1
+              with:
+                  persist-credentials: false
+
+            # Not kept in GitHub's cache, which holds 10 GB for the whole repository: the archive alone has 2.3.
+            - name: The pinned Flutter SDK for Intel
+              id: sdk
+              timeout-minutes: 5
+              run: |
+                  . .github/actions/porelo-fetch/pinned.sh
+                  printf '| Part | Time |\n|---|---|\n' >> "$GITHUB_STEP_SUMMARY"
+                  began=$SECONDS
+                  read -r url sha256 <tool/pins/flutter-macos-intel
+                  pinned_fetch "$url" "$sha256" "$RUNNER_TEMP/flutter.zip"
+                  unzip -q "$RUNNER_TEMP/flutter.zip" -d "$RUNNER_TEMP"
+                  rm "$RUNNER_TEMP/flutter.zip"
+                  sdk="$RUNNER_TEMP/flutter"
+                  pinned_retry --attempt 600 "flutter precache" "$sdk/bin/flutter" --suppress-analytics precache \
+                      --macos --no-linux --no-windows --no-android --no-ios --no-web --no-fuchsia
+                  echo "FLUTTER_ROOT=$sdk" >> "$GITHUB_ENV"
+                  echo "$sdk/bin" >> "$GITHUB_PATH"
+                  echo "| Flutter's SDK | $((SECONDS - began)) s |" >> "$GITHUB_STEP_SUMMARY"
+
+            # What the lock files name, the git pins among it, so a warm run asks pub.dev nothing.
+            - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              timeout-minutes: 1
+              with:
+                  path: ~/.pub-cache
+                  key: pub-${{ runner.os }}-${{ hashFiles('pubspec.lock', 'packages/porelo_host/pubspec.lock', 'packages/porelo_mock/pubspec.lock', 'packages/porelo_block/pubspec.lock') }}
+
+            - name: Get dependencies
+              id: packages
+              timeout-minutes: 1
+              run: bash tool/pub_get.sh
+
+            - name: Lima, pinned
+              id: lima
+              timeout-minutes: 1
+              env:
+                  # The job's token, for a download from https://github.com alone; none on a host's forge.
+                  PORELO_PINNED_GITHUB_TOKEN: ${{ github.server_url == 'https://github.com' && github.token || '' }}
+              run: |
+                  . .github/actions/porelo-fetch/pinned.sh
+                  read -r url sha256 <tool/pins/lima-macos-intel
+                  pinned_fetch "$url" "$sha256" "$RUNNER_TEMP/lima.tar.gz"
+                  sudo mkdir -p /usr/local
+                  sudo tar -xzf "$RUNNER_TEMP/lima.tar.gz" -C /usr/local
+                  echo /usr/local/bin >> "$GITHUB_PATH"
+                  /usr/local/bin/limactl --version
+
+            - name: The VM's image, as the window names it
+              id: image
+              timeout-minutes: 1
+              run: tool/lima_image.sh named "$DEFINITION" >> "$GITHUB_OUTPUT"
+
+            # The image kept from an earlier run saves time and is not needed: without it Lima fetches it.
+            - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              id: kept
+              timeout-minutes: 1
+              continue-on-error: true
+              with:
+                  path: ${{ steps.image.outputs.folder }}
+                  key: lima-image-${{ steps.image.outputs.sha256 }}
+
+            - name: The kept image is the pinned one, and its address still serves it
+              id: served
+              timeout-minutes: 1
+              run: tool/lima_image.sh check "$DEFINITION"
+
+            # The app is built for Intel in this checkout alone, and never uploaded: what ships is built for Apple's chip.
+            # FLUTTER_XCODE_ARCHS does not do it, since Xcode chooses the Mac to build for by the project's own settings.
+            - name: The window sets the VM up and works in it
+              id: works
+              timeout-minutes: 49
+              run: |
+                  settings=macos/Runner/Configs/Debug.xcconfig
+                  sed -i '' -e 's/^ARCHS = arm64$/ARCHS = x86_64/' \
+                      -e 's/^EXCLUDED_ARCHS = x86_64$/EXCLUDED_ARCHS = arm64/' "$settings"
+                  grep -qx 'ARCHS = x86_64' "$settings"
+                  grep -qx 'EXCLUDED_ARCHS = arm64' "$settings"
+                  tool/lima_try.sh 2920 -- \
+                      flutter test -d macos --reporter=expanded integration_test/a_lima_vm_test.dart
+                  archs=$(lipo -archs build/macos/Build/Products/Debug/porelo_frontend.app/Contents/MacOS/porelo_frontend)
+                  [ "$archs" = x86_64 ] || {
+                      echo "The window: the app was built for '$archs', not for x86_64" > build/lima-logs/verdict.txt
+                      echo "::error title=The window::the app was built for '$archs', not for x86_64"
+                      exit 1
+                  }
+
+            # What failed before the test ran names its culprit here, as the test's own failures do.
+            - name: Whose fault a failure outside the test is
+              if: ${{ failure() }}
+              timeout-minutes: 1
+              env:
+                  SDK: ${{ steps.sdk.outcome }}
+                  PACKAGES: ${{ steps.packages.outcome }}
+                  LIMA: ${{ steps.lima.outcome }}
+                  IMAGE: ${{ steps.image.outcome }}
+                  SERVED: ${{ steps.served.outcome }}
+                  WORKS: ${{ steps.works.outcome }}
+              run: tool/lima_outside.sh
+
+            # Without what Lima converted from it, which it makes again and which is larger than the image.
+            - name: Only the image is kept
+              id: whole
+              timeout-minutes: 1
+              if: ${{ !cancelled() && steps.image.outcome == 'success' && steps.kept.outputs.cache-hit != 'true' }}
+              env:
+                  FOLDER: ${{ steps.image.outputs.folder }}
+              run: |
+                  rm -rf "$FOLDER/imgconv"
+                  if [ -f "$FOLDER/data" ]; then echo "there=yes" >> "$GITHUB_OUTPUT"; fi
+
+            - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+              timeout-minutes: 1
+              continue-on-error: true
+              if: ${{ !cancelled() && steps.whole.outputs.there == 'yes' }}
+              with:
+                  path: ${{ steps.image.outputs.folder }}
+                  key: lima-image-${{ steps.image.outputs.sha256 }}
+
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              timeout-minutes: 1
+              if: ${{ failure() }}
+              with:
+                  name: lima-logs
+                  path: build/lima-logs
+                  if-no-files-found: warn

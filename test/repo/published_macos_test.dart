@@ -63,7 +63,7 @@ void main() {
 
     visit('publish');
     expect(visited, contains('build'), reason: 'the dependency search must reach the Linux build');
-    expect(visited.where((name) => name.contains('macos') || name == 'lima'), isEmpty);
+    expect(visited.where((name) => name.contains('macos')), isEmpty);
     expect(publish['if'], contains('!cancelled()'));
     expect(
       '${publish['if']}'.replaceAll(RegExp(r'\s+'), ' '),
