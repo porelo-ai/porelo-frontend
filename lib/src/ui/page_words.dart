@@ -40,7 +40,7 @@ const Map<String, PageWords> pageWords = {
       title: "What is a machine's page?",
       words:
           'One machine: what waits for you there, whether it can run work and what to do about it, and what it holds at '
-          'a glance. Its sections go further: Tasks, Projects, Vault, Credentials, Agents & providers, Health and '
+          'a glance. Its sections go further: Tasks, Projects, Credentials, Agents & providers, Health and '
           'Installation.',
     ),
   ],
@@ -72,8 +72,10 @@ const Map<String, PageWords> pageWords = {
     (
       title: 'What is Credentials?',
       words:
-          "The credentials this machine's work declares: whether each is present where it is kept, and when it "
-          'expires where that is known. Add one from here.',
+          "What this machine's work signs in with: what its vault keeps, and what lies outside it, in a file, the ssh "
+          'agent or a variable. No secret is shown, copied or logged. A key or a token reaches everything its owner '
+          'can: a restricted, read-only token is enough to fetch a repository. What one can be used for goes by its '
+          'kind; what this very one is allowed to do, only its forge knows.',
     ),
   ],
   'machine-agents': [

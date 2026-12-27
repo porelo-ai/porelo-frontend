@@ -55,6 +55,7 @@ import '../app/porelo_organization_source.dart';
 import '../app/start_refusals.dart' show SignInsNeeded;
 import '../app/start_agents.dart';
 import '../app/vault.dart';
+import '../app/vault_devices.dart' show sitsAtTheMachine;
 import '../app/window_log.dart' show LogLevel;
 import '../app/machines.dart';
 import '../app/vault_unlock.dart';
@@ -103,6 +104,7 @@ import 'command_finder.dart';
 import 'clearance_mode_view.dart';
 import 'emergency_stop_view.dart';
 import 'connection_wizard.dart';
+import 'credentials_blocks.dart';
 import '../app/fetch_here.dart';
 import 'unlock_terminal.dart';
 import 'project_deletion_view.dart';
@@ -137,7 +139,6 @@ import 'shell/machine_facts.dart';
 import 'shell/machine_one_page.dart';
 import 'shell/machine_section.dart';
 import 'shell/machine_tool_page.dart';
-import 'shell/machine_vault_page.dart';
 import 'shell/machines_facts.dart';
 import 'shell/opened_view.dart';
 import 'shell/prepare_wizard.dart';
@@ -1336,6 +1337,7 @@ class _ShellState extends State<Shell> {
           settings: widget.services.settings,
           machines: widget.services.machines,
           forge: forge,
+          records: _forgeRecords,
           vault: _wiring.watch.toolsFor(forge.machine).vault,
           addressOf: _addressOf,
           tokenVault: _forgeTokenVault,
@@ -1431,7 +1433,7 @@ class _ShellState extends State<Shell> {
 
   /// Shows what the vault holds, asked every time it is opened.
   Future<void> _showTheVault({Machine? on}) async {
-    _treePlace.goToMachineSection(MachineSection.vault, on: on);
+    _treePlace.goToMachineSection(MachineSection.credentials, on: on);
   }
 
   /// Enrolls this device, opens the store with it, or shuts it: the button's act, or a menu's.
@@ -1566,7 +1568,7 @@ class _ShellState extends State<Shell> {
           command: command,
           open: widget.services.sessions.openTerminal,
           forwardsALoginReply: forwardsALoginReply,
-          stillWorking: stillWorking ?? stillRunningWords,
+          stillWorking: stillWorking,
           cancel: cancel ?? cancelItWords,
           whatCameOfIt: whatCameOfIt,
         ),
@@ -1655,6 +1657,7 @@ class _ShellState extends State<Shell> {
           onExit,
           shown,
           typedIn,
+          stillWorking,
         }) => runInATerminal(
           context,
           title: title,
@@ -1665,6 +1668,7 @@ class _ShellState extends State<Shell> {
           onExit: onExit,
           shown: shown,
           typedIn: typedIn,
+          stillWorking: stillWorking,
           key: Key('terminal $key'),
         ),
     askToEnd: _askToEndTheTrial,
@@ -2162,7 +2166,6 @@ class _ShellState extends State<Shell> {
     facts: _machineFacts,
     tasks: (machine) => _workArea(onlyMachine: machine),
     explainedLeaf: _explainedLeaf,
-    vaultPage: _machineVault,
     toolPage: _machineToolPage,
     projectRows: (machine) => machineProjectRows(
       machine: machine,
@@ -2205,19 +2208,22 @@ class _ShellState extends State<Shell> {
     return sshConsoleCommand(machine, asRoot: asRoot);
   }
 
-  /// [machine]'s vault, as [fleet], which watches it, reads it.
-  Widget _machineVault(Machine machine, FleetModel fleet, MachineTools tools, LeafHead head) => MachineVaultPage(
-    machine: machine,
-    fleet: fleet,
-    tools: tools,
-    head: head,
-    menu: _commandBuilder.machineMenu(on: machine),
-    services: widget.services,
-    hostRuns: _wiring.hostRuns,
+  /// [machine]'s vault, as [fleet] and [tools] read it, with what can be done to it from its credentials.
+  VaultPart _vaultPart(Machine machine, FleetModel fleet, MachineTools tools) => VaultPart(
+    vault: tools.vault,
+    commands: [
+      for (final command in _commandBuilder.machineMenu(on: machine))
+        if (command.id.startsWith('vault.') && command.id != 'vault.show') command,
+    ],
+    atTheMachine: sitsAtTheMachine(machine),
+    showsDevices: hasPart(fleet, MachinePart.vaultDevices),
+    // Only this computer's vault keeps hosts' identities; a host Porelo was taken off already is given up from here.
+    hostRuns: machine.isThisComputer ? _wiring.hostRuns : null,
     onGiveUp: (host) => unawaited(_giveUpHost(host)),
-    onUnlock: () => unawaited(_unlockMachine(machine)),
-    onMake: () => unawaited(_machineActs.makeTheVault(on: machine)),
+    onRevoke: (slot) => unawaited(tools.run(() => tools.vault.devices.revoke(fleet.backend, slot))),
     onGrant: (credential) => unawaited(_grant(credential, on: machine)),
+    highlight: widget.services.shell.highlight,
+    onShown: widget.services.shell.shown,
   );
 
   final _providerCards = <Machine, GlobalKey>{};
@@ -2266,6 +2272,12 @@ class _ShellState extends State<Shell> {
     section: section,
     tools: tools,
     head: head,
+    vaultPart: () => _vaultPart(machine, fleet, tools),
+    adapters: () => switch (_forgeRecords.kept[machine.name]) {
+      KeptForges(standing: KeptStanding.read, :final adapters) => adapters,
+      _ => null,
+    },
+    adaptersRead: _forgeRecords,
     destinationsKey: () => _destinationCards.putIfAbsent(machine, GlobalKey.new),
     providersKey: () => _providerCards.putIfAbsent(machine, GlobalKey.new),
     readAgain: _sectionRetries[machine] ?? 0,
@@ -2363,7 +2375,7 @@ class _ShellState extends State<Shell> {
     if (!mounted) return;
     await Future.wait([
       fleet.readCapabilities(),
-      for (final section in const [MachineSection.vault, MachineSection.health])
+      for (final section in const [MachineSection.credentials, MachineSection.health])
         _wiring.watch.readMachineSection(machine, section),
     ]);
   }

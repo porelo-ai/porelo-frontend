@@ -35,6 +35,7 @@ Future<void> _forgesPage(WidgetTester tester, ForgeKeyCheck check) async {
           held: const [],
           onOpen: (_, _) {},
           vaultOf: (_) => null,
+          vaultOpen: true,
           onConnect: ({address, machine}) async {},
           keyCheck: check,
         ),

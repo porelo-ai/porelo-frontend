@@ -1040,8 +1040,8 @@ authentication key the person may not have.
 
 ## The side bar is a folding tree, and only a leaf shows a list
 
-The side bar folds open to each machine and each organization, and those to their sections, so a machine's vault or an
-organization's people are reached in a few clicks and never through a menu; a section opened under a machine shows that
+The side bar folds open to each machine and each organization, and those to their sections, so a machine's credentials or
+an organization's people are reached in a few clicks and never through a menu; a section opened under a machine shows that
 machine's, whichever is current. An entry with entries under it shows facts and actions, never a list of what is under
 it; only a leaf lists, under one head: the path line, a large title, a subtitle counting every row, a filter and its
 main action. An action with no command yet is a greyed, dashed button saying that it waits for one. The fold and the

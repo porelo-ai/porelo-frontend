@@ -25,10 +25,10 @@ final RegExp credentialIdForm = RegExp(r'^[a-z][a-z0-9-]{0,62}$');
 
 /// Why [id] is no id the machine takes, or null when it is one.
 String? notACredentialId(String id) {
-  if (id.isEmpty) return 'Give it an id.';
+  if (id.isEmpty) return 'Give it a name.';
   if (credentialIdForm.hasMatch(id)) return null;
-  return 'An id begins with a lower-case letter and holds only lower-case letters, digits and hyphens, '
-      'at most 63 of them.';
+  return 'The name begins with a lower-case letter and holds only lower-case letters, digits and hyphens, '
+      'at most 63 characters.';
 }
 
 /// What the wizard settled on: what the credential is, whose, and how its value arrives.

@@ -267,7 +267,6 @@ class ShellBlockFrame implements BlockFrame {
       command: [shell],
       open: services().sessions.openTerminal,
       typedIn: typedLine,
-      showCommand: false,
       stillWorking: 'The terminal stays open until you close it.',
       cancel: 'Close the terminal',
     );
@@ -294,7 +293,6 @@ class ShellBlockFrame implements BlockFrame {
       command: command,
       open: services().sessions.openTerminal,
       typedIn: typedLine,
-      showCommand: false,
       stillWorking: 'The terminal stays open until you close it.',
       cancel: 'Close the terminal',
     );

@@ -407,6 +407,10 @@ class CredentialRecord {
     confirmed: said.confirmed,
   );
 
+  /// Whether it is a sign-in the machine renews on the host with the next request, once it has ended: its description
+  /// says where and as whom, which is what the machine itself decides by.
+  bool get renewedWhenUsed => (parameters['tokenUrl'] ?? '').isNotEmpty && (parameters['clientId'] ?? '').isNotEmpty;
+
   /// Whether it serves [service], all of the instance's or as its exception.
   bool serves(String service) => exception == null || exception!.service == service;
 

@@ -8,6 +8,7 @@ import '../app/this_computer.dart';
 import '../app/connections.dart';
 import '../app/credential_instances.dart' show SignInReadiness, credentialIdFor, signInReadiness;
 import '../app/forge_records.dart' show forgeHostOf;
+import '../app/forge_uses.dart' show servicesWords;
 import '../app/new_connection.dart';
 import '../app/shown_address.dart' show saidShown;
 import 'choice_field.dart';
@@ -18,21 +19,21 @@ import 'dialog_scroll.dart';
 /// What a value kept outside the vault means, said wherever such a value is chosen or shown.
 const notInTheVault =
     'Not in the vault: it is kept in plain form on the machine, where anyone who '
-    "can read this account's files can read it, and shutting the vault does not protect it.";
+    "can read this account's files can read it, and locking the vault does not protect it.";
 
 /// Whose a credential made here can be: a task's credentials are made by the machine for the task, never here.
 const _holders = <Choice<String>>[
   Choice('PERSON', 'You', id: Key('holder-PERSON'), means: 'Used for what you do and what your tasks do in your name.'),
-  Choice('HOST', 'This machine as a host', id: Key('holder-HOST')),
+  Choice('HOST', 'This machine, for everybody who uses it', id: Key('holder-HOST')),
   Choice('ORGANIZATION', 'The organization', id: Key('holder-ORGANIZATION')),
 ];
 
 /// The kinds a machine knows, offered where an adapter takes them; one it names that is not here is offered by name.
 const _kindWords = <String, String>{
   'token': 'A token',
-  'ssh-key': 'An ssh key',
+  'ssh-key': 'An SSH key',
   'basic': 'A login and password',
-  'header': 'A value sent in a header',
+  'header': 'A secret sent in a header',
   'api-key': 'An API key',
 };
 
@@ -259,26 +260,24 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
   List<Choice<_Way>> get _ways => switch (_kind) {
     'ssh-key' => const <Choice<_Way>>[
       Choice(_Way.onTheMachine, 'A key already on the machine', id: Key('way-machine')),
-      Choice(_Way.ofThisComputer, 'A key of this computer, sent into the vault', id: Key('way-computer')),
-      Choice(_Way.variable, 'A variable on the machine', id: Key('way-variable')),
+      Choice(_Way.ofThisComputer, 'A key on this computer, sent into the vault', id: Key('way-computer')),
+      Choice(_Way.variable, 'An environment variable on the machine', id: Key('way-variable')),
     ],
     'basic' => const <Choice<_Way>>[
-      Choice(_Way.vault, 'In the vault, the password typed at the machine', id: Key('way-vault')),
-      Choice(_Way.variable, 'A variable on the machine, holding the password', id: Key('way-variable')),
+      Choice(_Way.vault, 'I type the password into a terminal; it goes into the vault', id: Key('way-vault')),
+      Choice(_Way.variable, 'An environment variable on the machine that holds the password', id: Key('way-variable')),
     ],
     null => const <Choice<_Way>>[],
     _ => <Choice<_Way>>[
       if (_signInFits && (_signIn == SignInReadiness.ready || _signIn == SignInReadiness.unknown))
         const Choice(
           _Way.signIn,
-          'Sign in to the forge',
+          'I sign in at the forge in my browser',
           id: Key('way-sign-in'),
-          means:
-              'The forge shows an address and a code in a terminal on the machine; you confirm in your browser, '
-              'and no token is typed.',
+          means: 'A terminal shows an address and a code, and you confirm in your browser. No token is typed.',
         ),
-      const Choice(_Way.vault, 'In the vault, typed at the machine', id: Key('way-vault')),
-      const Choice(_Way.variable, 'A variable on the machine', id: Key('way-variable')),
+      const Choice(_Way.vault, 'I type it into a terminal; it goes into the vault', id: Key('way-vault')),
+      const Choice(_Way.variable, 'An environment variable on the machine', id: Key('way-variable')),
     ],
   };
 
@@ -432,7 +431,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
 
   @override
   Widget build(BuildContext context) {
-    final steps = <String>['What it is', 'Where its value comes from', 'Whether it would work'];
+    final steps = <String>['What it is for', 'Where its secret comes from', 'Check it'];
     return AlertDialog(
       key: const Key('connection-wizard'),
       title: Text('Add a credential — ${_step + 1} of 3: ${steps[_step]}'),
@@ -482,7 +481,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
     return <Widget>[
       if (widget.forAForge && _severalFit)
         Text(
-          'Several installed adapters fit ${saidShown(forgeHostOf(forge) ?? forge)}. Choose the one that serves it.',
+          '${saidShown(forgeHostOf(forge) ?? forge)} can be one of several kinds of server. Choose the kind that runs there.',
           key: const Key('connection-why-asked'),
         ),
       ChoiceField<String>(
@@ -501,7 +500,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
               // Where two serve the address, the adapter leads, since a long line is cut at its end.
               _sharesItsAddress(each) ? '${each.adapter} at ${each.address}' : '${each.address} (${each.adapter})',
               id: Key('instance ${_sharesItsAddress(each) ? '${each.adapter} ' : ''}${each.address}'),
-              means: 'Named by the machine\'s projects for ${each.services.join(', ')}.',
+              means: _offered.length < 2 ? '' : 'Used by your projects for ${servicesWords(each.services)}.',
             ),
           const Choice(_another, 'Another address', id: Key('instance-other')),
         ],
@@ -509,7 +508,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
       if (_instance == _another) ...<Widget>[
         ChoiceField<String>(
           id: const Key('connection-adapter'),
-          label: 'Which adapter serves it',
+          label: 'What kind of server it is',
           value: _adapter,
           onChanged: (chosen) => _choose(() {
             _adapter = chosen;
@@ -520,9 +519,9 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
             for (final each in _offerable)
               Choice(
                 each.adapter,
-                each.builtIn ? '${each.adapter} (Porelo\'s own)' : each.adapter,
+                each.builtIn ? 'Any git server' : each.adapter,
                 id: Key('adapter ${each.adapter}'),
-                means: each.services.map((service) => service.name).join(', '),
+                means: 'For ${servicesWords([for (final service in each.services) service.name])}.',
               ),
           ],
         ),
@@ -531,9 +530,9 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
           controller: _address,
           onChanged: (_) => _choose(() {}),
           decoration: InputDecoration(
-            labelText: 'Its address — https://forge.example.org/',
+            labelText: 'The server\'s address, such as https://forge.example.org/',
             errorText: _address.text.trim().isNotEmpty && _normalized(_address.text).isEmpty
-                ? 'The scheme and server alone, such as https://forge.example.org/; a part below goes into Path.'
+                ? 'Only the server, such as https://forge.example.org/. What follows it goes into the next field.'
                 : null,
           ),
         ),
@@ -543,10 +542,16 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
           key: const Key('connection-path'),
           controller: _path,
           onChanged: (_) => _choose(() {}),
-          decoration: const InputDecoration(labelText: 'Only below this path there — optional, such as acme/'),
+          decoration: const InputDecoration(
+            labelText: 'Only for a part of it — optional, such as acme/ for one organization',
+          ),
         ),
       if (widget.forAForge && _offerable.isEmpty)
-        Text('No adapter of this machine serves a forge.', key: const Key('connection-no-forge-adapter'), style: small),
+        Text(
+          'This machine cannot work with any forge yet: nothing for one is installed.',
+          key: const Key('connection-no-forge-adapter'),
+          style: small,
+        ),
       for (final each in refused)
         Text(
           '${each.adapter} is not offered: ${each.refused}',
@@ -556,16 +561,20 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
       if (_services.isNotEmpty) ...<Widget>[
         ChoiceField<String>(
           id: const Key('connection-services'),
-          label: 'What it serves',
+          label: 'What Porelo may use it for',
           value: _service,
           onChanged: (chosen) => _choose(() {
             _service = chosen ?? '';
             _functions.clear();
           }),
           choices: <Choice<String>>[
-            const Choice('', 'Everything this instance offers', id: Key('service-all')),
+            const Choice('', 'Everything this kind of key or token is good for', id: Key('service-all')),
             for (final service in _services)
-              Choice(service.name, 'Only ${service.name}', id: Key('service ${service.name}')),
+              Choice(
+                service.name,
+                service.name == 'git' ? 'Only to fetch and push' : 'Only for ${servicesWords([service.name])}',
+                id: Key('service ${service.name}'),
+              ),
           ],
         ),
         if (_services.where((each) => each.name == _service).firstOrNull case final service?)
@@ -575,7 +584,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
               for (final function in service.functions)
                 FilterChip(
                   key: Key('function $function'),
-                  label: Text(function),
+                  label: Text(function.replaceAll('-', ' ')),
                   selected: _functions.contains(function),
                   onSelected: (on) => _choose(() => on ? _functions.add(function) : _functions.remove(function)),
                 ),
@@ -584,21 +593,22 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
         if (_service.isNotEmpty)
           Text(
             _functions.isEmpty
-                ? 'Every function of ${_service.isEmpty ? 'it' : _service}.'
-                : 'Only ${_functions.join(', ')}; a credential for the whole instance answers the rest.',
+                ? 'For all of it. Choose above to allow only a part.'
+                : 'Only to ${_functions.map((each) => each.replaceAll('-', ' ')).join(', ')}. For the rest Porelo uses another credential for this '
+                      'server, if there is one.',
             style: small,
           ),
       ],
       ChoiceField<String>(
         id: const Key('connection-holder'),
-        label: 'Whose it is',
+        label: 'Who it belongs to',
         value: _holder,
         onChanged: (chosen) => _choose(() => _holder = chosen ?? 'PERSON'),
         choices: _holders,
       ),
       ChoiceField<String>(
         id: const Key('connection-kind'),
-        label: 'What it is',
+        label: 'What kind it is',
         value: _kind,
         onChanged: (chosen) => _choose(() {
           _kind = chosen;
@@ -619,15 +629,15 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
           key: const Key('connection-header'),
           controller: _header,
           onChanged: (_) => _choose(() {}),
-          decoration: const InputDecoration(labelText: 'The header it is sent in'),
+          decoration: const InputDecoration(labelText: 'The header\'s name, such as X-Api-Key'),
         ),
       TextField(
         key: const Key('connection-account'),
         controller: _account,
         onChanged: (_) => _choose(() {}),
         decoration: InputDecoration(
-          labelText: _kind == 'basic' ? 'The login' : 'The account it logs in as — optional',
-          helperText: 'The machine asks the system whose it is where it can, and refuses one that differs.',
+          labelText: _kind == 'basic' ? 'The login name there' : 'The account name there — optional',
+          helperText: 'Where it can, Porelo asks the server which account it belongs to, and refuses it when that is another one.',
           helperMaxLines: 2,
         ),
       ),
@@ -636,7 +646,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
         controller: _id,
         onChanged: (_) => _choose(() => _idTyped = true),
         decoration: InputDecoration(
-          labelText: 'Its id on the machine',
+          labelText: 'A name for it in Porelo',
           errorText: _id.text.isEmpty ? null : _idRefused,
           errorMaxLines: 2,
         ),
@@ -649,7 +659,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
     return <Widget>[
       ChoiceField<_Way>(
         id: const Key('connection-way'),
-        label: 'Where its value comes from',
+        label: 'Where its secret comes from',
         value: way,
         onChanged: (chosen) => _choose(() {
           _way = chosen;
@@ -667,18 +677,18 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
         ),
         ChoiceField<bool>(
           id: const Key('connection-keep'),
-          label: 'What becomes of it',
+          label: 'Where the key is kept',
           value: _intoTheVault,
           onChanged: (chosen) => _choose(() => _intoTheVault = chosen ?? false),
           choices: const <Choice<bool>>[
-            Choice(false, 'Used where it lies', id: Key('keep-where-it-lies'), means: notInTheVault),
+            Choice(false, 'It stays in its file', id: Key('keep-where-it-lies'), means: notInTheVault),
             Choice(
               true,
-              'Copied into the vault by the machine',
+              'It is copied into the vault',
               id: Key('keep-in-the-vault'),
               means:
-                  'The machine reads the file from its own disk; nothing of it passes through '
-                  'this program. The file stays where it is.',
+                  'The machine reads the file itself, and nothing of it passes through this window. The file stays where '
+                  'it is.',
             ),
           ],
         ),
@@ -693,7 +703,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
             maxLines: 6,
             onChanged: (_) => _choose(() => _keyRefused = null),
             decoration: InputDecoration(
-              labelText: 'The private key — pasted, or filled from a file below',
+              labelText: 'The private key — paste it, or take it from a file below',
               errorText: _keyRefused,
               errorMaxLines: 3,
             ),
@@ -704,7 +714,7 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
           key: const Key('connection-key-from-file'),
           onPressed: () => unawaited(_fillFromAFile()),
           icon: const Icon(Icons.folder_open, size: Sizes.rowIcon),
-          label: const Text('Fill it from a key file of this computer'),
+          label: const Text('Take it from a key file on this computer'),
         ),
       ],
       if (way == _Way.variable)
@@ -714,8 +724,8 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
           onChanged: (_) => _choose(() {}),
           decoration: InputDecoration(
             labelText: _kind == 'basic'
-                ? 'The variable holding the password, as it is set on the machine'
-                : 'The variable, as it is set on the machine',
+                ? 'The name of the variable with the password, such as FORGE_PASSWORD'
+                : 'The name of the variable, such as FORGE_TOKEN',
           ),
         ),
       if (way != null)
@@ -725,17 +735,16 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
 
   String _whereItLives(_Way way) => switch (way) {
     _Way.signIn =>
-      'Its value will live in the vault. After adding it, a terminal on the machine opens with the forge\'s '
-          'address and code; what the forge grants is stored there and never passes through this program.',
-    _Way.onTheMachine when _intoTheVault => 'Its value will live in the vault.',
-    _Way.onTheMachine => 'Its value lives in that file on the machine. $notInTheVault',
+      'It will be kept in the vault. Once you add it, a terminal opens with the forge\'s address and code. What the '
+          'forge grants goes straight to the machine, never through this window.',
+    _Way.onTheMachine when _intoTheVault => 'It will be kept in the vault.',
+    _Way.onTheMachine => 'It stays in that file on the machine. $notInTheVault',
     _Way.ofThisComputer =>
-      'Its value will live in the vault. The key is sent there once, and '
-          'nothing of it is kept here.',
-    _Way.variable => 'Its value lives in the environment on the machine. $notInTheVault',
+      'It will be kept in the vault. The key is sent there once, and this window keeps nothing of it.',
+    _Way.variable => 'It stays in that variable on the machine. $notInTheVault',
     _Way.vault =>
-      'Its value will live in the vault. After adding it, a terminal on the machine '
-          'opens to type it there; it never passes through this program.',
+      'It will be kept in the vault. Once you add it, a terminal opens where you type it. It goes straight to the '
+          'machine, never through this window.',
   };
 
   /// A vault that is not there, or shut, is fixed at the machine — and then asked about again.
@@ -763,16 +772,16 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
   /// What a refusal means, where the machine's own sentence leaves it unsaid.
   static String _refusalWords(CredentialDeclared checked) => switch (checked.outcome) {
     'COLLIDES' =>
-      'Another credential, ${checked.collidesWith.isEmpty ? 'already stored' : checked.collidesWith}, answers the same '
-          'need. Forget it first, or make this one narrower.',
+      '${checked.collidesWith.isEmpty ? 'Another credential' : checked.collidesWith} is already there for the same use. '
+          'Remove it first, or add this one only for a part, such as one organization.',
     'ACCOUNT_DIFFERS' =>
-      'The system says it logs in as ${checked.identity.isEmpty ? 'another account' : checked.identity}, not the '
-          'account named.',
-    'ID_INVALID' => 'The machine does not take that id.',
-    'ADAPTER_UNKNOWN' => 'The machine has no such adapter.',
-    'INSTANCE_UNKNOWN' => 'The adapter serves no instance at that address.',
-    'SERVICE_UNKNOWN' || 'FUNCTION_UNKNOWN' => 'The adapter does not name what it is to serve.',
-    'KIND_REFUSED' => 'What it serves does not take that kind of credential.',
+      'It belongs to ${checked.identity.isEmpty ? 'another account' : 'the account ${checked.identity}'}, not to the one '
+          'you named.',
+    'ID_INVALID' => 'The machine does not take that name.',
+    'ADAPTER_UNKNOWN' => 'This machine cannot work with that kind of server.',
+    'INSTANCE_UNKNOWN' => 'There is no server of that kind at this address.',
+    'SERVICE_UNKNOWN' || 'FUNCTION_UNKNOWN' => 'That kind of server does not offer what you chose to use it for.',
+    'KIND_REFUSED' => 'What you chose to use it for does not take this kind of credential.',
     _ => '',
   };
 
@@ -784,37 +793,33 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
       return <Widget>[Text(_checkFailed!, key: const Key('connection-check-failed'))];
     }
     if (checked == null) {
-      return <Widget>[const Text('Asking the machine, without writing anything…')];
+      return <Widget>[const Text('Checking it with the machine. Nothing is stored yet…')];
     }
     final asked = _asked;
     final refusal = _refusalWords(checked);
     return <Widget>[
       Text(
-        checked.canBeAdded ? 'Nothing stands in the way.' : 'This would not work as it is.',
+        checked.canBeAdded ? 'This can be added.' : 'This cannot be added yet.',
         key: const Key('connection-check-says'),
         style: checked.canBeAdded ? null : text.bodyLarge?.copyWith(color: scheme.error),
       ),
       if (refusal.isNotEmpty) Text(refusal, key: const Key('connection-check-refusal')),
       if (checked.detail.isNotEmpty) Text(checked.detail, key: const Key('connection-check-detail')),
       if (checked.identity.isNotEmpty && checked.outcome != 'ACCOUNT_DIFFERS')
-        Text('The system says it logs in as: ${checked.identity}', key: const Key('connection-identity')),
+        Text('It belongs to the account ${checked.identity}.', key: const Key('connection-identity')),
       ..._aboutTheVault(checked.outcome),
       if (checked.canBeAdded)
         Text(
           switch (asked.storing) {
-            Storing.nothing => 'Adding it writes the record; its value is already there.',
+            Storing.nothing => 'With “Add it” Porelo remembers where the secret is. The secret itself stays there.',
             Storing.sendTheKey =>
-              'Adding it sends the key into the vault, and the machine writes the record with it. '
-                  'Nothing is recorded if the machine refuses it.',
+              'With “Add it” the key is sent into the vault. If the machine refuses it, nothing is stored.',
             Storing.onTheMachine =>
-              'Adding it has the machine copy the key into its vault and write the record with it. '
-                  'Nothing is recorded if the machine refuses it.',
+              'With “Add it” the machine copies the key into its vault. If it refuses the key, nothing is stored.',
             Storing.inATerminal =>
-              'Adding it opens a terminal on the machine to type its value; the machine writes the record '
-                  'with it. Nothing is recorded if the machine refuses it.',
+              'With “Add it” a terminal opens where you type the secret. If the machine refuses it, nothing is stored.',
             Storing.signIn =>
-              'Adding it opens a terminal on the machine to sign in; the machine writes the record with what the '
-                  'forge grants. Nothing is recorded if the sign-in ends without it.',
+              'With “Add it” a terminal opens to sign in. If you do not finish the sign-in, nothing is stored.',
           },
           key: const Key('connection-next'),
           style: text.bodySmall,
@@ -870,7 +875,7 @@ class KeyOnTheMachine extends StatelessWidget {
               initialValue: chosen,
               onChanged: onTyped,
               decoration: InputDecoration(
-                labelText: 'Its path on the machine — a file there, not on this computer',
+                labelText: 'The key file on the machine, not on this computer, such as /home/me/.ssh/id_ed25519',
                 errorText: chosen.trim().endsWith('.pub')
                     ? 'That is the public half. Name the private key file — usually the same name '
                           'without .pub.'
@@ -888,7 +893,7 @@ class KeyOnTheMachine extends StatelessWidget {
       if (offered.isEmpty) {
         return Text(
           'This machine has no private key in ~/.ssh or named in ~/.ssh/config. To send one '
-          'from this computer, go with “A key of this computer”.',
+          'from this computer, choose “A key on this computer”.',
           key: const Key('connection-no-keys'),
           style: small,
         );

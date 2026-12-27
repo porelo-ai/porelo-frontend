@@ -1574,6 +1574,27 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
     );
   }
 
+  /// The entries of the vault asked to go, by name.
+  final removedEntries = <String>[];
+
+  /// Why the machine refuses to delete a secret, or null where it does as asked.
+  String? removingFailsWith;
+
+  @override
+  Future<void> credentialRemove(String name) async {
+    removedEntries.add(name);
+    final reason =
+        removingFailsWith ??
+        (!theStoreIs.readable
+            ? 'VAULT_LOCKED'
+            : theRecords.any((each) => 'credential/${each.id}' == name)
+            ? 'RECORDED'
+            : null);
+    if (reason != null) {
+      throw DaemonRefusal('CredentialRefused', <String, dynamic>{'reason': reason, 'name': name, 'tasks': <String>[]});
+    }
+  }
+
   /// Whether the machine is a Porelo older than the check.
   bool checkIsMissing = false;
 

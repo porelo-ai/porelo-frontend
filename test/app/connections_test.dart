@@ -15,6 +15,9 @@ class _NotOpenYet implements ManagesConnections {
   Future<CredentialForgotten> credentialForget(String id) async => throw StateError('open() has not answered yet');
 
   @override
+  Future<void> credentialRemove(String name) async {}
+
+  @override
   Future<CredentialDeclared> credentialDeclare({
     required String id,
     required CredentialInstance instance,

@@ -61,7 +61,7 @@ FinderLanding landFound(
     return FinderReveals(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects));
   }
   if (home == Home.machineVault) {
-    return FinderReveals(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.vault));
+    return FinderReveals(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.credentials));
   }
   if (home == Home.organizationRow && organization != null) {
     return FinderReveals(ShellPlace(Section.organization, organization: organization), unfold: true);

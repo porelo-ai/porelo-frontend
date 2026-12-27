@@ -10,12 +10,14 @@ Feature: Seeing and shutting the secret store, without showing a value
     Scenario: what the store holds is visible without doing anything to it
         When I show the vault
         Then it lists the credential {'a-provider'}
-        And it says {'open — its contents can be read'}
+        And it says {'open · 1 entry'}
         And nothing was done to the store
 
     Scenario: a value is never shown, only that something is there
         When I show the vault
-        Then it says {'api-key · 108 characters'}
+        And I open the credential {'a-provider'}
+        Then it says {'API key'}
+        And it says {'not recorded: a plain entry has no description'}
 
     Scenario: shutting it says what locking could not reach
         Given two running tasks still hold what they read
@@ -33,20 +35,17 @@ Feature: Seeing and shutting the secret store, without showing a value
     Scenario: a shut store is not an empty one
         Given the store is shut
         When I show the vault
-        Then it says {'That is not the same as it holding nothing'}
+        Then it says {'Entries without a description are listed once it is open.'}
         And it does not list any credential
 
     Scenario: an open store holding nothing says that, as a state
         Given the store is open and holds nothing
         When I show the vault
-        Then it says {'It is open and holds nothing. That is a state, not a failure.'}
+        Then it says {'It is open and holds nothing.'}
 
-    # One line rather than a paragraph per thing: where each happens is all somebody needs.
-    Scenario: what happens at the machine instead is said in one line
+    Scenario: the vault's menu says how its passphrase is changed at the machine
         When I show the vault
-        And I read to the bottom of the store
-        Then it says {'`porelo vault unlock` opens it without a device'}
-        And it says {'`porelo vault passphrase` changes its passphrase'}
+        Then the menu of the vault says {'`porelo vault passphrase` at the machine changes its passphrase'}
 
     Scenario: a slow answer never lands on top of a newer one
         Given reading the store is slow
@@ -122,4 +121,6 @@ Feature: Seeing and shutting the secret store, without showing a value
     Scenario: an entry's settings are shown whole beside it
         Given the store holds {'f56-api'} with the setting {'token_url'} as {'https://auth.example.com/token'}
         When I show the vault
-        Then it says {'token_url: https://auth.example.com/token'}
+        And I open the credential {'f56-api'}
+        Then it says {'token_url'}
+        And it says {'https://auth.example.com/token'}

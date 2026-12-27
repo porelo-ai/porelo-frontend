@@ -25,7 +25,7 @@ void main() {
       final rows = <String, String>{
         'machines': 'My machines',
         machine: World.machines.current.name,
-        '$machine vault': 'Vault',
+        '$machine credentials': 'Credentials',
         'organizations': 'Organizations',
         organization: 'acme',
         '$organization people': 'People',
@@ -34,7 +34,7 @@ void main() {
           tester.getRect(find.descendant(of: find.byKey(ValueKey('rail $key')), matching: find.text(rows[key]!))).left;
       for (final (parent, child) in [
         ('machines', machine),
-        (machine, '$machine vault'),
+        (machine, '$machine credentials'),
         ('organizations', organization),
         (organization, '$organization people'),
       ]) {

@@ -85,6 +85,7 @@ Widget forgePageOf({
   required Settings settings,
   required Machines machines,
   required OpenedForge forge,
+  required ForgeRecords records,
   required Vault vault,
   required String Function(String project) addressOf,
   required ForgeTokenVault Function(Machine machine) tokenVault,
@@ -101,6 +102,7 @@ Widget forgePageOf({
   child: ForgePageView(
     machines: machines,
     forge: forge,
+    records: records,
     vault: vault,
     usedOn: (repository) => machinesWorkingOn(machines, repository, addressOf: addressOf),
     tokenVault: tokenVault,

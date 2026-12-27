@@ -526,7 +526,7 @@ class ShellWiring {
       identities: identities,
       poreloHere: () => machines.poreloIsInstalledHere,
     );
-    // What the finder offers to give up is known from the start, not only once the Vault page was shown.
+    // What the finder offers to give up is known from the start, not only once the credentials were shown.
     _identitiesFollowPorelo();
     _listen(machines, _identitiesFollowPorelo);
     // A read of the organization or the proven identity changes what a host admin is offered at once.

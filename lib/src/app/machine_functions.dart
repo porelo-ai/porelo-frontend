@@ -29,7 +29,7 @@ enum MachinePart {
   /// The machine's vault among the figures of its page.
   vaultFigure,
 
-  /// The devices that open the machine's vault, on the vault's page.
+  /// The devices that open the machine's vault, in the vault's block of its credentials.
   vaultDevices,
 
   /// When the machine's health was checked, behind its page's information button.
@@ -86,7 +86,7 @@ enum MachinePart {
 
 /// The functions [section] needs; none where the core gives it.
 Set<String> functionsOfSection(MachineSection section) => switch (section) {
-  MachineSection.vault || MachineSection.credentials => const {VaultContract.name},
+  MachineSection.credentials => const {VaultContract.name},
   MachineSection.health || MachineSection.installation => const {MachineContract.name},
   // The list of agents is the core's; what they authenticate against is a part of the page.
   MachineSection.agents ||
@@ -237,8 +237,8 @@ const functionsOfCommands = <String, Set<String>>{
   'question.putAway': {},
   'questions.seen': {},
   // The machine's credentials page.
-  'add-connection': {VaultContract.name},
-  'forget': {VaultContract.name},
+  'grant': {VaultContract.name},
+  'remove-credential': {VaultContract.name},
   // This window's own, and what reaches a host, a forge or an organization without the machine's Porelo.
   'about.show': {},
   'appearance.dark': {},

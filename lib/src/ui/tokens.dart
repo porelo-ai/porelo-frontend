@@ -544,6 +544,12 @@ abstract final class Sizes {
   /// An icon inside a row.
   static const rowIcon = 18.0;
 
+  /// Where the details of a credential begin: under its name, past its mark.
+  static const detailsStart = rowIcon + 2 * Space.small;
+
+  /// The labels of those details, in one column.
+  static const detailsLabel = 96.0;
+
   /// The line of a sign drawn here beside the icon set's, on an icon's grid of 24.
   static const signLine = 1.8;
 

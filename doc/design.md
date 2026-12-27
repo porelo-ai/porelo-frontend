@@ -445,8 +445,14 @@ The wizard asks one question per page, and a page opens only once the one before
 ### Central forges
 
 - **Everything shown of a forge comes from a machine's Porelo.** The list joins, by address, the forges the watched
-  machines' adapters serve with those the person holds an account of on the machine shown; a row names its accounts, or says
-  that it has none. A forge's name is the one Porelo gives, and its address where it gives none.
+  machines' adapters serve with those the person holds an account of on the machine shown. A forge's name is the one Porelo
+  gives, and its address where it gives none.
+- **A forge is one entry over https and over ssh**, with every key and token of the person under it. A key's address joins
+  the forge at its host that has no port, else the only one there; where several stand there with ports of their own,
+  nothing says which it is of, and it stays an entry of its own.
+- **The table says what the forge offers and what each credential's kind can be used for** (*Git*, *Pull requests*,
+  *Builds*, *Issues*), as the machine's adapters describe their services. What a very key or token is allowed to do only
+  its forge knows, and the page says so.
 - **A forge's page belongs to one machine**, the one shown where it serves the forge, else the first its row names. Its
   repositories, the sign-in, *Work on it* and *Changes waiting* all go to that machine. While it is not reached, the page
   shows no repository and says why; a list that broke off is said to be partial, and a refused one with its reason.
@@ -525,6 +531,22 @@ The wizard asks one question per page, and a page opens only once the one before
   cannot reach as it should stands gray with why.
 - A person the organization's card lists among the machine's admins also sees *My account* / *root*, and root logs in as
   `root@<host>` with the same options (on Linux over a connection of its own, not the card's shared master).
+
+### Credentials
+
+- **One page shows what a machine's work signs in with**: *Vault*, what its vault keeps, and *Outside the vault*, what
+  lies in a file, the ssh agent or a variable; *Destinations* below. The vault has no page of its own; a place saved on it
+  opens this page. Its bar opens and locks it, counts its entries as the machine's page does, and unfolds the devices that
+  open it and, on this computer, the hosts whose identity it keeps.
+- **The vault and the records come from one call, and the newest answer is shown in both** (`StoreAnswers`): an older one
+  that comes late, or its failure, is dropped, else a secret that is there would read as missing.
+- An entry reads *missing* only while the vault is open; a locked one does not say. A sign-in the machine renews with its
+  next use is never called ended.
+- ***Remove…* takes a credential away whole**: `CredentialForget`, then `CredentialRemove` for its secret. The machine is
+  read again right before, and nothing goes where the vault is locked or the credential changed. A secret that stayed
+  behind is said to lie in the vault still and offered for deleting again, never said to be removed. A file, a variable
+  and a key in the ssh agent stay the person's own.
+- A dialog that runs a command in a terminal shows it folded behind *Show the command*, as a person would type it.
 
 ### Storing a host forge token
 

@@ -18,8 +18,11 @@ typedef AskTrialCommand = Future<List<String>?> Function({
   required List<String>? command,
 });
 
+/// What a terminal says while its program works without asking anything.
+const stillRunningWords = 'Still running on the machine. It may print nothing for a while.';
+
 /// Runs [command] on [machine] in a terminal the person sees, titled [title] and explained by [explanation], with
-/// [typedIn] typed into it and not run; [onExit] hears its exit code and [shown] what it showed. [key] names the
+/// [typedIn] typed into it and not run, and [stillWorking] said while it works; [onExit] hears its exit code and [shown] what it showed. [key] names the
 /// terminal for the window's tests.
 typedef TrialTerminal = Future<void> Function({
   required String title,
@@ -30,6 +33,7 @@ typedef TrialTerminal = Future<void> Function({
   void Function(int exit)? onExit,
   void Function(String text)? shown,
   String? typedIn,
+  String? stillWorking,
 });
 
 /// Says [words] why a trial that stands is not used; answers whether the person wants it stopped and removed, which
@@ -124,6 +128,7 @@ class PushTrials {
       onExit: (exit) => code = exit,
       shown: (text) => said = text,
       key: 'trial-start-terminal',
+      stillWorking: stillRunningWords,
     );
     // What the start made is kept even where the window shows another machine or push now: it stands until removed.
     if (!open() || !machines.all.contains(owner)) return;

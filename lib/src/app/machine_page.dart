@@ -482,8 +482,8 @@ List<MachineFigure> _figures(FleetModel? fleet, Vault? vault, int projects) {
             ? 'none made yet'
             : !state.readable
             ? 'entries not read'
-            : '${state.credentials.length} ${state.credentials.length == 1 ? 'entry' : 'entries'}',
-        section: MachineSection.vault,
+            : vaultEntriesWords(state),
+        section: MachineSection.credentials,
       ),
   ];
 }
@@ -615,7 +615,8 @@ MachineSignal _signal({
       MachineStanding.noVault,
       title: 'No vault yet',
       words: 'It keeps what work needs to log in. Make it before you start work here.',
-      action: byId('vault.make')?.saying(label: 'Make the vault…') ?? open(MachineSection.vault, 'Open its vault page'),
+      action:
+          byId('vault.make')?.saying(label: 'Make the vault…') ?? open(MachineSection.credentials, 'Open Credentials'),
       filled: true,
     );
   }
@@ -626,7 +627,7 @@ MachineSignal _signal({
       words: 'No work can start here until you open it. What runs goes on.',
       action:
           (byId('vault.open') ?? byId('vault.passphrase'))?.saying(label: 'Open the vault') ??
-          open(MachineSection.vault, 'Open its vault page'),
+          open(MachineSection.credentials, 'Open Credentials'),
       filled: true,
     );
   }

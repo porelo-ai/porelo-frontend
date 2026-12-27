@@ -23,7 +23,7 @@ const _second = Machine(name: 'elsewhere', socketPath: '/unused');
 /// chosen and of the work chosen. Written out, never read from the window's own map.
 const _gone = <String, ({Set<MachineSection> pages, Set<String> actions})>{
   'Vault': (
-    pages: {MachineSection.vault, MachineSection.credentials},
+    pages: {MachineSection.credentials},
     actions: {
       'vault.show',
       'vault.make',
@@ -171,11 +171,11 @@ void main() {
     await _openTree(tester, _second.name);
     World.machines.select(first);
     await World.settle(tester);
-    expect(_pagesOf(_second.name), isNot(contains(MachineSection.vault)));
+    expect(_pagesOf(_second.name), isNot(contains(MachineSection.credentials)));
     expect(_actions(tester), isNot(contains('machine.panic')), reason: "the open page's machine cannot be stopped");
     expect(_actions(tester), isNot(contains('vault.show')));
     await World.tapInView(tester, 'rail ${ShellPlace.machineKey(first.name)}');
-    expect(_pagesOf(first.name), contains(MachineSection.vault));
+    expect(_pagesOf(first.name), contains(MachineSection.credentials));
     expect(_actions(tester), containsAll(['machine.panic', 'vault.show']));
   });
 
@@ -184,11 +184,11 @@ void main() {
     await _start(tester, offering: _functions..remove('Vault'));
     final machine = World.machines.current;
     World.backend.storeAsked.clear();
-    World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.vault));
+    World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.credentials));
     await World.settle(tester);
     expect(find.byKey(ValueKey('machine-page ${machine.name}')), findsOneWidget);
-    expect(find.byKey(const Key('vault-view')), findsNothing);
-    expect(find.byKey(const ValueKey('machine-figure vault')), findsNothing);
+    expect(find.byKey(const Key('vault-block')), findsNothing);
+    expect(find.byKey(const ValueKey('machine-figure credentials')), findsNothing);
     expect(tester.widget<Text>(find.byKey(const Key('app-title'))).data, machine.name);
   });
 
@@ -196,24 +196,24 @@ void main() {
   testWidgets('without Machine the vault says nothing of the devices that open it', (tester) async {
     await _start(tester, offering: _functions..remove('Machine'));
     World.shell.choosePlace(
-      ShellPlace(Section.machine, machine: World.machines.current, machineSection: MachineSection.vault),
+      ShellPlace(Section.machine, machine: World.machines.current, machineSection: MachineSection.credentials),
     );
     await World.settle(tester);
-    expect(find.byKey(const Key('vault-view')), findsOneWidget);
-    expect(find.text('Devices that open it', skipOffstage: false), findsNothing);
+    expect(find.byKey(const Key('vault-block')), findsOneWidget);
+    expect(find.textContaining('Devices that open it', skipOffstage: false), findsNothing);
     await _nowOffers(tester, _functions);
-    expect(find.text('Devices that open it', skipOffstage: false), findsOneWidget);
+    expect(find.textContaining('Devices that open it', skipOffstage: false), findsOneWidget);
   });
 
   // Harm: the page is said to be gone while the machine answers no more and never said it lacks it.
   testWidgets('a page goes away while it is open, and the machine says so by itself', (tester) async {
     await _start(tester);
     final machine = World.machines.current;
-    World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.vault));
+    World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.credentials));
     await World.settle(tester);
-    expect(find.byKey(const Key('vault-view')), findsOneWidget);
+    expect(find.byKey(const Key('vault-block')), findsOneWidget);
     await _nowOffers(tester, _functions..remove('Vault'));
-    expect(find.byKey(const Key('vault-view')), findsNothing);
+    expect(find.byKey(const Key('vault-block')), findsNothing);
     expect(find.byKey(ValueKey('machine-page ${machine.name}')), findsOneWidget);
   });
 

@@ -26,6 +26,12 @@ class _Keeps extends Fake implements FleetBackend {
   }
 }
 
+/// What the head of the forge's [row] tells when pointed at.
+Finder _told(Finder row, String words) => find.descendant(
+  of: row,
+  matching: find.byWidgetPredicate((each) => each is Tooltip && (each.message ?? '').contains(words)),
+);
+
 void main() {
   late Map<String, FleetBackend> machines;
   late ForgeRecords records;
@@ -68,6 +74,7 @@ void main() {
             shown: watched.first,
             onOpen: (_, _) {},
             vaultOf: (_) => null,
+            vaultOpen: true,
             onConnect: ({address, machine}) async {},
             kept: records,
             held: held,
@@ -94,9 +101,9 @@ void main() {
 
     final row = find.byKey(const ValueKey('forges-row forge.example.org'));
     expect(row, findsOneWidget);
-    expect(find.descendant(of: row, matching: find.textContaining('kept by a-machine-with-a-long-name')), findsWidgets);
-    expect(find.descendant(of: row, matching: find.textContaining('comments trusted')), findsOneWidget);
-    expect(find.descendant(of: row, matching: find.textContaining('github')), findsWidgets);
+    expect(_told(row, 'kept by a-machine-with-a-long-name'), findsWidgets);
+    expect(_told(row, 'comments trusted'), findsOneWidget);
+    expect(_told(row, ': github'), findsOneWidget);
     expect(find.descendant(of: row, matching: find.byType(PopupMenuButton)), findsNothing);
     expect(find.textContaining('cannot list its adapters'), findsWidgets);
     expect(find.textContaining('permission denied'), findsOneWidget);
@@ -131,13 +138,7 @@ void main() {
     expect(tester.takeException(), isNull);
     final row = find.byKey(const ValueKey('forges-row forge.example.org'));
     expect(find.descendant(of: row, matching: find.text('forge.example.org')), findsOneWidget);
-    final words = find.descendant(
-      of: row,
-      matching: find.textContaining('kept by a-machine-with-a-long-name: github, comments trusted'),
-    );
-    expect(words, findsOneWidget);
-    final text = tester.widget<Text>(words);
-    expect(text.maxLines, isNull);
+    expect(_told(row, 'kept by a-machine-with-a-long-name: github, comments trusted'), findsOneWidget);
   });
 
   // Harm: a forge a machine declares a credential for and also keeps is listed twice and counted twice.
@@ -163,15 +164,12 @@ void main() {
 
     expect(find.byKey(const ValueKey('forges-row github.com')), findsOneWidget);
     final row = find.byKey(const ValueKey('forges-row github.com'));
-    expect(
-      find.descendant(of: row, matching: find.textContaining('kept by a-machine-with-a-long-name')),
-      findsOneWidget,
-    );
+    expect(_told(row, 'kept by a-machine-with-a-long-name'), findsOneWidget);
     expect(find.text('1 forge'), findsOneWidget, reason: 'one host is one forge in the count');
   });
 
   // Harm: at 390 wide a long host or machine name is cut to one line in a title and appears nowhere else.
-  testWidgets('at 390 wide a long host and a long machine name stand whole in the subtitle', (tester) async {
+  testWidgets('at 390 wide a long host stands whole, and a long machine name in its hint', (tester) async {
     const host = 'git.eu-central.production.example.org';
     const name = 'a-machine-with-a-long-name';
     machines = {
@@ -181,10 +179,8 @@ void main() {
     await show(tester, width: 390, watched: const [name, 'older']);
 
     final kept = find.byKey(const ValueKey('forges-row $host'));
-    final words = find.descendant(of: kept, matching: find.textContaining('$host · '));
-    expect(words, findsOneWidget);
-    expect(tester.widget<Text>(words).data, contains('kept by $name'));
-    expect(tester.widget<Text>(words).maxLines, isNull);
+    expect(find.descendant(of: kept, matching: find.text(host)), findsOneWidget);
+    expect(_told(kept, '$host · kept by $name'), findsOneWidget);
     final older = find.descendant(
       of: find.byKey(const ValueKey('forges-row machine older')),
       matching: find.textContaining('older cannot list its adapters'),

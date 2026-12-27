@@ -417,6 +417,36 @@ class _RowWords extends StatelessWidget {
   );
 }
 
+/// What the rows of one list end in, so that every row keeps the room of the widest: the states then stand in one
+/// column and the operations in another, each with one left edge.
+class RowEnds {
+  /// The [states] of all the rows, and one of each of their [actions], without keys.
+  const RowEnds({this.states = const <String>[], this.actions = const <Widget>[]});
+
+  /// Every state a row of the list shows.
+  final List<String> states;
+
+  /// Every kind of operation a row of the list ends in.
+  final List<Widget> actions;
+}
+
+/// [child] at the start of the room the widest of [others] takes.
+class _AsWideAsAll extends StatelessWidget {
+  const _AsWideAsAll({required this.child, required this.others});
+
+  final Widget child;
+  final List<Widget> others;
+
+  @override
+  Widget build(BuildContext context) => IndexedStack(
+    alignment: AlignmentDirectional.centerStart,
+    children: [
+      child,
+      for (final other in others) ExcludeFocus(child: ExcludeSemantics(child: other)),
+    ],
+  );
+}
+
 /// A leaf row with rich details and commands that stack when the card narrows.
 class LeafListRow extends StatelessWidget {
   /// Keeps navigation separate from the row's commands.
@@ -431,6 +461,7 @@ class LeafListRow extends StatelessWidget {
     this.toneWords,
     this.subtitleMaxLines = 2,
     this.chipFirst = false,
+    this.ends,
     super.key,
   });
 
@@ -438,6 +469,9 @@ class LeafListRow extends StatelessWidget {
   /// together under the words where the card is narrow: for a row whose operations are several buttons, which a chip
   /// stacked over them pushed past the row's edges.
   final bool chipFirst;
+
+  /// What all the rows of its list end in, where their states and operations stand in columns.
+  final RowEnds? ends;
 
   /// The title's automation target.
   final Key? titleKey;
@@ -561,12 +595,26 @@ class LeafListRow extends StatelessWidget {
           else
             subtitle,
           if (!beside) chip,
+          if (!beside && ends != null) ?actions,
         ],
       );
       if (beside) {
         return InkWell(
           onTap: onTap,
-          child: _StateBesideOrUnder(children: [leading, words, chip, ?_actionsAtTheRight()]),
+          child: _StateBesideOrUnder(
+            children: [
+              leading,
+              words,
+              if (ends case final ends?)
+                _AsWideAsAll(others: [for (final each in ends.states.toSet()) StateChip(each)], child: chip)
+              else
+                chip,
+              if (ends case final ends? when ends.actions.isNotEmpty)
+                _AsWideAsAll(others: ends.actions, child: actions ?? const SizedBox.shrink())
+              else
+                ?_actionsAtTheRight(),
+            ],
+          ),
         );
       }
       return InkWell(
@@ -584,7 +632,7 @@ class LeafListRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (actions != null)
+            if (actions != null && ends == null)
               Padding(
                 padding: const EdgeInsets.all(Space.small),
                 child: actions is Wrap

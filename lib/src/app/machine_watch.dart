@@ -265,10 +265,11 @@ class MachineWatch {
     if (!hasSection(fleet, section)) return;
     await of.run(() async {
       switch (section) {
-        case MachineSection.vault:
-          await of.vault.lookAt(fleet.backend, machine.name);
         case MachineSection.credentials:
-          await of.connections.lookAt(fleet.backend, machine.name);
+          await Future.wait([
+            of.connections.lookAt(fleet.backend, machine.name),
+            of.vault.lookAt(fleet.backend, machine.name),
+          ]);
         case MachineSection.agents:
           await of.inventory.load(fleet.backend);
           if (stillWatching(machine, of) && hasPart(fleet, MachinePart.providers)) {
@@ -289,8 +290,8 @@ class MachineWatch {
     });
     if (!stillWatching(machine, of)) return;
     final read = switch (section) {
-      MachineSection.vault => of.vault.state != null && of.vault.problem == null,
-      MachineSection.credentials => of.connections.problem == null,
+      MachineSection.credentials =>
+        of.connections.problem == null && of.vault.state != null && of.vault.problem == null,
       MachineSection.agents => of.inventory.asked && of.inventory.problem == null && of.authentication.problem == null,
       MachineSection.health => of.readiness.health != null && of.readiness.problem == null,
       MachineSection.installation => of.installation.said != null && of.installation.problem == null,
