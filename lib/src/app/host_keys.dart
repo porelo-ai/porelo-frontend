@@ -92,6 +92,12 @@ abstract interface class HostKeys {
 /// Why the interface cannot accept another key for a managed host.
 const String hostKeyPinRefusal = 'Only porelo-host can pin this server key. Run porelo-host up again.';
 
+/// Why a server of the organization is not connected to where it answers with another host key than its card names.
+const String cardKeyRefusal =
+    'This server answers with another host key than its card names, so the window did not connect. If the key was '
+    'changed on purpose, a Machine Admin files the new one with "Change address and key…". If nobody changed it, do not '
+    'connect, and ask who looks after the server.';
+
 /// Checks a fleet destination without offering another trust policy for managed hosts.
 extension MachineHostKeys on HostKeys {
   /// A host key is pinned by `porelo-host`, never by the interface.

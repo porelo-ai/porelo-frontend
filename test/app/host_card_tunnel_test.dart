@@ -1826,7 +1826,13 @@ void main() {
     addTearDown(refused.dispose);
     expect(await refused.raiseFor(host), isFalse);
     expect(refused.of(host)!.state, TunnelState.down);
-    expect(refused.of(host)!.problem, contains('key'));
+    // Harm: a person is sent to porelo-host, which mends nothing here, and is not told that the key is another one.
+    expect(
+      refused.of(host)!.problem,
+      'This server answers with another host key than its card names, so the window did not connect. If the key was '
+      'changed on purpose, a Machine Admin files the new one with "Change address and key…". If nobody changed it, do '
+      'not connect, and ask who looks after the server.',
+    );
     expect(unlock.calls, isEmpty);
     await refused.dropEverything();
   });

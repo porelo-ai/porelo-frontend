@@ -220,6 +220,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Where a server of your organization answers with another SSH host key than its card names, the window says so, and that a Machine Admin files a key changed on purpose with *Change address and key…*. It told you to run `porelo-host up` again, which does not help there.
 - A machine that is shut down while the window reads its projects anew no longer leaves an unhandled error behind: what was read before stays, and the next change asks again.
 - On Windows, a server's SSH host key is read by Windows' own `ssh`, which offers no login of yours there. Windows' `ssh-keyscan` reads no key from a current OpenSSH server, so such a server was said not to answer, and none could be set up from Windows or have its vault opened by the card's key.
 - The organization can be read again once a machine's card lists its services, and a machine's address and ports can be changed: the window reads and writes the services as Porelo names them, and keeps those it has no use for.
