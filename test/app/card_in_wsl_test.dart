@@ -169,6 +169,19 @@ void main() {
     }
   });
 
+  // Harm: with KeePassXC as it is installed a person opens the database, presses again and reads the same without end.
+  test('a key that is not served names the settings of KeePassXC that serve it', () async {
+    final computer = _Computer()..served = [];
+    await computer.card.look();
+    await computer.card.use();
+    expect(
+      computer.card.problem,
+      'Open the KeePassXC database that holds your key $_key in KeePassXC on Windows, then press Try again. '
+      'If it stays like this, turn on "Enable SSH Agent integration" with "Use OpenSSH" in KeePassXC\'s settings under '
+      'SSH Agent, and open the database again.',
+    );
+  });
+
   // Harm: another person's card, or one nothing can be signed with, is shown as the person's own.
   test('only the same card in good order is shown as done', () async {
     for (final (what, kept, words) in [

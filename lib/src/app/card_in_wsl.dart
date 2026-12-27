@@ -277,7 +277,11 @@ class CardInWsl extends ChangeNotifier with QuietAfterDispose {
   static String _whyNot(AgentState agent, String fingerprint) => switch (agent) {
     AgentState.absent =>
       "Windows' ssh agent is not running. Start the service OpenSSH Authentication Agent, then press Try again.",
-    _ => 'Open the KeePassXC database that holds your key $fingerprint in KeePassXC on Windows, then press Try again.',
+    // KeePassXC comes with its agent integration off and Pageant chosen, and reads both only as it opens a database.
+    _ =>
+      'Open the KeePassXC database that holds your key $fingerprint in KeePassXC on Windows, then press Try again. '
+          'If it stays like this, turn on "Enable SSH Agent integration" with "Use OpenSSH" in KeePassXC\'s settings '
+          'under SSH Agent, and open the database again.',
   };
 
   Future<void> _busily(Future<void> Function() work) async {
