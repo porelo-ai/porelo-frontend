@@ -86,6 +86,20 @@ enum SessionState {
 const _background = 'rgb:0505/0505/0c0c';
 const _foreground = 'rgb:e8e8/ecec/ffff';
 
+/// The terminal before a task's tmux, which does not say which terminal it is.
+///
+/// tmux waits 5 seconds for that answer and takes a later one for typing: on a slow machine it stood in the agent's
+/// input line. tmux gives this terminal the same features with the answer and without it.
+class _BeforeTmux extends Terminal {
+  _BeforeTmux({super.maxLines});
+
+  @override
+  void sendPrimaryDeviceAttributes() {}
+
+  @override
+  void sendSecondaryDeviceAttributes() {}
+}
+
 /// One session against one piece of work.
 ///
 /// **The session is not this object and does not end with it.** What is being drawn here is a way
@@ -106,7 +120,8 @@ class Session extends ChangeNotifier with QuietAfterDispose {
     this.startedAt,
     this.echo = true,
   }) : _open = open ?? openHere {
-    terminal = Terminal(maxLines: scrollback)
+    // On Windows the pseudoconsole stands before tmux, and the answers are for it.
+    terminal = (run == null && !desk.isWindows ? _BeforeTmux(maxLines: scrollback) : Terminal(maxLines: scrollback))
       ..inputHandler = CascadeInputHandler(<TerminalInputHandler>[
         _modifiedKeys,
         ModifiedCursorKeys(),
