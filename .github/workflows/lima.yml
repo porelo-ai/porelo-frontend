@@ -111,15 +111,192 @@ jobs:
             # FLUTTER_XCODE_ARCHS does not do it, since Xcode chooses the Mac to build for by the project's own settings.
             - name: The window sets the VM up and works in it
               id: works
-              timeout-minutes: 49
+              timeout-minutes: 1
               run: |
                   settings=macos/Runner/Configs/Debug.xcconfig
                   sed -i '' -e 's/^ARCHS = arm64$/ARCHS = x86_64/' \
                       -e 's/^EXCLUDED_ARCHS = x86_64$/EXCLUDED_ARCHS = arm64/' "$settings"
                   grep -qx 'ARCHS = x86_64' "$settings"
                   grep -qx 'EXCLUDED_ARCHS = arm64' "$settings"
-                  tool/lima_try.sh 2920 -- \
+                  tool/lima_load.sh start tool/lima_try.sh 2920 -- \
                       flutter test -d macos --reporter=expanded integration_test/a_lima_vm_test.dart
+
+            - name: What the Mac has left, 1
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              timeout-minutes: 2
+              run: tool/lima_load.sh watch 57
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              continue-on-error: true
+              timeout-minutes: 1
+              with:
+                  name: lima-load-01
+                  path: build/lima-load
+            - name: What the Mac has left, 2
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              timeout-minutes: 2
+              run: tool/lima_load.sh watch 57
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              continue-on-error: true
+              timeout-minutes: 1
+              with:
+                  name: lima-load-02
+                  path: build/lima-load
+            - name: What the Mac has left, 3
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              timeout-minutes: 2
+              run: tool/lima_load.sh watch 57
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              continue-on-error: true
+              timeout-minutes: 1
+              with:
+                  name: lima-load-03
+                  path: build/lima-load
+            - name: What the Mac has left, 4
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              timeout-minutes: 2
+              run: tool/lima_load.sh watch 57
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              continue-on-error: true
+              timeout-minutes: 1
+              with:
+                  name: lima-load-04
+                  path: build/lima-load
+            - name: What the Mac has left, 5
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              timeout-minutes: 2
+              run: tool/lima_load.sh watch 57
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              continue-on-error: true
+              timeout-minutes: 1
+              with:
+                  name: lima-load-05
+                  path: build/lima-load
+            - name: What the Mac has left, 6
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              timeout-minutes: 2
+              run: tool/lima_load.sh watch 57
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              continue-on-error: true
+              timeout-minutes: 1
+              with:
+                  name: lima-load-06
+                  path: build/lima-load
+            - name: What the Mac has left, 7
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              timeout-minutes: 2
+              run: tool/lima_load.sh watch 57
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              continue-on-error: true
+              timeout-minutes: 1
+              with:
+                  name: lima-load-07
+                  path: build/lima-load
+            - name: What the Mac has left, 8
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              timeout-minutes: 2
+              run: tool/lima_load.sh watch 57
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              continue-on-error: true
+              timeout-minutes: 1
+              with:
+                  name: lima-load-08
+                  path: build/lima-load
+            - name: What the Mac has left, 9
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              timeout-minutes: 2
+              run: tool/lima_load.sh watch 57
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              continue-on-error: true
+              timeout-minutes: 1
+              with:
+                  name: lima-load-09
+                  path: build/lima-load
+            - name: What the Mac has left, 10
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              timeout-minutes: 2
+              run: tool/lima_load.sh watch 57
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              continue-on-error: true
+              timeout-minutes: 1
+              with:
+                  name: lima-load-10
+                  path: build/lima-load
+            - name: What the Mac has left, 11
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              timeout-minutes: 2
+              run: tool/lima_load.sh watch 57
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              continue-on-error: true
+              timeout-minutes: 1
+              with:
+                  name: lima-load-11
+                  path: build/lima-load
+            - name: What the Mac has left, 12
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              timeout-minutes: 2
+              run: tool/lima_load.sh watch 57
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              continue-on-error: true
+              timeout-minutes: 1
+              with:
+                  name: lima-load-12
+                  path: build/lima-load
+            - name: What the Mac has left, 13
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              timeout-minutes: 2
+              run: tool/lima_load.sh watch 57
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              continue-on-error: true
+              timeout-minutes: 1
+              with:
+                  name: lima-load-13
+                  path: build/lima-load
+            - name: What the Mac has left, 14
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              timeout-minutes: 2
+              run: tool/lima_load.sh watch 57
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              continue-on-error: true
+              timeout-minutes: 1
+              with:
+                  name: lima-load-14
+                  path: build/lima-load
+            - name: What the Mac has left, 15
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              timeout-minutes: 2
+              run: tool/lima_load.sh watch 57
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: ${{ !cancelled() && steps.works.outcome == 'success' && env.LIMA_DONE != 'yes' }}
+              continue-on-error: true
+              timeout-minutes: 1
+              with:
+                  name: lima-load-15
+                  path: build/lima-load
+            - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+              if: ${{ !cancelled() && steps.works.outcome == 'success' }}
+              continue-on-error: true
+              timeout-minutes: 1
+              with:
+                  name: lima-load-last
+                  path: build/lima-load
+            - name: The test's own result
+              timeout-minutes: 1
+              run: |
+                  tool/lima_load.sh status
                   archs=$(lipo -archs build/macos/Build/Products/Debug/porelo_frontend.app/Contents/MacOS/porelo_frontend)
                   [ "$archs" = x86_64 ] || {
                       echo "The window: the app was built for '$archs', not for x86_64" > build/lima-logs/verdict.txt
