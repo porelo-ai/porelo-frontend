@@ -25,7 +25,7 @@ Then the key, the repository and the app:
 ```bash
 curl -fsSL https://fuinorg.jfrog.io/artifactory/api/security/keypair/porelo-packages/public \
   | sudo tee /usr/share/keyrings/porelo.asc > /dev/null
-echo "deb [signed-by=/usr/share/keyrings/porelo.asc] https://fuinorg.jfrog.io/artifactory/porelo-dist-deb releases main" \
+echo "deb [signed-by=/usr/share/keyrings/porelo.asc] https://fuinorg.jfrog.io/artifactory/porelo-dist-deb snapshots main" \
   | sudo tee /etc/apt/sources.list.d/porelo.list
 sudo apt update && sudo apt install porelo-frontend
 ```
@@ -36,7 +36,7 @@ sudo apt update && sudo apt install porelo-frontend
 sudo tee /etc/yum.repos.d/porelo.repo > /dev/null <<'REPO'
 [porelo]
 name=Porelo
-baseurl=https://fuinorg.jfrog.io/artifactory/porelo-dist-rpm/releases
+baseurl=https://fuinorg.jfrog.io/artifactory/porelo-dist-rpm/snapshots
 enabled=1
 gpgcheck=0
 REPO
