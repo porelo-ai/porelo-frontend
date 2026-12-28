@@ -1657,6 +1657,7 @@ abstract final class PressWords {
     'work-view',
     'work-view-list',
     'work-view-running',
+    'work-vm-stopped',
     'work.certifyAgain',
     'work.check',
     'work.details',

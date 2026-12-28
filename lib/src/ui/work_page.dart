@@ -8,6 +8,7 @@ import 'package:porelo_frontend/client.dart';
 import '../app/attention.dart';
 import '../app/commands.dart';
 import '../app/fleet_model.dart';
+import '../app/machine_page.dart' show sentence;
 import '../app/machines.dart';
 import 'attention_view.dart';
 import 'filtered_list_section.dart';
@@ -236,6 +237,7 @@ class WorkPage extends StatefulWidget {
     this.onAddAMachine,
     this.onSetUpThisComputer,
     this.startVm,
+    this.stoppedVm,
     this.onlyMachine,
     this.newWorkUnavailable = 'no machine answers.',
     super.key,
@@ -268,6 +270,9 @@ class WorkPage extends StatefulWidget {
 
   /// Starts this computer's stopped guest when it is the only machine in scope.
   final Command? startVm;
+
+  /// This computer's stopped guest where no other machine could run work, which the page says in place of a count.
+  final Machine? stoppedVm;
 
   /// Every machine watched.
   final Machines machines;
@@ -426,7 +431,6 @@ class _WorkPageState extends State<WorkPage> {
           'machine',
           'A machine',
           switch (silent) {
-            _ when widget.startVm != null => 'Start this computer\'s Porelo before running work here. Its files stay.',
             (:final machine, :final fleet) when machine.isLima && fleet.notNow != null => fleet.notNow!.message,
             (:final machine, :final fleet) when fleet.notNow?.stopped ?? false =>
               '${machine.name} is stopped. Start it from its machine page.',
@@ -440,19 +444,7 @@ class _WorkPageState extends State<WorkPage> {
           machineReady,
           true,
           <Widget>[
-            if (widget.startVm case final command?)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  FilledButton(
-                    key: Key(command.id),
-                    onPressed: command.available ? command.run : null,
-                    child: Text(command.label),
-                  ),
-                  if (command.unavailable case final why?) Text(why),
-                ],
-              )
-            else if (silent == null) ...<Widget>[
+            if (silent == null) ...<Widget>[
               FilledButton(
                 key: const Key('first-add-machine'),
                 onPressed: widget.onAddAMachine,
@@ -509,6 +501,32 @@ class _WorkPageState extends State<WorkPage> {
       ],
     );
   }
+
+  static String _stoppedWords(Machine vm) => 'The ${vm.isLima ? 'VM' : 'distribution'} is stopped';
+
+  /// In place of the first steps while the one machine is stopped: it may well have work, and has a machine already.
+  Widget _stopped(Machine vm) => Card(
+    key: const Key('work-vm-stopped'),
+    child: ListTile(
+      leading: const Icon(Icons.pause_circle_outline),
+      title: Text(_stoppedWords(vm), style: const TextStyle(fontWeight: FontWeight.bold)),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const Text('Its files and settings stay. Start it when you want to run work here.'),
+          if (widget.startVm case final command?) ...<Widget>[
+            const SizedBox(height: Space.small),
+            FilledButton(
+              key: Key(command.id),
+              onPressed: command.available ? command.run : null,
+              child: Text(command.label),
+            ),
+            if (command.unavailable case final why?) Text(sentence(why)),
+          ],
+        ],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -569,7 +587,9 @@ class _WorkPageState extends State<WorkPage> {
             pathKey: head?.pathKey ?? const Key('leaf-path'),
             titleKey: head?.titleKey,
             status: head?.status,
-            subtitle: !countKnown
+            subtitle: widget.stoppedVm != null
+                ? _stoppedWords(widget.stoppedVm!)
+                : !countKnown
                 ? 'Not read: a machine is not answering or its list is still being read'
                 : widget.onlyMachine != null
                 ? '${counted(tiles.length, 'task', 'tasks')} · $running running'
@@ -689,7 +709,10 @@ class _WorkPageState extends State<WorkPage> {
       padding: const EdgeInsets.symmetric(horizontal: Space.normal),
       children: <Widget>[
         if (tiles.isEmpty && widget.onlyMachine == null)
-          _firstSteps(context)
+          switch (widget.stoppedVm) {
+            final vm? => _stopped(vm),
+            null => _firstSteps(context),
+          }
         else
           TileFolding(
             open: _open,

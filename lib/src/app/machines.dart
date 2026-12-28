@@ -752,6 +752,14 @@ class Machines extends ChangeNotifier {
       (machine.isLima || machine.kind == 'wsl') &&
       (_vmStates[machine.name]?.running == false || watching(machine)?.notNow?.stopped == true);
 
+  /// This computer's VM or distribution where it is stopped and is the only machine work could run on, or null.
+  Machine? get onlyStoppedVm {
+    final candidates = all.where((each) => !each.serverOnly && !lacksPorelo(each)).toList();
+    return candidates.length == 1 && controlsVm(candidates.single) && stoppedVm(candidates.single)
+        ? candidates.single
+        : null;
+  }
+
   /// The last running state read from Lima or WSL; null when it has not been read or that read failed.
   bool? vmRuns(Machine machine) => _vmStates[machine.name]?.running;
 

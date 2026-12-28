@@ -60,6 +60,7 @@ class ShellRail extends StatefulWidget {
     required this.section,
     required this.running,
     this.work,
+    this.workStopped = false,
     required this.needing,
     this.blocks = const [],
     required this.machines,
@@ -111,6 +112,9 @@ class ShellRail extends StatefulWidget {
 
   /// Observed totals; null means they cannot currently be read.
   final int? running, work, needing, machines, projects, forges;
+
+  /// Whether *Work* says that the one machine is stopped in place of its count.
+  final bool workStopped;
 
   /// The watched machines whose own forges are not known, so the machines' count is not the whole of it.
   final List<String> machinesNotRead;
@@ -196,7 +200,8 @@ class _ShellRailState extends State<ShellRail> {
       icon: Icons.play_circle_outline,
       selectedIcon: Icons.play_circle,
       count: widget.work,
-      countKey: const Key('rail-work-count'),
+      countKey: widget.workStopped ? null : const Key('rail-work-count'),
+      state: widget.workStopped ? 'Stopped' : null,
     ),
     _TreeRow(
       const ShellPlace(Section.attention),

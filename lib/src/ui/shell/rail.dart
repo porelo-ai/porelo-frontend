@@ -191,6 +191,7 @@ class RailPanel extends StatelessWidget {
                   services.machines.watching(machine)?.tasks.where((task) => task.runningWork).length ?? 0,
               ].fold<int>(0, (sum, each) => sum + each),
         work: attention.workCount,
+        workStopped: services.machines.onlyStoppedVm != null,
         needing: attention.needingCount,
         blocks: blocks?.rows ?? const [],
         machines:

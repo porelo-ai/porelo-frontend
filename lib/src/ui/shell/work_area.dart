@@ -163,6 +163,7 @@ class WorkArea extends StatelessWidget {
           machines: services.machines,
           onlyMachine: onlyMachine,
           startVm: startVm,
+          stoppedVm: onlyMachine == null ? services.machines.onlyStoppedVm : null,
           attention: attention,
           onNewWork:
               (startVm != null ||
