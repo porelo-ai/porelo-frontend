@@ -106,7 +106,12 @@ class RailPanel extends StatelessWidget {
   int? _forges() {
     final held = heldConnections();
     final names = _asked();
-    final known = centralForges(forgeRecords.kept, names, held ?? const <CredentialRecord>[]).length;
+    final known = centralForges(
+      forgeRecords.kept,
+      names,
+      held ?? const <CredentialRecord>[],
+      on: services.machines.current.name,
+    ).length;
     return known == 0 && (held == null && names.isNotEmpty || machinesNotRead(forgeRecords.kept, names).isNotEmpty)
         ? null
         : known;
