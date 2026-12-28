@@ -329,6 +329,51 @@ void main() {
       }
     });
 
+    // Harm: the page goes on saying that the token is needed when the change was refused for something else, or a change
+    // that may have been made is asked for under a new id.
+    test('says what refused a change after the token', () async {
+      for (final (code, reason, words, answered) in [
+        (65, 'moved-on', 'The organization has moved on.', true),
+        (69, 'cannot-say', 'The forge did not answer.', false),
+        (null, 'cannot-say', 'The forge did not answer.', false),
+      ]) {
+        source.askForgeToken = (_, {changes = false}) async =>
+            (code: code, answer: jsonEncode({'reason': reason, 'words': words}));
+        answer = (_) => (code: 77, out: needsAToken, err: '');
+        await expectLater(
+          source.apply(moved),
+          throwsA(
+            isA<OrganizationRefused>()
+                .having((refused) => refused.words, 'words', words)
+                .having((refused) => refused.reason, 'reason', reason)
+                .having((refused) => refused.answered, 'answered', answered),
+          ),
+          reason: '$code',
+        );
+      }
+    });
+
+    // Harm: a person who typed nothing is told to use an option of a command they never ran.
+    test('says that no token was given, for a change and for a read', () async {
+      source.askForgeToken = (_, {changes = false}) async =>
+          (code: 64, answer: '{"reason":"no-token","words":"no token was typed"}');
+      answer = (_) =>
+          (code: 77, out: '{"reason":"forge-token-needed","words":"Run it again with --ask-token."}', err: '');
+      await expectLater(
+        source.apply(moved),
+        throwsA(
+          isA<OrganizationRefused>()
+              .having((refused) => refused.words, 'words', 'No token was given.')
+              .having((refused) => refused.reason, 'reason', 'no-token')
+              .having((refused) => refused.answered, 'answered', isTrue),
+        ),
+      );
+      answer = (_) => says(undecided);
+      final view = await source.read();
+      expect((view.stale, view.staleWhy?.cause), (true, 'no-token'));
+      expect(view.staleWhy?.words, 'no token was given.');
+    });
+
     // Harm: a terminal opens for a window that is gone, in another one, or for a change nobody asked for.
     test('asks for no change whose window is closed, and for none the window makes by itself', () async {
       var terminals = 0;

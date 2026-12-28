@@ -225,10 +225,10 @@ Future<ForgeTokenRun?> askForgeTokenHere(
       context,
       title: 'The forge asks for a token',
       explanation: secrets == null
-          ? 'The organization is private, and its forge says who belongs to it only with a token. Type yours into the '
-                'terminal. It is used for $use, and nothing keeps it.'
-          : 'The organization is private, and its forge says who belongs to it only with a token. $asksForKeePassXc asks '
-                'for the password of $secrets in the terminal. The token is used for $use, and nothing keeps it.',
+          ? 'The forge tells who owns the organization only with a token. Type yours into the terminal. It is used for '
+                '$use, and nothing keeps it.'
+          : 'The forge tells who owns the organization only with a token. $asksForKeePassXc asks for the password of '
+                '$secrets in the terminal. The token is used for $use, and nothing keeps it.',
       stillWorking: secrets == null ? 'Waiting for your token.' : 'Waiting for the password.',
       machine: Machine.local(),
       command: poreloClientCommandHere([poreloClient, ...arguments, ...forgeTokenOption(secrets), '--json']),

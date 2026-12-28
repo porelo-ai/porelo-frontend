@@ -101,11 +101,11 @@ String poreloClientTooOld({String? system}) =>
 final _command = RegExp(r'(^|\s)(porelo|ssh|git)(-[a-z]+)*( [a-z-]+)*$');
 
 /// What a program said, as a sentence: a capital letter first and a period last. A first or last word that may be of an
-/// address, a path or a command stays as it is.
-String asSentence(String said) {
+/// address, a path or a command stays as it is, and so does the first of one that [goesOn] behind a colon.
+String asSentence(String said, {bool goesOn = false}) {
   final words = said.trim();
   final last = RegExp(r'''(^|[\s("'])([A-Za-z]+|\d+)[)"']?$''').hasMatch(words) && !_command.hasMatch(words);
-  final first = RegExp(r'^[a-z]+[ ,]').hasMatch(words) && !RegExp(r'^(porelo|ssh|git)\b').hasMatch(words);
+  final first = !goesOn && RegExp(r'^[a-z]+[ ,]').hasMatch(words) && !RegExp(r'^(porelo|ssh|git)\b').hasMatch(words);
   final begun = first ? words[0].toUpperCase() + words.substring(1) : words;
   return last ? '$begun.' : begun;
 }

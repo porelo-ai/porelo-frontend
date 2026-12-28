@@ -683,6 +683,37 @@ void main() {
       expect((model.unfinishedId, model.operation), (id, null), reason: 'an answer not read says nothing was made');
     });
 
+    // Harm: the person types the token again and again, as the page says it is needed when something else was refused.
+    test('says what refused it after the token, and keeps the id only where the end is unknown', () async {
+      core.answer('identity show', _shown());
+      await model.load();
+      core.answer('identity renew', needed, code: 77);
+      for (final (code, reason, words, kept) in [
+        (65, 'moved-on', 'The organization has moved on.', false),
+        (77, 'forge-token-needed', 'The forge refused this token.', false),
+        (69, 'cannot-say', 'The forge did not answer.', true),
+      ]) {
+        model.core.askForgeToken = (_, {changes = false}) async =>
+            (code: code, answer: jsonEncode({'reason': reason, 'words': words}));
+        final shown = core.named('identity show').length;
+        await model.renew();
+        expect((model.problem, model.problemReason, model.unfinishedId != null), (words, reason, kept));
+        if (!kept) expect(core.named('identity show').length, shown + 1, reason: 'the card is read again');
+      }
+    });
+
+    // Harm: a person who typed nothing is told to use an option of a command they never ran.
+    test('says that no token was given', () async {
+      core.answer('identity show', _shown());
+      await model.load();
+      core.answer('identity renew', {...needed, 'words': 'Run it again with --ask-token.'}, code: 77);
+      model.core.askForgeToken = (_, {changes = false}) async =>
+          (code: 64, answer: '{"reason":"no-token","words":"no token was typed"}');
+      await model.renew();
+      expect((model.problem, model.problemReason), ('No token was given.', 'no-token'));
+      expect(model.unfinishedId, isNull, reason: 'nothing was made');
+    });
+
     // Harm: one of the writes is left out, or a terminal opens for a window that is gone.
     test('is asked for by every write, and by none whose window is closed', () async {
       final identity = Identity(run: core.run);

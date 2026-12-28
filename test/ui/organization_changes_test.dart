@@ -63,6 +63,40 @@ void main() {
     expect(returns, 1, reason: 'the decorated list must retain its ancestor navigation');
   });
 
+  // Harm: a person who gave no token finds no way on but to start the change over, or reads an option of a command.
+  testWidgets('a change with no token given is asked again by Try again', (tester) async {
+    final source = FixtureOrganization(organizationFor('pat'));
+    final organization = Organization(source);
+    addTearDown(organization.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: OrganizationChangeDialog(
+            organization: organization,
+            title: 'Choose',
+            confirm: 'Choose it',
+            body: (_, _) => const Text('body'),
+            ask: () => (
+              change: OrganizationChange.chooseOrganization,
+              input: const {'address': 'git@forge.example.org:acme/org.git'},
+            ),
+          ),
+        ),
+      ),
+    );
+    source.refuseNext = const OrganizationRefused('No token was given.', reason: 'no-token');
+    await tester.tap(find.byKey(const Key('organization-confirm')));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('No token was given.'), findsOneWidget);
+    source.refuseNext = const OrganizationRefused('It is refused.');
+    await tester.tap(find.text('Try again'));
+    await tester.pump();
+    await tester.pump();
+    expect(source.writes, hasLength(2));
+    expect(find.text('Try again'), findsNothing, reason: 'another refusal is no missing token');
+  });
+
   // Harm: closing a slow change loses its refusal, permits a competing write, or retries an unanswered write twice.
   testWidgets('a provisional member survives navigation and retries safely through both rereads', (tester) async {
     tester.view.physicalSize = const Size(1400, 1600);

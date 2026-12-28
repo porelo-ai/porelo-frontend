@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
@@ -317,7 +318,8 @@ class StaleWhy {
   final String? _notChecked;
 
   /// Porelo's word for the cause: `kept`, `host-key`, `key-refused`, `no-network`, `timeout`, `unreachable`,
-  /// `incomplete`, `failed`, `forge-token-needed`, or one this build does not know.
+  /// `incomplete`, `failed`, `forge-token-needed`, or one this build does not know; [noTokenGiven] where the person was
+  /// asked for the token and gave none.
   final String cause;
 
   /// Git's own lines, never the forge's, where it wrote any; for [forgeTokenNeeded] Porelo's words, which say the same.
@@ -335,6 +337,7 @@ class StaleWhy {
       'unreachable' => 'the forge could not be reached',
       'incomplete' => 'the check could not judge everything new',
       forgeTokenNeeded => "the forge's token is needed to say who the organization belongs to",
+      noTokenGiven => 'no token was given',
       'failed' => 'the check failed, and Porelo keeps its words back since they may quote a secret',
       _ => 'Porelo names the cause "$cause"',
     };
@@ -973,6 +976,22 @@ typedef AskForgeToken = Future<ForgeTokenRun?> Function(List<String> arguments, 
 /// Why a read of the organization, a set-up or a write to it is not done: only the forge's token can, and this computer
 /// has no vault that holds one. The cause of a stale answer, and the reason of a refusal.
 const forgeTokenNeeded = 'forge-token-needed';
+
+/// Why a command that asked for the forge's token did nothing: none was typed, or its KeePassXC entry holds none.
+const noTokenGiven = 'no-token';
+
+/// The words of [noTokenGiven], the window's own: Porelo's speak to someone at its command line.
+const noTokenGivenWords = 'No token was given.';
+
+/// What refused a command run with the forge's token, as [ForgeTokenRun.answer] says it; null where it says no reason.
+Map<String, dynamic>? refusedWithTheToken(ForgeTokenRun run) {
+  try {
+    final said = jsonDecode(run.answer ?? '');
+    return said is Map<String, dynamic> && said['reason'] is String ? said : null;
+  } on FormatException {
+    return null;
+  }
+}
 
 /// The [OrganizationRefused.reason] of an organization at an https address that is read over ssh alone here.
 const addressNeedsSsh = 'address-needs-ssh';

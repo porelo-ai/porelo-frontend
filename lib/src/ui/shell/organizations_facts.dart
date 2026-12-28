@@ -58,7 +58,10 @@ class OrganizationsFacts extends StatelessWidget {
         explanation: pageWords['organizations']!,
         warnings: [
           ?organization?.problem,
-          if (view?.stale ?? false) 'The store could not be reached; these are the last facts read.',
+          if (view?.stale ?? false)
+            view?.staleWhy?.cause == noTokenGiven
+                ? '$noTokenGivenWords These are the last facts read.'
+                : 'The store could not be reached; these are the last facts read.',
           ...?view?.notes,
           if (one &&
               view != null &&

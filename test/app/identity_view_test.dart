@@ -283,6 +283,80 @@ void main() {
     expect(tester.widget<FilledButton>(find.byKey(const Key('identity-proposal-sign'))).onPressed, isNotNull);
     expect(calls.map((call) => call[1]), ['show', 'propose']);
   });
+  // Harm: a person without a vault fills in a form by hand and is never told why nothing was found for them.
+  for (final (code, out, said) in [
+    (77, '{"reason":"forge-token-needed","words":"the forge needs a token to name you"}', true),
+    (69, '{"reason":"cannot-say","words":"the forge did not answer"}', true),
+    (70, '', false),
+  ]) {
+    testWidgets('no proposal with $code ${said ? 'says why above the form' : 'opens the form alone'}', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      Future<Ran> run(
+        String program,
+        List<String> arguments, {
+        String? inDirectory,
+        Map<String, String> environment = const {},
+        String? input,
+      }) async => arguments[1] == 'propose'
+          ? (code: code, out: out, err: '')
+          : (code: 65, out: '{"reason":"no-identity"}', err: '');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: IdentityPage(model: IdentityModel(Identity(run: run))),
+          ),
+        ),
+      );
+      await World.settle(tester);
+      await tester.tap(find.byKey(const Key('identity-make-card')));
+      await World.settle(tester);
+      expect(find.byKey(const Key('identity-login')), findsOneWidget);
+      expect(find.textContaining('Nothing is filled in'), said ? findsOneWidget : findsNothing);
+      if (said) {
+        final words = (jsonDecode(out) as Map)['words'] as String;
+        expect(find.textContaining('Nothing is filled in: $words.'), findsOneWidget);
+      }
+    });
+  }
+
+  // Harm: a card is not renewed for want of a token, and the page offers no way on.
+  testWidgets('a change with no token given is asked again by Try again, under its own id', (tester) async {
+    tester.view.physicalSize = const Size(1280, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final renewals = <List<String>>[];
+    final identity = Identity(
+      run: (program, arguments, {inDirectory, environment = const {}, input}) async {
+        if (arguments[1] == 'show') return (code: 0, out: jsonEncode(_shown()), err: '');
+        renewals.add(arguments);
+        return (code: 77, out: '{"reason":"forge-token-needed","words":"Use --ask-token."}', err: '');
+      },
+    );
+    var terminals = 0;
+    identity.askForgeToken = (_, {changes = false}) async {
+      terminals++;
+      return (code: 64, answer: '{"reason":"no-token","words":"no token was typed"}');
+    };
+    final model = IdentityModel(identity);
+    addTearDown(model.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: IdentityPage(model: model)),
+      ),
+    );
+    await World.settle(tester);
+    await tester.runAsync(model.renew);
+    await World.settle(tester);
+    expect(find.text('No token was given.'), findsOneWidget);
+    expect(find.textContaining('--ask-token'), findsNothing);
+    await tester.tap(find.byKey(const Key('identity-token-again')));
+    await World.settle(tester);
+    expect(terminals, 2);
+    expect(renewals.last, renewals.first);
+  });
+
   group('a pending change on the page', () {
     const row = {'id': _rowId, 'action': 'rotate', 'fingerprint': _waiting};
 

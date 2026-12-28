@@ -5,7 +5,8 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import 'links.dart';
-import 'organization_source.dart' show AskForgeToken, forgeTokenNeeded, mayAskForAToken;
+import 'organization_source.dart'
+    show AskForgeToken, forgeTokenNeeded, mayAskForAToken, noTokenGiven, noTokenGivenWords, refusedWithTheToken;
 import 'run_here.dart';
 import 'run_porelo.dart';
 import 'quiet_after_dispose.dart';
@@ -415,10 +416,14 @@ class IdentityRefused implements Exception {
     this.reason,
     this.login,
     this.whoMay = const <PersonContact>[],
+    this.goingOn,
   });
 
   /// Why, in a sentence safe to show.
   final String words;
+
+  /// [words] as they go on behind a colon; null where Core gave none.
+  final String? goingOn;
 
   /// The people who may make this change.
   final List<PersonContact> whoMay;
@@ -819,8 +824,10 @@ class Identity implements AgentKeyList {
         rethrow;
       }
       final run = await ask(arguments, changes: true);
-      if (run?.code == 0) return _object(run?.answer ?? '');
-      if (run == null || !mayHaveMade(run.code)) rethrow;
+      if (run == null) rethrow;
+      if (run.code == 0) return _object(run.answer ?? '');
+      if (refusedWithTheToken(run) case final said?) _refuse(run.code ?? -1, said);
+      if (!mayHaveMade(run.code)) rethrow;
       // Ended without an answer it may have made the change: its code says so, and the id is kept.
       throw IdentityRefused(refused.words, code: run.code ?? -1, reason: refused.reason);
     }
@@ -829,17 +836,27 @@ class Identity implements AgentKeyList {
   Future<Map<String, dynamic>> _call(List<String> arguments) async {
     final ran = await _run(poreloClient, arguments);
     if (ran.code == 0) return _object(ran.out);
-    final typed = _typed(ran.out);
+    _refuse(ran.code, _typed(ran.out));
+  }
+
+  static Never _refuse(int code, Map<String, dynamic>? typed) {
     final reason = typed?['reason'] is String ? typed!['reason'] as String : null;
-    final words = typed?['words'] is String ? asSentence(typed!['words'] as String) : null;
-    if (ran.code == 65 && reason == 'no-identity') throw NoIdentity(words ?? 'No card is kept here yet.');
+    final words = _wordsOf(reason, typed);
+    if (code == 65 && reason == 'no-identity') throw NoIdentity(words ?? 'No card is kept here yet.');
     throw IdentityRefused(
-      words ?? _exitWords(ran.code),
-      code: ran.code,
+      words ?? _exitWords(code),
+      code: code,
       reason: reason,
       login: typed?['login'] is String ? typed!['login'] as String : null,
       whoMay: typed != null && typed['who_may'] is List ? _contacts(typed['who_may']) : const [],
+      goingOn: typed?['words'] is String ? asSentence(typed!['words'] as String, goesOn: true) : null,
     );
+  }
+
+  static String? _wordsOf(String? reason, Map<String, dynamic>? typed) {
+    if (reason == noTokenGiven) return noTokenGivenWords;
+    final words = typed?['words'];
+    return words is String ? asSentence(words) : null;
   }
 
   static String _exitWords(int code) => switch (code) {
@@ -857,8 +874,7 @@ class Identity implements AgentKeyList {
     final typed = _typed(out.trim());
     final reason = typed?['reason'];
     if (reason is! String) return null;
-    final words = typed?['words'];
-    return (reason: reason, words: words is String ? asSentence(words) : reason);
+    return (reason: reason, words: _wordsOf(reason, typed) ?? reason);
   }
 
   static Map<String, dynamic>? _typed(String out) {
@@ -1173,6 +1189,12 @@ class IdentityModel extends ChangeNotifier with QuietAfterDispose {
   /// The command a terminal runs again for [unfinishedId], when it was started in one.
   List<String>? unfinishedCommand;
 
+  // The last change, where it ended with [noTokenGiven].
+  Future<void> Function()? _withAToken;
+
+  /// Runs the last change again, which asks for the token anew; null unless it did nothing for want of one.
+  Future<void> Function()? get tryAgainWithAToken => busy ? null : _withAToken;
+
   // How [unfinishedId] is asked again here, when it was not started in a terminal.
   Future<IdentityOperation> Function()? _again;
 
@@ -1196,6 +1218,7 @@ class IdentityModel extends ChangeNotifier with QuietAfterDispose {
 
   Future<T?> _step<T>(Future<T> Function() call) async {
     busy = true;
+    _withAToken = null;
     problem = null;
     problemReason = null;
     problemCode = null;
@@ -1522,6 +1545,10 @@ class IdentityModel extends ChangeNotifier with QuietAfterDispose {
   Future<void> _ask(String id, String action, Future<IdentityOperation> Function() call) async {
     _started(id, action, again: call);
     await _runOperation(call, id);
+    if (problemReason != noTokenGiven) return;
+    // Nothing was made, so the same change is asked for under its own id.
+    _withAToken = () => _ask(id, action, call);
+    notifyListeners();
   }
 
   // After 69, 70 or a killed process the change may have been made; every other refusal made nothing.

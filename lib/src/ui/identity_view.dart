@@ -10,6 +10,7 @@ import '../app/identity.dart';
 import '../app/key_recovery.dart' show BackupScope;
 import '../app/links.dart';
 import '../app/machines.dart';
+import '../app/organization_source.dart' show noTokenGiven;
 import '../app/run_porelo.dart';
 import '../app/session.dart';
 import 'dialog_scroll.dart';
@@ -185,9 +186,13 @@ class _IdentityPageState extends State<IdentityPage> {
 
   Future<void> _makeMyCard() async {
     IdentityProposal? proposal;
+    String? whyNone;
     setState(() => _proposing = true);
     try {
       proposal = await _model.core.propose();
+    } on IdentityRefused catch (refused) {
+      // Without a reason of Porelo's own there is nothing to say of it.
+      if (refused.reason != null) whyNone = refused.goingOn ?? refused.words;
     } on Exception {
       // Older Core installations and unreadable proposals use the established first-start flow.
     } finally {
@@ -207,7 +212,7 @@ class _IdentityPageState extends State<IdentityPage> {
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => FirstStartWizard(model: _model, open: widget.open),
+      builder: (_) => FirstStartWizard(model: _model, open: widget.open, nothingFound: whyNone),
     );
   }
 
@@ -238,7 +243,12 @@ class _IdentityPageState extends State<IdentityPage> {
             children: [
               if (_model.busy || (_inWsl?.busy ?? false)) const LinearProgressIndicator(),
               if (_model.problem case final problem?)
-                _Problem(problem, reason: _model.problemReason, reread: _model.load),
+                _Problem(
+                  problem,
+                  reason: _model.problemReason,
+                  reread: _model.load,
+                  tryAgain: _model.tryAgainWithAToken,
+                ),
               if (_model.firstStart) ..._firstStart(context),
               if (_model.card case final card?) ...[
                 if (_inWsl case final inWsl? when inWsl.worksWith(card))
@@ -499,7 +509,8 @@ class IdentityRenewal extends StatelessWidget {
           if (renewed != null)
             Text('Renewed until $renewed. Each machine takes it at its next follow, within five minutes.'),
           if (showProblems)
-            if (model.problem case final problem?) _Problem(problem, reason: model.problemReason, reread: model.load),
+            if (model.problem case final problem?)
+              _Problem(problem, reason: model.problemReason, reread: model.load, tryAgain: model.tryAgainWithAToken),
           if (showProblems && unfinished && model.unfinishedId != null)
             _Unfinished(id: model.unfinishedId!, model: model, open: null),
           if (showProblems && model.busy) const LinearProgressIndicator(),
@@ -727,7 +738,12 @@ class _ReplaceLostKeyDialogState extends State<ReplaceLostKeyDialog> {
             children: [
               if (_model.busy) const LinearProgressIndicator(),
               if (_model.problem case final problem?)
-                _Problem(problem, reason: _model.problemReason, reread: _model.load),
+                _Problem(
+                  problem,
+                  reason: _model.problemReason,
+                  reread: _model.load,
+                  tryAgain: _model.tryAgainWithAToken,
+                ),
               if (_model.firstStart) const Text('You have no card on this computer yet, so no key can be replaced.'),
               if (_model.unfinishedId case final id?) _Unfinished(id: id, model: _model, open: widget.open),
               if (_model.operation case final operation?)
@@ -850,11 +866,14 @@ class _CommandButton extends StatelessWidget {
 }
 
 class _Problem extends StatelessWidget {
-  const _Problem(this.words, {required this.reason, required this.reread});
+  const _Problem(this.words, {required this.reason, required this.reread, this.tryAgain});
 
   final String words;
   final String? reason;
   final Future<void> Function() reread;
+
+  /// Asks for the refused change again; null where asking again helps nothing.
+  final Future<void> Function()? tryAgain;
 
   @override
   Widget build(BuildContext context) {
@@ -868,6 +887,12 @@ class _Problem extends StatelessWidget {
           const Text(
             'KeePassXC kept the key but its SSH agent does not serve it: the database is not open, or its SSH agent '
             'integration is off. Fix either, then read your card again.',
+          ),
+        if (tryAgain case final again?)
+          OutlinedButton(
+            key: const Key('identity-token-again'),
+            onPressed: () => unawaited(again()),
+            child: const Text('Try again'),
           ),
         TextButton(
           key: const Key('identity-reread'),
@@ -1225,7 +1250,10 @@ class _ProposedCardDialogState extends State<_ProposedCardDialog> {
       email: _value('email'),
       fingerprint: _value('key')!,
     );
-    if (mounted && made) Navigator.of(context).pop(false);
+    if (!mounted) return;
+    if (made) return Navigator.of(context).pop(false);
+    // Nothing was signed for want of a token, so signing is asked for again.
+    if (widget.model.problemReason == noTokenGiven) setState(() => _ran = false);
   }
 
   Widget _found(String field, ProposedIdentityValue? value) => Column(
@@ -1332,7 +1360,7 @@ class _ProposedCardDialogState extends State<_ProposedCardDialog> {
         FilledButton(
           key: const Key('identity-proposal-sign'),
           onPressed: _whyNot == null ? () => unawaited(_sign()) : null,
-          child: const Text('Sign'),
+          child: Text(widget.model.problemReason == noTokenGiven ? 'Try again' : 'Sign'),
         ),
       ],
     ),
@@ -1352,13 +1380,16 @@ enum _KeyChoice { existing, keepassxc }
 /// **Making the card runs once**: coming back to its step reads the card again, never a second create.
 class FirstStartWizard extends StatefulWidget {
   /// Constructor taking the model and the terminal opener, stand-ins in tests.
-  const FirstStartWizard({required this.model, this.open, super.key});
+  const FirstStartWizard({required this.model, this.open, this.nothingFound, super.key});
 
   /// The identity as Core answers it.
   final IdentityModel model;
 
   /// Opens the terminal a new key is made in.
   final OpenTerminal? open;
+
+  /// Why Porelo found nothing to fill in, said above the form; null where it said nothing of it.
+  final String? nothingFound;
 
   @override
   State<FirstStartWizard> createState() => _FirstStartWizardState();
@@ -1394,9 +1425,12 @@ class _FirstStartWizardState extends State<FirstStartWizard> {
     if (choice == _KeyChoice.existing && _model.keys == null) unawaited(_model.readKeys());
   }
 
+  /// Whether an existing key's card was not made for want of a token: nothing was done, so it is asked for again.
+  bool get _noToken => _choice.value == _KeyChoice.existing && _model.problemReason == noTokenGiven;
+
   Future<void> _make() async {
     // Once made or tried, only a read follows: a second create could make a second key.
-    if (_ran) return _model.load();
+    if (_ran && !_noToken) return _model.load();
     // The key before making is read now, so a card read later than the wizard opened is never taken as new.
     await _model.load();
     if (!mounted || _model.problem != null) return;
@@ -1450,6 +1484,8 @@ class _FirstStartWizardState extends State<FirstStartWizard> {
         panel: (context) => FieldColumn(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (widget.nothingFound case final why?)
+              Text('Nothing is filled in: $why', key: const Key('identity-nothing-found')),
             TextField(
               key: const Key('identity-login'),
               controller: _login,
@@ -1620,7 +1656,12 @@ class _FirstStartWizardState extends State<FirstStartWizard> {
             'under Use my existing key. Do not make another one.',
             key: Key('identity-new-key-next'),
           ),
-        _Problem(_whyNotMade ?? 'No card is read.', reason: _model.problemReason, reread: _model.load),
+        _Problem(
+          _whyNotMade ?? 'No card is read.',
+          reason: _model.problemReason,
+          reread: _model.load,
+          tryAgain: _noToken ? _make : null,
+        ),
       ],
     );
   }
