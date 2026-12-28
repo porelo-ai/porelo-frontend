@@ -199,23 +199,41 @@ class DaemonLife {
   }
 
   /// Asks [machine] what it can run through [tools], and takes the page only where it has something to say: a person
-  /// who came to it for a row of work goes on to that row ([goToHealth]). It stays one action away otherwise.
+  /// who came to it for a row of work goes on to that row ([goToHealth]). It stays one action away otherwise. A machine
+  /// that gives no answer, as one whose daemon is only starting, is asked again after each of [pauses], and has
+  /// something to say once the last try got none either; it ends quietly once [stillThere] says that the person or the
+  /// machine is gone.
   Future<void> checkFirstTime(
     Machine machine, {
     required MachineTools tools,
     required bool Function() windowHere,
-    required bool Function() stillWatching,
+    required bool Function() stillThere,
+    required List<Duration> pauses,
     required void Function() goToHealth,
     required void Function(Machine machine) notWatchedYet,
   }) async {
     if (!windowHere() || !listed(machine)) return;
     final readiness = tools.readiness;
-    final fleet = machines.watching(machine);
+    var fleet = machines.watching(machine);
     if (fleet == null) return notWatchedYet(machine);
-    // A machine that offers no check of itself has no health to go to.
-    if (!fleet.offers(PoreloFunction.machine)) return;
-    await tools.run(() => readiness.look(fleet.backend));
-    if (stillWatching() && machines.current == machine && readiness.ready != true) goToHealth();
+    for (var tried = 0; ; tried++) {
+      // A moment without a connection is no answer; the first look is made as it stands.
+      if (fleet != null && (tried == 0 || fleet.reachability == Reachability.connected)) {
+        final backend = fleet.backend;
+        // A machine that offers no check of itself has no health to go to.
+        if (!fleet.offers(PoreloFunction.machine)) return;
+        await tools.run(() => readiness.look(backend));
+        if (!stillThere() || readiness.ready == true) return;
+        if (readiness.ready == false) return goToHealth();
+      }
+      if (tried >= pauses.length) break;
+      await Future<void>.delayed(machineWait(pauses[tried], machine: machine.name));
+      if (!stillThere()) return;
+      // Of the fleet watching it now, which a reconnect replaces.
+      fleet = machines.watching(machine);
+    }
+    // A look that another one took the place of, or that was forgotten, has no problem to show there.
+    if (readiness.problem != null) goToHealth();
   }
 
   /// Whether [machine] is still one of the machines watched.

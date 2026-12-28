@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/central_release.dart';
+import 'package:porelo_frontend/src/app/daemon_life.dart';
 import 'package:porelo_frontend/src/app/device_key.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
 import 'package:porelo_frontend/src/app/installation.dart';
@@ -10,6 +11,7 @@ import 'package:porelo_frontend/src/app/installation_commands.dart';
 import 'package:porelo_frontend/src/app/installation_run.dart';
 import 'package:porelo_frontend/src/app/machine_watch.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
+import 'package:porelo_frontend/src/app/operations.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 
@@ -57,12 +59,27 @@ class _Held extends FakeBackend {
 
   @override
   Future<Installation> installation() => answer?.future ?? super.installation();
+
+  /// Why the machine gives no answer to the check of itself, null while it answers.
+  Exception? noCheck;
+
+  /// Holds back the answer to the check of the machine, where the test set it.
+  Completer<Health>? check;
+
+  @override
+  Future<Health> doctor() async {
+    final said = await super.doctor();
+    if (noCheck case final why?) throw why;
+    return check?.future ?? said;
+  }
 }
 
 void main() {
   late _Held backend;
   late Machines machines;
   late MachineWatch watch;
+  late ShellModel shell;
+  late int wentToHealth;
   late List<EntryProcess> started;
   late bool open;
 
@@ -105,10 +122,11 @@ void main() {
       reach: (_) => backend,
       retryAfter: const Duration(milliseconds: 5),
     );
-    final shell = ShellModel();
+    final place = shell = ShellModel();
+    wentToHealth = 0;
     watch = MachineWatch(
       machines: machines,
-      shell: shell,
+      shell: place,
       keys: MemoryDeviceKeyStore.new,
       homeserversChanged: () {},
       centralReleases: CentralReleases(),
@@ -124,8 +142,8 @@ void main() {
       leaveMachines: () {},
       changed: () {},
       afterTheFrame: (run) => run(),
-      daemonLife: () => throw StateError('No daemon is started here.'),
-      goToHealth: () {},
+      daemonLife: () => DaemonLife(machines: machines, operations: Operations()),
+      goToHealth: () => wentToHealth++,
       notWatchedYet: (_) {},
       unlock: (_) async {},
       open: () => open,
@@ -147,7 +165,7 @@ void main() {
         watching.release(of);
       }
       listed.dispose();
-      shell.dispose();
+      place.dispose();
     });
     await until(connected, 'the first connection');
   }
@@ -511,5 +529,107 @@ void main() {
     await aWhile();
     expect(started, hasLength(before));
     expect(run.problem, why);
+  });
+
+  const starting = Disconnected('the daemon is only starting');
+  const ready = Health(probes: <Probe>[], ready: true);
+  const notReady = Health(probes: <Probe>[], ready: false);
+
+  Future<void> checkOnItsPage() {
+    shell.openMachine(machines.current);
+    return watch.checkFirstTime(machines.current);
+  }
+
+  // Harm: a person is taken from the new machine's page to a list of faults, though nothing is known to be missing.
+  test('a first check without an answer is asked again, and one that then says ready leaves the page', () async {
+    backend
+      ..theHealthItReports = ready
+      ..noCheck = starting;
+    final checked = checkOnItsPage();
+    await until(() => backend.healthAsked == 2 || wentToHealth > 0, 'the second try');
+    expect(wentToHealth, 0);
+    backend.noCheck = null;
+    await checked;
+    expect(watch.toolsFor(machines.current).readiness.ready, isTrue);
+    expect(wentToHealth, 0);
+  });
+
+  // Harm: a machine that never says how it is passes for one that can run work.
+  test('a first check that never gets an answer is asked a few times, then goes to Health once', () async {
+    backend.noCheck = starting;
+    await checkOnItsPage();
+    expect(backend.healthAsked, 4, reason: 'the first look and one try for each pause');
+    expect(wentToHealth, 1);
+    expect(watch.toolsFor(machines.current).readiness.ready, isNull);
+    expect(watch.toolsFor(machines.current).readiness.problem, isNotNull);
+  });
+
+  // Harm: a person starts work on a machine that has said it cannot run any.
+  test('a first check that finds something missing goes to Health at once', () async {
+    backend.theHealthItReports = notReady;
+    await checkOnItsPage();
+    expect(backend.healthAsked, 1);
+    expect(wentToHealth, 1);
+  });
+
+  // Harm: a person is pulled away from what they opened while the machine was asked.
+  for (final (what, leave) in <(String, Future<void> Function())>[
+    ('page', () async => shell.goTo(Section.work)),
+    ('machine', () async => machines.select(_ubuntu)),
+  ]) {
+    test('a first check does not take the window from another $what opened between two tries', () async {
+      await addsUbuntu();
+      final machine = machines.all.firstWhere((each) => each != _ubuntu);
+      machines.select(machine);
+      shell.openMachine(machine);
+      backend.noCheck = starting;
+      final checked = watch.checkFirstTime(machine);
+      await until(() => backend.healthAsked == 1, 'the first look');
+      await leave();
+      await checked;
+      expect(wentToHealth, 0);
+      expect(backend.healthAsked, 1, reason: 'nobody waits for the answer any more');
+    });
+  }
+
+  // Harm: a machine that connects slowly takes the window from what a person went on to do.
+  test('a first check does not take the window from a page opened before it began', () async {
+    backend.theHealthItReports = notReady;
+    shell.goTo(Section.work);
+    await watch.checkFirstTime(machines.current);
+    expect(backend.healthAsked, 1, reason: 'its page still says what it found');
+    expect(wentToHealth, 0);
+  });
+
+  // Harm: a reconnect while the machine starts ends the check, and what it lacks is never said.
+  test('a first check goes on over a lost connection and says what is missing once connected again', () async {
+    await watched(List.filled(200, const Duration(milliseconds: 5)));
+    backend
+      ..theHealthItReports = notReady
+      ..noCheck = starting;
+    final checked = checkOnItsPage();
+    await until(() => backend.healthAsked == 1, 'the first look');
+    await drops();
+    final asked = backend.healthAsked;
+    await aWhile();
+    expect(backend.healthAsked, asked, reason: 'nobody is there to ask');
+    expect(wentToHealth, 0);
+    backend.noCheck = null;
+    await comesBack();
+    await checked;
+    expect(backend.healthAsked, asked + 1);
+    expect(wentToHealth, 1);
+  });
+
+  // Harm: an answer dropped for another look is taken for a machine that cannot be asked.
+  test('a first check that was forgotten meanwhile does not go to Health by itself', () async {
+    await watched(const []);
+    backend.check = Completer<Health>();
+    final checked = checkOnItsPage();
+    await until(() => backend.healthAsked == 1, 'the first look');
+    watch.toolsFor(machines.current).readiness.forget();
+    backend.check!.complete(notReady);
+    await checked;
+    expect(wentToHealth, 0);
   });
 }

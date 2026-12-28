@@ -121,7 +121,7 @@ class MachineWatch {
   final StartEntry? startEntry;
 
   /// How long is waited before each new try of an installation still to be read after a run, while its machine is
-  /// connected; after the last, the problem stands.
+  /// connected, and of a machine's first check that got no answer; after the last, the problem stands.
   final List<Duration> pauses;
 
   /// The tools of each machine, made on first use.
@@ -436,11 +436,14 @@ class MachineWatch {
   /// Asks [machine] what it can run, and takes the page only where it has something to say.
   Future<void> checkFirstTime(Machine machine) {
     final of = toolsFor(machine);
+    final page = ShellPlace(Section.machine, machine: machine).key;
     return daemonLife().checkFirstTime(
       machine,
       tools: of,
       windowHere: open,
-      stillWatching: () => stillWatching(machine, of),
+      // Nobody is taken away from a page they opened before the machine answered.
+      stillThere: () => stillWatching(machine, of) && machines.current == machine && shell.place.key == page,
+      pauses: pauses,
       goToHealth: goToHealth,
       notWatchedYet: notWatchedYet,
     );
