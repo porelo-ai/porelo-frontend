@@ -1082,8 +1082,10 @@ is there and names no socket.
   configuration on a Mac too, and state, data and cache likewise. A file is kept to its owner with `chmod`, and `open`
   opens a file or an address.
 - **One window over a loopback port**, as on Windows, named in `frontend.port` under `$XDG_STATE_HOME/porelo`, a file its owner
-  alone reads from its creation on. Another account of the same Mac can still find the port and bring the window
-  forward, or hold a stale one and keep the window from starting; it reads and changes nothing.
+  alone reads from its creation on. A lock on `frontend.port.lock` beside it, which the system lets go when its holder
+  ends, says which of two starts takes charge; the other waits for the port. Another account of the same Mac can still
+  find the port and bring the window forward, or hold a stale one or the lock and keep the window from starting; it
+  reads and changes nothing.
 - **Notifications** go through the runner (`macos/Runner/DesktopNotifications.swift`) to `UNUserNotificationCenter`. A
   click brings the window forward and, on a waiting decision, opens *Needs you*; on an operation's it opens nothing
   further, as on Linux. macOS is asked for the permission only by the first notification of something new under *Needs
@@ -1217,7 +1219,7 @@ distribution.
   application registered with the shell, which the MSIX's identity would give.
 - **The files:** `%APPDATA%\porelo\frontend.json`; the operations record under `%LOCALAPPDATA%\porelo`, the window's log
   in `%LOCALAPPDATA%\porelo\logs`; a file kept to its owner with `icacls`; one window over a loopback port named in
-  `%LOCALAPPDATA%\porelo\frontend.port`.
+  `%LOCALAPPDATA%\porelo\frontend.port`, held with a lock on `frontend.port.lock` as on a Mac.
 
 ### Windows packages
 
