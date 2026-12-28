@@ -246,6 +246,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Where the path of your `known_hosts` holds a blank, as in `C:/Users/Max Muster/.ssh/known_hosts`, a machine's key is looked up in that file and an accepted one is written to it, no longer to a file named after the part before the blank.
 - A task's terminal goes back in its output with a trackpad and with a wheel that a Mac hands on as short gestures, as from a remote desktop, where such a wheel moved nothing. At the oldest line the task's tmux holds, the wheel and the page keys go on into *Earlier output*, whose button is readable on the dark terminal. The line under the terminal says how to go back.
 - The links a task's program printed no longer take the terminal's height: *Links (n)* in the line under it opens a list with the addresses in full, the newest first, each to open in the browser or to copy.
 - On a Mac the app shows Porelo's icon, where it showed Flutter's.
