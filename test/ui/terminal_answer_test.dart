@@ -38,6 +38,13 @@ void main() {
     }
   });
 
+  // Harm: a person who typed nothing is told to use an option of a command they never ran.
+  test('a refusal for want of a token is said in the words of the window', () {
+    final terminal = Terminal(maxLines: 100)..resize(80, 10);
+    terminal.write('{"reason":"no-token","words":"Run it again with --ask-token."}\r\n');
+    expect(eraseJsonAnswer(terminal, refusal: true), 'No token was given.');
+  });
+
   // Harm: a give-up's answer is lost where it wrapped, or where a refusal was said after it, and the person is told
   // nothing of the keys it removed.
   test('a JSON answer is read whole where it wrapped, also with a line said after it', () {

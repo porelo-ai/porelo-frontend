@@ -1001,13 +1001,22 @@ class _MemberRow extends StatefulWidget {
 class _MemberRowState extends State<_MemberRow> {
   String? _refusal;
 
+  /// Asks for the refused change again, where it did nothing for want of a token.
+  VoidCallback? _tryAgain;
+
   Future<void> _lock(bool lock) async {
+    OrganizationRefused? refused;
     final refusal = await widget.organization.write(
       lock ? OrganizationChange.lockProjectMember : OrganizationChange.unlockProjectMember,
       {'project': widget.view.name, 'login': widget.member.login},
       base: widget.view.revision,
+      onRefused: (whole) => refused = whole,
     );
-    if (mounted) setState(() => _refusal = refusal);
+    if (!mounted) return;
+    setState(() {
+      _refusal = refusal;
+      _tryAgain = refused?.reason == noTokenGiven ? () => unawaited(_lock(lock)) : null;
+    });
   }
 
   void _changeRole() {
@@ -1095,6 +1104,8 @@ class _MemberRowState extends State<_MemberRow> {
           ),
           if (_refusal case final refusal?) ...[
             Text(refusal, style: TextStyle(color: colors.error)),
+            if (_tryAgain case final again?)
+              OutlinedButton(onPressed: widget.organization.busy ? null : again, child: const Text('Try again')),
             OrganizationVaultShut(widget.organization, key: ValueKey('vault-shut $refusal')),
           ],
         ],

@@ -64,6 +64,7 @@ class OrganizationChangeDialog extends StatefulWidget {
 
 class _OrganizationChangeDialogState extends State<OrganizationChangeDialog> {
   String? _refusal;
+  bool _noToken = false;
   bool _asking = false;
 
   // A change being written: what it was asked with stays as it was until it is answered.
@@ -116,6 +117,7 @@ class _OrganizationChangeDialogState extends State<OrganizationChangeDialog> {
         _asking = false;
         _writing = false;
         _refusal = refusal;
+        _noToken = refused?.reason == noTokenGiven;
       });
     }
   }
@@ -195,7 +197,7 @@ class _OrganizationChangeDialogState extends State<OrganizationChangeDialog> {
           FilledButton(
             key: const Key('organization-confirm'),
             onPressed: _asking || widget.ask() == null ? null : () => unawaited(_confirm()),
-            child: Text(widget.confirm),
+            child: Text(_noToken && _refusal != null ? 'Try again' : widget.confirm),
           ),
       ],
     ),

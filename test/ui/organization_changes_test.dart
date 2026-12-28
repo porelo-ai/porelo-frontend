@@ -63,6 +63,63 @@ void main() {
     expect(returns, 1, reason: 'the decorated list must retain its ancestor navigation');
   });
 
+  // Harm: a person who gave no token finds no way on but to start the change over, or reads an option of a command.
+  testWidgets('a change with no token given is asked again by Try again', (tester) async {
+    final source = FixtureOrganization(organizationFor('pat'));
+    final organization = Organization(source);
+    addTearDown(organization.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: OrganizationChangeDialog(
+            organization: organization,
+            title: 'Choose',
+            confirm: 'Choose it',
+            body: (_, _) => const Text('body'),
+            ask: () => (
+              change: OrganizationChange.chooseOrganization,
+              input: const {'address': 'git@forge.example.org:acme/org.git'},
+            ),
+          ),
+        ),
+      ),
+    );
+    source.refuseNext = const OrganizationRefused('No token was given.', reason: 'no-token');
+    await tester.tap(find.byKey(const Key('organization-confirm')));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('No token was given.'), findsOneWidget);
+    source.refuseNext = const OrganizationRefused('It is refused.');
+    await tester.tap(find.text('Try again'));
+    await tester.pump();
+    await tester.pump();
+    expect(source.writes, hasLength(2));
+    expect(find.text('Try again'), findsNothing, reason: 'another refusal is no missing token');
+  });
+
+  // Harm: a change that may have been made is asked for a second time under a new id.
+  test('no token given for a change that had no answer keeps its id', () async {
+    final source = FixtureOrganization(organizationFor('pat'));
+    final organization = Organization(source);
+    addTearDown(organization.dispose);
+    for (final refusal in const [
+      OrganizationRefused('No answer.', answered: false),
+      OrganizationRefused('No token was given.', reason: 'no-token'),
+      OrganizationRefused('It needs a token.', reason: 'forge-token-needed'),
+      OrganizationRefused('It is refused.'),
+      OrganizationRefused('It is refused.'),
+    ]) {
+      source.refuseNext = refusal;
+      await organization.write(OrganizationChange.chooseOrganization, const {
+        'address': 'git@forge.example.org:a/b.git',
+      });
+    }
+    final ids = [for (final write in source.writes) write.id];
+    expect(ids, hasLength(5));
+    expect(ids.take(4).toSet(), hasLength(1));
+    expect(ids.last, isNot(ids.first), reason: 'a real refusal ends it');
+  });
+
   // Harm: closing a slow change loses its refusal, permits a competing write, or retries an unanswered write twice.
   testWidgets('a provisional member survives navigation and retries safely through both rereads', (tester) async {
     tester.view.physicalSize = const Size(1400, 1600);

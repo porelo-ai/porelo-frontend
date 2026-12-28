@@ -1310,6 +1310,71 @@ void main() {
     expect(find.text('mia is the only owner and has no backup key.'), findsOneWidget);
   });
 
+  // Harm: a person who gave no token is left with a page that is not up to date, and no way to give it now.
+  testWidgets('a read with no token given is asked again by Try again', (tester) async {
+    final view = organizationFor('mia');
+    final fixture = FixtureOrganization(
+      OrganizationView(
+        name: view.name,
+        keptIn: view.keptIn,
+        vouchedBy: view.vouchedBy,
+        revision: view.revision,
+        me: view.me,
+        persons: view.persons,
+        projects: view.projects,
+        hosts: view.hosts,
+        owners: view.owners,
+        stale: true,
+        staleWhy: const StaleWhy(noTokenGiven),
+      ),
+    );
+    final organization = Organization(fixture);
+    addTearDown(organization.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: OrganizationPage(organization: organization)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('no token was given'), findsOneWidget);
+    fixture.view = view;
+    await tester.tap(find.byKey(const Key('organization-token-again')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('organization-stale')), findsNothing);
+    expect(find.byKey(const Key('organization-token-again')), findsNothing);
+  });
+
+  // Harm: the organization's first page says its store is out of reach, where only a token was missing.
+  testWidgets("the organization's first page says that no token was given, and asks again", (tester) async {
+    final view = organizationFor('mia');
+    final fixture = FixtureOrganization(
+      OrganizationView(
+        name: view.name,
+        keptIn: view.keptIn,
+        vouchedBy: view.vouchedBy,
+        revision: view.revision,
+        me: view.me,
+        persons: view.persons,
+        projects: view.projects,
+        hosts: view.hosts,
+        owners: view.owners,
+        stale: true,
+        staleWhy: const StaleWhy(noTokenGiven),
+      ),
+    );
+    await World.startBackend([]);
+    await World.startApp(tester, organizationSource: fixture);
+    await World.tapInView(tester, 'rail organizations');
+    await World.tapInView(tester, 'rail organization ${view.name}');
+    expect(find.textContaining('No token was given.'), findsOneWidget);
+    expect(find.textContaining('could not be reached'), findsNothing);
+    fixture.view = view;
+    await tester.tap(find.text('Try again'));
+    await World.settle(tester);
+    expect(find.textContaining('No token was given.'), findsNothing);
+    expect(find.text('Try again'), findsNothing);
+  });
+
   group('a computer with no organization', () {
     Future<(FixtureOrganization, Organization)> none(WidgetTester tester) async {
       tester.view.physicalSize = const Size(1400, 2400);

@@ -400,6 +400,15 @@ class _OrganizationPageState extends State<OrganizationPage> {
           ].join(' '),
           style: TextStyle(color: Theme.of(context).colorScheme.error),
         ),
+      if (view.staleWhy?.cause == noTokenGiven && !organization.reading)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton(
+            key: const Key('organization-token-again'),
+            onPressed: () => unawaited(organization.refresh()),
+            child: const Text('Try again'),
+          ),
+        ),
       for (final note in view.notes) Text(note),
       // A leaf's head starts the page, right under the title bar.
       if (widget.section == null) const SizedBox(height: Space.normal),

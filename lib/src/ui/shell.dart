@@ -2109,6 +2109,7 @@ class _ShellState extends State<Shell> {
               ? null
               : () => _cardInWsl(Machine.thisComputersDistribution!, identity.core, organization),
           // On Windows the window reads its organization itself, whether or not the distribution has a Porelo.
+          readsNoOrganization: () => organization?.noOrganization ?? false,
           chooseOrganization: organization == null || !(lacksPorelo || desk.isWindows)
               ? null
               : () => unawaited(_chooseMyOrganization(identity, organization)),
@@ -2482,7 +2483,8 @@ class _ShellState extends State<Shell> {
     if (_organization case final organization?)
       Command(
         id: 'organization.refresh',
-        label: 'Refresh',
+        // A read that ended for want of a token asks for it anew.
+        label: organization.view?.staleWhy?.cause == noTokenGiven ? 'Try again' : 'Refresh',
         group: 'Organization',
         home: Home.organizationRow,
         run: () => unawaited(organization.refresh()),

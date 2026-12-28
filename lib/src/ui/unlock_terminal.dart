@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:xterm/xterm.dart';
 
 import '../app/machines.dart';
+import '../app/organization_source.dart' show noTokenGiven, noTokenGivenWords;
 import '../app/pty.dart' show TerminalStillRunning;
 import '../app/run_porelo.dart' show asSentence;
 import '../app/session.dart';
@@ -196,7 +197,8 @@ String? eraseJsonAnswer(Terminal terminal, {bool refusal = false}) {
   try {
     final answer = jsonDecode(text);
     if (answer is! Map) return null;
-    final said = answer['words'];
+    // Porelo's words for this name an option of its command.
+    final said = answer['reason'] == noTokenGiven ? noTokenGivenWords : answer['words'];
     words = said is String && said.trim().isNotEmpty ? said.trim() : null;
   } on FormatException {
     return null;

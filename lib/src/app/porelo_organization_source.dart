@@ -125,7 +125,9 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
     final address = reason == addressNeedsSsh ? refusal!['address'] : null;
     final ssh = address is String && address.isNotEmpty && !'$words'.contains(address) ? ' Name it as $address.' : '';
     return OrganizationRefused(
-      words is String && words.isNotEmpty
+      reason == noTokenGiven
+          ? noTokenGivenWords
+          : words is String && words.isNotEmpty
           ? '${asSentence(words.replaceAll(_askedAgainWithItsId, 'ask again'))}$ssh'
           : aside.isNotEmpty
           ? lineShownWithin(aside, _mostErrorCharacters)
@@ -198,12 +200,18 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
       kept(view);
     }
     var (answer, notChecked) = await _checkedAgain(['org'], first);
+    var noToken = false;
     // Asked once: what the token decided is kept, so the next read needs none. A read overtaken by a newer one leaves
     // the question to that one.
-    if (read == _organizationReads && _needsAToken(answer) && await _tokenGiven(const ['org', '--refresh'])) {
-      (answer, notChecked) = await _checkedAgain(['org'], await _ask(['org']));
+    if (read == _organizationReads && _needsAToken(answer) && mayAskForAToken) {
+      final run = await askForgeToken?.call(const ['org', '--refresh']);
+      if (run?.code == 0) {
+        (answer, notChecked) = await _checkedAgain(['org'], await _ask(['org']));
+      } else if (run != null) {
+        noToken = refusedWithTheToken(run)?['reason'] == noTokenGiven;
+      }
     }
-    final view = _reading(() => _view(answer, notChecked));
+    final view = _reading(() => _view(answer, notChecked, noToken));
     // An older read ending after a newer one says nothing of how the cards stand now.
     if (read != _organizationReads) return view;
     _standing = _cards = {for (final person in view.persons) person.login: person.standing};
@@ -229,16 +237,14 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
   bool _needsAToken(Map<String, Object?> answer) =>
       _reading(() => _flag(answer, 'stale') && _maybeMap(answer, 'stale_why')?['cause'] == forgeTokenNeeded);
 
-  Future<bool> _tokenGiven(List<String> arguments) async =>
-      mayAskForAToken && (await askForgeToken?.call(arguments))?.code == 0;
-
-  StaleWhy? _staleWhy(Map<String, Object?> answer, String? notChecked) {
+  StaleWhy? _staleWhy(Map<String, Object?> answer, String? notChecked, [bool noToken = false]) {
+    if (noToken) return const StaleWhy(noTokenGiven);
     if (notChecked != null) return StaleWhy.notChecked(notChecked);
     final why = _maybeMap(answer, 'stale_why');
     return why == null ? null : StaleWhy(_text(why, 'cause'), said: _maybeText(why, 'said'));
   }
 
-  OrganizationView _view(Map<String, Object?> answer, [String? notChecked]) {
+  OrganizationView _view(Map<String, Object?> answer, [String? notChecked, bool noToken = false]) {
     final vouchedBy = _text(answer, 'vouched_by');
     final me = _maybeMap(answer, 'me');
     return OrganizationView(
@@ -252,7 +258,7 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
       revision: _maybeText(answer, 'revision') ?? '',
       stale: _flag(answer, 'stale'),
       checkedAt: DateTime.tryParse(_maybeText(answer, 'checked_at') ?? ''),
-      staleWhy: _flag(answer, 'stale') ? _staleWhy(answer, notChecked) : null,
+      staleWhy: _flag(answer, 'stale') ? _staleWhy(answer, notChecked, noToken) : null,
       // No card here: nobody is named, and the person sees *Add me*.
       me: me == null ? '' : _text(me, 'login'),
       owners: _holders(_maps(answer, 'owners')),
@@ -713,8 +719,19 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
         rethrow;
       }
       final run = await ask(command, changes: !setsUp);
-      if (run?.code == 0) return;
-      if (run == null || setsUp || !mayHaveMade(run.code)) rethrow;
+      if (run == null) rethrow;
+      if (run.code == 0) return;
+      if (refusedWithTheToken(run) != null) {
+        final said = _refusal((code: run.code ?? -1, out: run.answer!, err: ''));
+        throw OrganizationRefused(
+          said.words,
+          answered: setsUp || !mayHaveMade(run.code),
+          reason: said.reason,
+          exitCode: said.exitCode,
+          forgeAdapters: said.forgeAdapters,
+        );
+      }
+      if (setsUp || !mayHaveMade(run.code)) rethrow;
       // Ended without an answer it may have made the change, so the same id is asked again.
       throw OrganizationRefused(refused.words, answered: false, reason: refused.reason, exitCode: refused.exitCode);
     }

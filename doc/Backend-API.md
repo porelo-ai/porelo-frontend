@@ -32,8 +32,15 @@ distribution that is this computer.
   sees it and reads again without a terminal. A read the window makes by itself opens no terminal.
 - **A write to a private organization on such a computer**, an `org`, `project` or `identity` one, ends with 77 and
   `reason` `forge-token-needed`, and nothing is written. The window runs the same command once in that terminal, with the
-  same `--base` and `--id`: exit 0 there is a write that succeeded, and anything else leaves the refusal. A write whose
-  terminal ended without an answer may have been made, so it is asked again under the same `--id`.
+  same `--base` and `--id`: exit 0 there is a write that succeeded, any other end is said by the `reason` and `words` it
+  answers, and one without them leaves the first refusal. A write whose terminal ended without an answer may have been
+  made, so it is asked again under the same `--id`.
+- **A command that got no token**, as none was typed or the KeePassXC entry holds none, ends with 64 and `reason`
+  `no-token`. The window says so in its own words and offers *Try again*, which opens the terminal anew.
+- **`identity propose` that proposes nothing** answers a `reason` and `words`, which stand above the empty form; without
+  them the form says nothing of it. For `forge-token-needed`, no vault here, and `usage` where no
+  organization is read, so no forge is known, the window says
+  it in its own words, since those of Porelo name a command.
   A command that runs in a terminal anyway, for a key in KeePassXC or a backup key, takes that option from the start; the
   terminal then asks for the token only where one is needed. `identity revoke --lost` files nothing and never takes it.
 - **Before a backup key is made or used** the window runs `porelo-client --version`, so that a missing command is said before
