@@ -505,11 +505,13 @@ class WindowsHostUnlocker implements HostUnlocker {
 
   static const _cancelled = HostUnlockResult(HostUnlockState.refused, 'Machine unlock was cancelled.');
 
+  /// Where [once] is given, the host key is looked at right away, but neither the person's agent nor the vault is asked
+  /// anything before [once] is true, and nothing at all where it is false.
   @override
-  Future<HostUnlockResult> unlock(HostCardSsh card, String config) => _pending.putIfAbsent(
+  Future<HostUnlockResult> unlock(HostCardSsh card, String config, {Future<bool>? once}) => _pending.putIfAbsent(
     card.name,
     // A block, not an arrow: whenComplete waits for a returned future, and the one removed is this one.
-    () => _guarded(card, config, _unlock).whenComplete(() {
+    () => _guarded(card, config, _unlock, once: once).whenComplete(() {
       _pending.remove(card.name);
     }),
   );
@@ -522,8 +524,9 @@ class WindowsHostUnlocker implements HostUnlocker {
   Future<HostUnlockResult> _guarded(
     HostCardSsh card,
     String config,
-    Future<HostUnlockResult> Function(_Run run) steps,
-  ) async {
+    Future<HostUnlockResult> Function(_Run run) steps, {
+    Future<bool>? once,
+  }) async {
     final run = _Run(card, config, _generations[card.name] ?? 0, _agent);
     _runs.putIfAbsent(card.name, () => {}).add(run);
     try {
@@ -535,6 +538,8 @@ class WindowsHostUnlocker implements HostUnlocker {
           'The machine at ${card.address} offered another host key than its card pins; its vault was not asked.',
         );
       }
+      if (once != null && !await Future.any([once, run._over.future.then((_) => false)])) return _cancelled;
+      _stillWanted(run);
       return await steps(run);
     } on TimeoutException {
       return const HostUnlockResult(HostUnlockState.refused, 'The machine did not answer its vault in time.');

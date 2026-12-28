@@ -21,7 +21,7 @@ import 'host_logins.dart';
 import 'loopback_carrier.dart';
 import 'person_only_relay.dart';
 import 'owned_process.dart';
-import 'windows_vault_unlock.dart' show hostUnlockerHere;
+import 'windows_vault_unlock.dart' show WindowsHostUnlocker, hostUnlockerHere;
 import '../wire/backend.dart' show NotNow;
 import '../wire/daemon_connection.dart';
 import '../wire/info.dart';
@@ -868,20 +868,33 @@ class Tunnel {
     }
     await card.publish(machine.sshConfig, writer: writer, environment: configEnvironment, windows: true);
     if (generation != _generation) return;
-    final refused = await _askTheDaemon(generation);
-    if (generation != _generation || state != TunnelState.raising) return;
-    if (refused != null) {
-      state = TunnelState.down;
-      problem = refused.words;
-      _turnedAway = refused.turnedAway;
-      _anotherHostKey = refused.anotherHostKey;
-      if (_turnedAway) onTurnedAway?.call();
-      return;
+    // Each login is an ssh of its own here, so the unlock looks at the host key while the daemon is asked; the vault is
+    // opened only once both are well.
+    final answered = Completer<bool>();
+    final unlocking = switch (_unlocker) {
+      final WindowsHostUnlocker own => own.unlock(card, machine.sshConfig, once: answered.future),
+      _ => null,
+    };
+    unlocking?.ignore();
+    try {
+      final refused = await _askTheDaemon(generation);
+      if (generation != _generation || state != TunnelState.raising) return;
+      if (refused != null) {
+        state = TunnelState.down;
+        problem = refused.words;
+        _turnedAway = refused.turnedAway;
+        _anotherHostKey = refused.anotherHostKey;
+        if (_turnedAway) onTurnedAway?.call();
+        return;
+      }
+      answered.complete(true);
+    } finally {
+      if (!answered.isCompleted) answered.complete(false);
     }
     carrier.carrying = true;
     problem = null;
     state = TunnelState.up;
-    await unlockVault();
+    await unlockVault(unlocking);
   }
 
   /// The system closed one of [carrier]'s listeners, so its port is anyone's: the card is down, nothing of it is held
@@ -1053,11 +1066,11 @@ class Tunnel {
     }
   }
 
-  /// Retries Core unlock on the existing master without changing fixed endpoints.
-  Future<void> unlockVault() async {
+  /// Retries Core unlock on the existing master without changing fixed endpoints, or waits for the one [begun].
+  Future<void> unlockVault([Future<HostUnlockResult>? begun]) async {
     if (machine.hostCard == null || state != TunnelState.up) return;
     final generation = _generation;
-    final unlocked = await _unlocker.unlock(machine.hostCard!, machine.sshConfig);
+    final unlocked = await (begun ?? _unlocker.unlock(machine.hostCard!, machine.sshConfig));
     if (generation != _generation || state != TunnelState.up) return;
     vaultState = unlocked.state;
     vaultProblem = switch (unlocked.state) {

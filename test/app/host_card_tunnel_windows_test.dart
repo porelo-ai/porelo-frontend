@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
@@ -9,7 +10,10 @@ import 'package:porelo_frontend/src/app/loopback_carrier.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/tunnel.dart';
+import 'package:porelo_frontend/src/app/windows_vault_unlock.dart';
 import 'package:porelo_host/porelo_host.dart';
+
+import '../support/noted_host_key.dart';
 
 const publicKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
@@ -112,6 +116,7 @@ void main() {
     Duration appears = const Duration(seconds: 5),
     CarrierBudget? budget,
     BindLoopback? bind,
+    HostUnlocker? unlocker,
   }) {
     final tunnels = Tunnels(
       settings: settings,
@@ -143,7 +148,7 @@ void main() {
       run: (command) async => ProcessResult(0, 0, '', ''),
       keyAvailable: (_) async => true,
       portsAvailable: (_) async {},
-      unlocker: unlock,
+      unlocker: unlocker ?? unlock,
       writer: files,
     );
     addTearDown(() async {
@@ -543,6 +548,75 @@ void main() {
     expect(await answering.raiseFor(host), isTrue, reason: '${answering.of(host)?.problem}');
     expect(unlock.calls, hasLength(1));
   });
+
+  // Harm: the look at the host key waits for the daemon's answer again, or the vault is opened without that answer.
+  for (final answers in [true, false]) {
+    test(
+      'the host key is looked at while the daemon is asked, and the vault ${answers ? 'after it' : 'not at all '
+                'where it refuses'}',
+      () async {
+        says = _Says.later;
+        final asked = <String>[];
+        final tunnels = tunnelsWith(
+          unlocker: WindowsHostUnlocker(
+            start: (command) async {
+              asked.add(command.last);
+              if (command.last == 'exit') noteTheKey(command, '[alpha.example.org]:2222 $publicKey');
+              return _Ended();
+            },
+            agent: _NoKeys(() => asked.add('agent')),
+            environment: environment,
+            windows: true,
+          ),
+        );
+        final raising = tunnels.raiseFor(host);
+        await until(() => relays.isNotEmpty && asked.isNotEmpty);
+        await pumpEventQueue();
+        expect(asked, ['exit'], reason: 'the daemon has not answered yet');
+
+        if (answers) {
+          relays.single.answer();
+        } else {
+          relays.single._finish(1);
+        }
+
+        expect(await raising, answers);
+        expect(asked, answers ? ['exit', 'agent'] : ['exit']);
+      },
+    );
+  }
+}
+
+/// An agent that holds no key, and says that it was asked.
+class _NoKeys implements SshAgent {
+  _NoKeys(this._asked);
+
+  final void Function() _asked;
+
+  @override
+  Future<List<Uint8List>> keys() async {
+    _asked();
+    return const [];
+  }
+
+  @override
+  Future<Uint8List> sign(Uint8List key, Uint8List data) => throw StateError('no key is held');
+}
+
+/// The ssh that looks at the host key: it ends without a login.
+class _Ended extends Fake implements Process {
+  @override
+  Stream<List<int>> get stdout => const Stream.empty();
+  @override
+  Stream<List<int>> get stderr => const Stream.empty();
+  @override
+  final IOSink stdin = IOSink(StreamController<List<int>>()..stream.drain<void>());
+  @override
+  Future<int> get exitCode async => 255;
+  @override
+  int get pid => 1;
+  @override
+  bool kill([ProcessSignal signal = ProcessSignal.sigterm]) => true;
 }
 
 class _Unlock implements HostUnlocker {

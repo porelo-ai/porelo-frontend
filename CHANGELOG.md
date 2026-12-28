@@ -253,6 +253,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - *Make my card* says why nothing is filled in, and a change refused after the token was given says that refusal instead of asking for a token again.
 - The dialog that asks for a forge token no longer calls the organization private, and after an empty token the page says that none was given and offers *Try again*.
 - A change that got no answer keeps its id also where no token is given as it is asked again, so it is never made twice.
+- On Windows a connect to a server looks at its host key while the daemon is asked, no longer after it; the vault is still opened only once both are well.
 - A task's terminal goes back in its output with a trackpad and with a wheel that a Mac hands on as short gestures, as from a remote desktop, where such a wheel moved nothing. At the oldest line the task's tmux holds, the wheel and the page keys go on into *Earlier output*, whose button is readable on the dark terminal. The line under the terminal says how to go back.
 - The links a task's program printed no longer take the terminal's height: *Links (n)* in the line under it opens a list with the addresses in full, the newest first, each to open in the browser or to copy.
 - On a Mac the app shows Porelo's icon, where it showed Flutter's.
