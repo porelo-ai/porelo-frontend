@@ -72,7 +72,13 @@ void main() {
   test('a machine tried for the first time leaves the count unknown', () async {
     final settings = Settings(MemorySettingsStore());
     final backend = FakeBackend(const <Task>[])..answersLater = Completer<void>();
-    final machines = Machines(settings, reach: (_) => backend, tunnels: FakeTunnels());
+    final machines = Machines(
+      settings,
+      reach: (_) => backend,
+      tunnels: FakeTunnels(),
+      // Whatever stands on the computer the test runs on: one without a Porelo is no machine to count.
+      poreloIsInstalledHere: () => true,
+    );
     final attention = Attention(machines);
     addTearDown(() {
       attention.dispose();
