@@ -8,7 +8,7 @@
 set -uo pipefail
 into=build/lima-load
 every=${LIMA_LOAD_EVERY:-10}
-most=${LIMA_LOAD_MOST:-880}
+most=${LIMA_LOAD_MOST:-2980}
 # In percent of the memory and in KB of the disk.
 least_memory=${LIMA_LOAD_MEMORY:-8}
 least_disk=${LIMA_LOAD_DISK:-1048576}
