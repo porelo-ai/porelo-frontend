@@ -8,6 +8,7 @@ import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
+import 'package:porelo_frontend/src/app/wsl.dart';
 
 import '../features/support/tiles.dart';
 import '../features/support/world.dart';
@@ -120,6 +121,15 @@ void main() {
 
     // Harm: the page offers what no Porelo here can do, or on a Mac a WSL there is none of.
     testWidgets('on $system its page says so, with a way to one only where there is one', (tester) async {
+      // Harm: the wizard asks the wsl.exe of the computer the test runs on, and the test ends before it answered.
+      var asked = 0;
+      World.wsl = Wsl(
+        run: (_) async {
+          asked++;
+          return (code: 1, printed: <int>[]);
+        },
+      );
+      addTearDown(() => World.wsl = null);
       final here = await start(tester, system);
       World.shell.openMachine(here);
       await World.settle(tester);
@@ -136,11 +146,13 @@ void main() {
       for (final MapEntry(key: on, value: way) in ways.entries) {
         expect(find.text(way), on == system ? findsOneWidget : findsNothing);
       }
+      asked = 0;
       await tester.tap(find.text(ways[system]!));
       await World.settle(tester);
       final dialog = find.byType(AlertDialog);
       expect(find.descendant(of: dialog, matching: find.text('Set up Porelo on this computer')), findsOneWidget);
       expect(find.descendant(of: dialog, matching: find.text('Watch another machine')), findsNothing);
+      expect(asked, system == 'windows' ? isPositive : isZero);
     });
   }
 

@@ -164,7 +164,8 @@ Future<Machine?> askForAMachineWatchedBy(
     onSetUp: setUpHere,
     watched: _watchedVms(services),
   ),
-  wslSteps: (onReady, layout) => WslSteps(onReady: onReady, layout: layout, onSetUp: setUpHere),
+  wslSteps: (onReady, layout) =>
+      WslSteps(onReady: onReady, layout: layout, onSetUp: setUpHere, wsl: services.machines.wsl),
 );
 
 /// Sets Porelo up on this computer, step by step, and answers the machine to watch, or null where it was left before.
@@ -182,6 +183,7 @@ Future<Machine?> setUpThisComputer(BuildContext context, ShellServices services,
         ? WslWizard(
             taken: taken,
             distribution: linux,
+            wsl: services.machines.wsl,
             openTerminal: services.sessions.openTerminal,
             record: (distribution, line, said) => _record(services, distribution, line, said),
           )
