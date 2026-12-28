@@ -515,6 +515,7 @@ class _RunningViewState extends State<RunningView> {
       Demand.gate when (tile.task?.waiting ?? 0) > 0 =>
         'Waits on you: ${tile.task!.waiting == 1 ? 'its commit waits' : 'its ${tile.task!.waiting} commits wait'} at the gate.',
       Demand.gate => 'Waits on you: its work waits at the gate.',
+      Demand.held => 'Waits on you: its review waits for you.',
       Demand.ended => 'Waits on you: how it ended has not been seen.',
       _ => null,
     };
@@ -635,7 +636,7 @@ class _Tab extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final states = StateColours.of(colors);
     final (dot, filled) = switch (tile.demand) {
-      Demand.question || Demand.ended || Demand.gate => (colors.error, true),
+      Demand.question || Demand.ended || Demand.gate || Demand.held => (colors.error, true),
       Demand.working => (states.working, true),
       Demand.unseen => (states.working, false),
       Demand.done => (states.stopped, false),

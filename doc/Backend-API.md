@@ -297,6 +297,13 @@ The OpenAPI documents carry the detail, a comment per call and per field. The sh
 ### Running tasks
 
 - `Start` creates or brings back and streams the build; `Stop` keeps it; `Remove`.
+- `CheckoutPullRequests(checkout, branch, cursor)` gives the pull requests open from a checkout's branch, page after page
+  until no `cursor` comes: a page may be empty and still have one, so that none is open is said only at the end. A
+  cursor named twice ends the reading as a failure. A reading nobody waits for any more is given up.
+- `StartReview(checkout, url, agent, text, certify)` streams as `Start` does and names the review's `task` on every
+  reply. The machine puts the checkout into `default` itself. `agent` is left out only where one is installed. Before it
+  the window asks `CanStart` with `default` and the agent alone, without a repository, so `NO_REPOSITORY_CHOSEN` there
+  means that nothing else is in the way.
 - `Start` and `CanStart` leave out an input whose function the machine does not offer where it asks for nothing (`null`,
   `false`, an empty list or map) or is the window's own addition (`certify`, `from`). What a person or an order chose is
   sent, and its refusal shown. `rights` belongs to the core and is always sent as given.

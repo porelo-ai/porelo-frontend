@@ -10,6 +10,7 @@ export 'models/holds.dart';
 export 'models/installation.dart';
 export 'models/machine.dart';
 export 'models/messages.dart';
+export 'models/open_pull_requests.dart';
 export 'models/projects.dart';
 export 'models/signed_merge.dart';
 export 'models/start.dart';

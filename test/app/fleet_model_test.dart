@@ -511,6 +511,10 @@ class _Wedged implements FleetBackend {
   );
 
   @override
+  Stream<StartEvent> startReview({required String checkout, required String url, String? agent, String? text}) =>
+      const Stream<StartEvent>.empty();
+
+  @override
   Future<Readiness> canStart({
     String? project,
     String? agent,
@@ -521,6 +525,7 @@ class _Wedged implements FleetBackend {
     NewCheckout? newCheckout,
     bool noGate = false,
     bool online = false,
+    String? from,
     Future<void>? abandoned,
   }) async =>
       const Readiness(ready: true, outcome: StartOutcome.ready, agent: '', provider: '', credential: '', detail: '');
@@ -570,6 +575,10 @@ class _Wedged implements FleetBackend {
 /// A machine that lists one project nothing has ever run on, and one task belonging to a project
 /// it does not list at all.
 class _Machine implements FleetBackend {
+  @override
+  Stream<StartEvent> startReview({required String checkout, required String url, String? agent, String? text}) =>
+      const Stream<StartEvent>.empty();
+
   @override
   SourcesApi get sources => throw UnimplementedError();
 
@@ -1099,6 +1108,7 @@ class _Machine implements FleetBackend {
     NewCheckout? newCheckout,
     bool noGate = false,
     bool online = false,
+    String? from,
     Future<void>? abandoned,
   }) async =>
       const Readiness(ready: true, outcome: StartOutcome.ready, agent: '', provider: '', credential: '', detail: '');

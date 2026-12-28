@@ -101,7 +101,10 @@ class StartCard extends StatelessWidget {
 /// The checkout on the machine a start goes out from, with the way to choose one.
 class CheckoutCard extends StatelessWidget {
   /// Constructor taking its folder, what the machine said of it, and what choosing does; null while it cannot be chosen.
-  const CheckoutCard({required this.folder, required this.checkout, required this.onChoose, super.key});
+  const CheckoutCard({required this.folder, required this.checkout, required this.onChoose, this.branch, super.key});
+
+  /// The fields of the branch the start goes out from and of its pull request; null where none are offered.
+  final Widget? branch;
 
   /// Its folder; null while none was chosen.
   final String? folder;
@@ -122,37 +125,45 @@ class CheckoutCard extends StatelessWidget {
       spacing: Space.small,
       children: <Widget>[
         StartCard(
-          child: WithItsButton(
-            button: OutlinedButton(
-              key: const Key('default-checkout'),
-              onPressed: onChoose,
-              child: const Text('Choose checkout'),
-            ),
-            child: Row(
-              spacing: Space.normal,
-              children: <Widget>[
-                Icon(Icons.folder_outlined, color: Theme.of(context).colorScheme.primary),
-                Expanded(
-                  child: switch (folder) {
-                    null => const Text('No checkout chosen yet.'),
-                    final at => Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        Text(folderName(at), style: text.bodyLarge),
-                        Text(
-                          <String>[
-                            folderShown(at),
-                            if (origin.isNotEmpty) 'origin ${addressInShort(origin)}',
-                          ].join(' · '),
-                          key: const Key('default-checkout-chosen'),
-                          style: text.bodySmall,
-                        ),
-                      ],
-                    ),
-                  },
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Space.small,
+            children: <Widget>[
+              WithItsButton(
+                button: OutlinedButton(
+                  key: const Key('default-checkout'),
+                  onPressed: onChoose,
+                  child: const Text('Choose checkout'),
                 ),
-              ],
-            ),
+                child: Row(
+                  spacing: Space.normal,
+                  children: <Widget>[
+                    Icon(Icons.folder_outlined, color: Theme.of(context).colorScheme.primary),
+                    Expanded(
+                      child: switch (folder) {
+                        null => const Text('No checkout chosen yet.'),
+                        final at => Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            Text(folderName(at), style: text.bodyLarge),
+                            Text(
+                              <String>[
+                                folderShown(at),
+                                if (origin.isNotEmpty) 'origin ${addressInShort(origin)}',
+                              ].join(' · '),
+                              key: const Key('default-checkout-chosen'),
+                              style: text.bodySmall,
+                            ),
+                          ],
+                        ),
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              ?branch,
+            ],
           ),
         ),
       ],
@@ -332,8 +343,16 @@ class BranchField extends StatelessWidget {
     required this.chosen,
     required this.defaultBranch,
     required this.onChosen,
+    this.width = Sizes.branchField,
+    this.label,
     super.key,
   });
+
+  /// How wide the field is, and with a [label] its list too.
+  final double width;
+
+  /// What the field says it is, in its border; null where that stands beside it.
+  final String? label;
 
   /// The repository's address, by which the field is found.
   final String address;
@@ -352,19 +371,21 @@ class BranchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: Sizes.branchField,
+    width: width,
     child: DropDown(
       endsWithItsField: true,
+      width: label == null ? Sizes.dropDown : width,
       field: (context, toggle, {required open}) => open
           ? _BranchSearch(branches: branches)
           : InkWell(
               key: ValueKey<String>('start-source-branch $address'),
               onTap: toggle,
               child: InputDecorator(
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   isDense: true,
-                  border: OutlineInputBorder(),
-                  suffixIcon: Icon(Icons.arrow_drop_down),
+                  labelText: label,
+                  border: const OutlineInputBorder(),
+                  suffixIcon: const Icon(Icons.arrow_drop_down),
                 ),
                 child: ListenableBuilder(
                   listenable: branches,

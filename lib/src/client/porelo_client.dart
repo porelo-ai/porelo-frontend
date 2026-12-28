@@ -240,6 +240,15 @@ class PoreloClient {
   /// See [VaultApi.sshKeys].
   Future<List<SshKey>> sshKeys() => _vault.sshKeys();
 
+  /// See [TasksApi.startReview].
+  Stream<({String task, StartProgress progress})> startReview({
+    required String checkout,
+    required String url,
+    String? agent,
+    String? text,
+    bool certify = false,
+  }) => _tasks.startReview(checkout: checkout, url: url, agent: agent, text: text, certify: certify);
+
   /// See [TasksApi.start].
   Stream<StartProgress> start({
     String? task,
@@ -417,12 +426,14 @@ class PoreloClient {
     bool? allRepositories,
     bool? noGate,
     bool? online,
+    String? from,
     List<ChosenSource>? sources,
     NewCheckout? checkout,
     Future<void>? abandoned,
   }) => _tasks.canStart(
     noGate: noGate,
     online: online,
+    from: from,
     sources: sources,
     checkout: checkout,
     project: project,

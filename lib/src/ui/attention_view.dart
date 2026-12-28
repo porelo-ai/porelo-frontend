@@ -1775,6 +1775,7 @@ abstract final class TileWords {
       // In the agent's or the provider's own words: what ended it is the one thing to know here.
       Demand.ended => task?.endWords ?? 'Its agent ended',
       Demand.gate => 'Its work waits for review',
+      Demand.held => 'Waits for you',
       Demand.working => 'Working$forHowLong',
       // No length: the machine says it rests, never since when, and the task's own age is not its rest's.
       Demand.atRest => 'At rest',
@@ -1827,6 +1828,13 @@ abstract final class TileWords {
           where,
           if (task.activity == Activity.done) 'its agent said its work is done',
         ].join(' · '),
+      );
+    }
+    if (tile.demand == Demand.held && task != null) {
+      final items = task.held == 1 ? '1 item waits' : '${task.held} items wait';
+      return (
+        title: '$name: $items for you',
+        under: <String>[?task.place?.words, 'decide in the IntelliJ plugin', where].join(' · '),
       );
     }
     return null;
@@ -1950,6 +1958,7 @@ class WorkRow extends StatelessWidget {
           Demand.question => 'waits for an answer',
           Demand.ended => tile.task?.endedForMemory ?? false ? 'ended for memory' : 'its agent ended',
           Demand.gate => 'waits for review',
+          Demand.held => 'waits for you',
           Demand.working => 'working',
           Demand.atRest => 'at rest',
           Demand.quiet => 'quiet',
@@ -1967,7 +1976,8 @@ class WorkRow extends StatelessWidget {
       terminalEnded && !_asksAPerson(tile) && tile.demand != Demand.done;
 
   /// Whether what it waits for is a person: that comes before anything said of its terminal.
-  static bool _asksAPerson(Tile tile) => const {Demand.question, Demand.ended, Demand.gate}.contains(tile.demand);
+  static bool _asksAPerson(Tile tile) =>
+      const {Demand.question, Demand.ended, Demand.gate, Demand.held}.contains(tile.demand);
 
   /// The work's project as a person calls it.
   static String projectOf(Task? task) =>
@@ -1989,8 +1999,7 @@ class WorkRow extends StatelessWidget {
   /// How it works, in the words of the page.
   static String wayOf(Task? task) => task?.mode == Mode.unattended ? 'Unattended' : 'In a terminal';
 
-  bool get _needsSomebody =>
-      tile.demand == Demand.question || tile.demand == Demand.ended || tile.demand == Demand.gate;
+  bool get _needsSomebody => _asksAPerson(tile);
 
   @override
   Widget build(BuildContext context) {
@@ -2385,7 +2394,7 @@ class _StateMark extends StatelessWidget {
   Widget build(BuildContext context) {
     final states = StateColours.of(scheme);
     final (colour, filled, words) = switch (demand) {
-      Demand.question || Demand.ended || Demand.gate => (scheme.error, true, 'Needs you'),
+      Demand.question || Demand.ended || Demand.gate || Demand.held => (scheme.error, true, 'Needs you'),
       Demand.working => (states.working, true, 'Working'),
       Demand.unseen => (states.working, false, 'Running'),
       Demand.done => (states.stopped, false, 'Done'),

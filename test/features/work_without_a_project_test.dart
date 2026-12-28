@@ -28,6 +28,10 @@ import './step/the_work_starts_on_from_the_branch.dart';
 import './step/it_says.dart';
 import './step/i_choose_online_for_it.dart';
 import './step/the_work_starts_online_on.dart';
+import './step/the_pull_request_into_is_open_from_on.dart';
+import './step/i_pick_the_pull_request_for_its_review.dart';
+import './step/i_start_the_review_with_the_agent.dart';
+import './step/the_review_of_the_pull_request_starts_on_from.dart';
 import './step/the_start_on_fails.dart';
 import './step/i_press.dart';
 import './step/the_same_start_was_sent_to_twice.dart';
@@ -148,6 +152,28 @@ void main() {
       await iCallIt(tester, 'tools-work');
       await iStartIt(tester);
       await theWorkStartsOnlineOn(tester, 'elsewhere');
+    });
+    testWidgets('''the pull request open from the checkout's branch is reviewed by an agent when picked''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await theMachineHasTheCheckoutOnOf(
+        tester,
+        'elsewhere',
+        '/home/me/src/tools',
+        'feature/x',
+        'git@example.org:acme/tools.git',
+      );
+      await thePullRequestIntoIsOpenFromOn(tester, 128, 'main', 'feature/x', 'elsewhere');
+      await iWatchAnotherMachineCalled(tester, 'elsewhere');
+      await iStartNewWork(tester);
+      await iChooseTheMachineForIt(tester, 'elsewhere');
+      await iChooseTheProjectForIt(tester, 'default');
+      await iChooseTheCheckoutThere(tester, '/home/me/src/tools');
+      await iPickThePullRequestForItsReview(tester, 128);
+      await itSays(tester, 'An agent reviews #128 into main');
+      await iStartTheReviewWithTheAgent(tester, 'an-agent');
+      await theReviewOfThePullRequestStartsOnFrom(tester, 128, 'elsewhere', '/home/me/src/tools');
     });
     testWidgets(
       '''a start from a checkout on another machine that failed is tried again there from the same branch''',

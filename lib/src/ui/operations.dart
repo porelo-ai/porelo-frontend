@@ -556,7 +556,7 @@ class _RunState extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(summary),
-          Text('${run.named} · ${run.project} · ${run.machine.name}'),
+          Text(<String>[if (run.named.isNotEmpty) run.named, run.project, run.machine.name].join(' · ')),
           if (!connected) const Text('Lost contact with the machine; showing its last report.'),
           Text(state),
           if (run.lastLine != null) SelectableText(run.lastLine!),

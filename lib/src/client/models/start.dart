@@ -62,6 +62,15 @@ final class StartLine extends StartEvent {
   final String line;
 }
 
+/// The task the machine starts, where it names it itself.
+final class StartNamed extends StartEvent {
+  /// Constructor taking its name.
+  const StartNamed(this.task);
+
+  /// The task, as its project names it.
+  final String task;
+}
+
 /// A start step, in the daemon's own words, including values added by newer daemons.
 final class StartStep extends StartEvent {
   /// Constructor taking the fields exactly as served.

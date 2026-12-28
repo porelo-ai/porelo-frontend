@@ -126,17 +126,23 @@ class StartRun {
     operation = operations.run(
       title: pressed.title,
       machine: machine.name,
-      output: pressed.send().handleError((Object error, StackTrace stack) {
-        final refused = error is SourcesRefused || error is CheckoutRefused;
-        failedStarts[operation.id] = (machine: machine, pressed: pressed, refusal: refused ? error : null);
-        if (refused) {
-          // After the operation itself ended with it.
-          Timer.run(() {
-            if (open()) refusedLate(operation.id);
-          });
-        }
-        Error.throwWithStackTrace(error, stack);
-      }),
+      output: pressed
+          .send()
+          .map((event) {
+            if (event is StartNamed) runs[operation.id]?.named = event.task;
+            return event;
+          })
+          .handleError((Object error, StackTrace stack) {
+            final refused = error is SourcesRefused || error is CheckoutRefused;
+            failedStarts[operation.id] = (machine: machine, pressed: pressed, refusal: refused ? error : null);
+            if (refused) {
+              // After the operation itself ended with it.
+              Timer.run(() {
+                if (open()) refusedLate(operation.id);
+              });
+            }
+            Error.throwWithStackTrace(error, stack);
+          }),
     );
     if (pressed.mode == Mode.unattended) {
       runs[operation.id] = UnattendedRun(

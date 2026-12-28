@@ -306,6 +306,7 @@ abstract interface class StartsWork {
     NewCheckout? newCheckout,
     bool noGate = false,
     bool online = false,
+    String? from,
     Future<void>? abandoned,
   });
 
@@ -349,6 +350,11 @@ abstract interface class StartsWork {
     bool readOnly = false,
     bool allRepositories = false,
   });
+
+  /// Starts the guarded review of the pull request at [url], open from the checkout at [checkout] on the machine, or
+  /// runs the task again that reviewed it before. [text] is told to the agent besides; [agent] may be absent only where
+  /// one is installed. The task's name comes first, as a [StartNamed].
+  Stream<StartEvent> startReview({required String checkout, required String url, String? agent, String? text});
 
   /// Starts a listed task by its project file and its name within the project, and answers what
   /// Start did. Without waiting for a build, which `Tail` reads.
@@ -1111,6 +1117,45 @@ class PoreloBackend
     bool online = false,
     bool readOnly = false,
     bool allRepositories = false,
+  }) => _followed(
+    () => _opened().start(
+      task: task,
+      project: project,
+      agent: agent,
+      dryRun: dryRun,
+      mode: mode,
+      prompt: prompt,
+      model: model,
+      maxTurns: maxTurns,
+      minutes: minutes,
+      repository: repository,
+      credentials: credentials,
+      now: now,
+      from: from,
+      sources: sources,
+      checkout: newCheckout,
+      noGate: noGate ? true : null,
+      online: online ? true : null,
+      readOnly: readOnly ? true : null,
+      allRepositories: allRepositories ? true : null,
+      certify: asksToCertify && !dryRun,
+    ),
+    project: project,
+    task: () => task,
+    dryRun: dryRun,
+    from: from,
+  );
+
+  /// Follows the replies of a start to its end: what it prints and its steps as they come, the certificates it asks
+  /// for, and a refusal in its final reply as the error it is. [task] says the task's name as it stands, and is told
+  /// as [StartNamed] where the machine [namesItself].
+  Stream<StartEvent> _followed(
+    Stream<StartProgress> Function() started, {
+    String? project,
+    String? Function()? task,
+    bool dryRun = false,
+    bool namesItself = false,
+    String? from,
   }) async* {
     // Keep final output too, so a refusal returned without intermediate replies retains its words.
     var exitCode = 0;
@@ -1119,35 +1164,16 @@ class PoreloBackend
     // Said only once the start went through: the machine settles the branch before what can still stop it.
     StartProgress? base;
     String? nameNote;
-    final replies = _opened()
-        .start(
-          task: task,
-          project: project,
-          agent: agent,
-          dryRun: dryRun,
-          mode: mode,
-          prompt: prompt,
-          model: model,
-          maxTurns: maxTurns,
-          minutes: minutes,
-          repository: repository,
-          credentials: credentials,
-          now: now,
-          from: from,
-          sources: sources,
-          checkout: newCheckout,
-          noGate: noGate ? true : null,
-          online: online ? true : null,
-          readOnly: readOnly ? true : null,
-          allRepositories: allRepositories ? true : null,
-          certify: asksToCertify && !dryRun,
-        )
-        .transform(startRefusalsSaid);
+    final replies = started().transform(startRefusalsSaid);
     final certifying = _Certifying();
+    String? named;
     await for (final progress in replies) {
+      if (namesItself && task?.call() != named) yield StartNamed(named = task!()!);
       final asked = progress.certify;
       // A dry run starts nothing and asked for nothing: whatever a host sends, nothing is signed for it.
-      if (asked != null && !dryRun) yield StartLine(await _certified(asked, certifying, project: project, task: task));
+      if (asked != null && !dryRun) {
+        yield StartLine(await _certified(asked, certifying, project: project, task: task?.call()));
+      }
       final line = progress.line;
       if (line != null) yield StartLine(line);
       for (final line in progress.output) {
@@ -1228,6 +1254,18 @@ class PoreloBackend
   @override
   Future<Removed> removeTask(String task, {bool? rescue, bool? force}) =>
       _opened().remove(task, rescue: rescue, force: force);
+
+  @override
+  Stream<StartEvent> startReview({required String checkout, required String url, String? agent, String? text}) {
+    String? task;
+    Stream<StartProgress> replies() => _opened()
+        .startReview(checkout: checkout, url: url, agent: agent, text: text, certify: asksToCertify)
+        .map((said) {
+          task = said.task;
+          return said.progress;
+        });
+    return _followed(replies, project: defaultProject, task: () => task, namesItself: true);
+  }
 
   @override
   Future<StartProgress> startAgain({
@@ -1510,6 +1548,7 @@ class PoreloBackend
     NewCheckout? newCheckout,
     bool noGate = false,
     bool online = false,
+    String? from,
     Future<void>? abandoned,
   }) => _opened().canStart(
     project: project,
@@ -1521,6 +1560,7 @@ class PoreloBackend
     checkout: newCheckout,
     noGate: noGate ? true : null,
     online: online ? true : null,
+    from: from,
     abandoned: abandoned,
   );
 

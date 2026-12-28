@@ -71,6 +71,23 @@ void main() {
     );
   });
 
+  // Harm: comments a review wrote wait for their release, and nobody is told of them.
+  test('a review whose items are held needs a person, after a commit that waits at the gate', () {
+    Task review(int held, {int waiting = 0}) => Task.from(
+      said(contract.Task.fromJson, <String, dynamic>{
+        'name': 'porelo-default-review-128',
+        'task': 'review-128',
+        'running': true,
+        'activity': 'DONE',
+        'waiting': waiting,
+        'held': held,
+      }),
+    );
+    expect(Attention.demandOf(review(0), const <Prompt>[]), Demand.done);
+    expect(Attention.demandOf(review(3), const <Prompt>[]), Demand.held);
+    expect(Attention.demandOf(review(3, waiting: 1), const <Prompt>[]), Demand.gate);
+  });
+
   // Harm: a person believes ended work is still running and waits for it.
   test('a task whose run ended reads as done, and one started again reads by its new run', () {
     Task listed(String activity, {bool running = true}) => Task.from(

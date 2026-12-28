@@ -229,6 +229,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     _checkoutNamed = false;
     _checkoutsTaken.clear();
     _refusal = null;
+    _review = null;
   }
 
   _Refusal? _refusal;
@@ -285,9 +286,11 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   Future<void> openAgain(FleetBackend backend, Project project, StartChoices choices, Object? refusal) async {
     _takeWhatItOffers(backend);
     this.project = project;
-    namesFirst = false;
+    // A review is picked on the step that names a checkout.
+    namesFirst = choices._review != null;
     openedForRepository = null;
     _forgetTheWay();
+    _review = choices._review;
     _offerEvery();
     checkout = choices._checkout;
     way = choices._way;
@@ -589,6 +592,23 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// repositories per project names none and is sent none, and work without a gate has none.
   bool get needsARepository =>
       !withoutAGate && !inANewCheckout && (project?.workRepositories ?? const <String>[]).isNotEmpty;
+
+  ({OpenPullRequest pullRequest, CheckoutHere checkout})? _review;
+
+  /// Chooses the review of [pullRequest], open from the checkout [of], in place of work; work with null.
+  void review(OpenPullRequest? pullRequest, {CheckoutHere? of}) {
+    _review = pullRequest == null || of == null ? null : (pullRequest: pullRequest, checkout: of);
+    notifyListeners();
+  }
+
+  /// The pull request to be reviewed, while the start is one a review can be: from a checkout, in Default.
+  OpenPullRequest? get reviewing => inANewCheckout || startsIn != defaultProject ? null : _review?.pullRequest;
+
+  /// The checkout whose pull request is reviewed, on the branch it is open from; null for work.
+  CheckoutHere? get reviewedCheckout => reviewing == null ? null : _review?.checkout;
+
+  /// Whether the machine takes the agent itself: of several a review takes none.
+  bool get reviewNeedsAnAgent => reviewing != null && agent == null && agents.length > 1;
 
   /// What an unattended run is asked to do.
   String prompt = '';
@@ -930,7 +950,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// Why the choice of repository holds the start, or null when it does not.
   String? get repositoryProblem => inANewCheckout
       ? _sourcesProblem ?? _refusedSources ?? refusedOnStarting
-      : needsARepository && repository == null
+      : needsARepository && repository == null && reviewing == null
       ? 'Choose which repository the work starts in.'
       : subtreesProblem?.call() ?? refusedOnStarting;
 
@@ -945,6 +965,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   String? get givenProblem {
     if (project == null) return 'No project is selected.';
     if (busy) return 'Wait for the machine to say which agents it has.';
+    // Its name, its mode and its task are the machine's.
+    if (reviewing != null) return reviewNeedsAnAgent ? 'Choose the agent that reviews it.' : null;
     if (nameProblem case final problem?) return problem;
     if (name.isEmpty) return 'Give this run a name.';
     if (mode == null) return 'Choose how you take part.';
@@ -955,6 +977,14 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// Why the machine's answers hold the start, or null when they do not.
   String? get machineProblem {
     if (_asking || _typing != null) return 'Wait for the machine to say whether work can start.';
+    // The machine judges the repository last, which a review names by its checkout alone: that one missing is no
+    // refusal of it.
+    if (reviewing != null) {
+      if (agents.isEmpty) return 'No agent is known on this machine to run it.';
+      return _signInProblem ??
+          (_canStartFailed ? 'The machine did not say whether work can start. Ask it again.' : null) ??
+          (refusedForADestination ? readiness!.whatToDo : null);
+    }
     if (inANewCheckout && _sourcesProblem == null && (readiness == null || _canStartFailed)) {
       return 'The machine did not say whether work can start. Ask it again.';
     }
@@ -972,6 +1002,12 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     if (inANewCheckout && !(readiness?.readyFor(sources) ?? false)) {
       return 'The machine did not check every repository chosen, so nothing starts. Ask it again.';
     }
+    return _signInProblem ??
+        (mayAskWhetherAgain ? 'The machine did not say whether work can start. Ask it again.' : null);
+  }
+
+  /// Why the sign-in of the agent that would run holds the start, or null when it does not.
+  String? get _signInProblem {
     if (needsASignIn) return 'Sign in to $agentShown first.';
     if (signIn.holdsTheStart) {
       if (signIn.asking) return 'Wait for the machine to say whether $agentShown is signed in.';
@@ -979,7 +1015,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
           ? 'Sign in to $agentShown first.'
           : 'The machine does not say that $agentShown is signed in, and nothing starts before it does.';
     }
-    return mayAskWhetherAgain ? 'The machine did not say whether work can start. Ask it again.' : null;
+    return null;
   }
 
   /// What the agent that would run is called for a person, *the agent* while none is known.
@@ -1002,6 +1038,16 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   Future<void> confirm() async {
     final on = _machine;
     if (on == null) throw const StartHeld('the machine this form was opened on is gone.');
+    if (reviewing != null) {
+      switch (await _askWhetherItCanStart(on)) {
+        case _Asked.answered || _Asked.notServed:
+          return;
+        case _Asked.failed:
+          throw StartHeld(_askProblem ?? 'the machine did not say whether work can start.');
+        case _Asked.superseded:
+          throw const StartHeld('the machine was asked about other choices meanwhile. Press again.');
+      }
+    }
     final costBefore = _costShown;
     final targetBefore = readiness?.target;
     switch (await _askWhetherItCanStart(on)) {
@@ -1051,7 +1097,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     if (signIn.agent == who && identical(signIn.on, on)) {
       signIn
         ..heldByCanStart = _canStartWantsASignIn
-        ..startSaysReady = readiness?.ready == true && !_canStartFailed;
+        ..startSaysReady =
+            (readiness?.ready == true || reviewing != null && readinessIsAboutTheRepository) && !_canStartFailed;
     }
   }
 
@@ -1140,7 +1187,10 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Whether the machine's answer is only that a repository has to be chosen — **the dialog's own
   /// required choice**, never a refusal, and never a reason to warn about what starting costs.
-  bool get readinessIsAboutTheRepository => readiness?.outcome == StartOutcome.noRepositoryChosen && needsARepository;
+  ///
+  /// The machine asks for it last, so nothing else is in the way; a review names its checkout instead.
+  bool get readinessIsAboutTheRepository =>
+      readiness?.outcome == StartOutcome.noRepositoryChosen && (needsARepository || reviewing != null);
 
   /// What starting would cost when it is offered in spite of a problem.
   ///
@@ -1162,6 +1212,9 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     if (answer.outcome == StartOutcome.authorizationNeeded) {
       return 'It starts, and ${answer.credential} is not granted, so nothing in it can use that '
           'until somebody grants it.';
+    }
+    if (reviewing != null) {
+      return 'The agent cannot sign in, so the review would fail, and its task would stay until you remove it.';
     }
     return 'This will start a container you will have to clear up: the agent cannot '
         'authenticate, and a run that fails is kept rather than removed.';
@@ -1392,6 +1445,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// What to call the operation this starts, for somebody reading the list an hour later.
   String get title => switch (mode) {
+    _ when reviewing != null => 'Review pull request #${reviewing!.number}',
     Mode.unattended => 'Run ${agentToRun ?? 'an agent'} in ${startsIn ?? ''}',
     _ => 'Start work in ${startsIn ?? ''}',
   };
@@ -1414,9 +1468,11 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       title: title,
       project: startsIn!,
       sources: sources,
-      named: name.trim(),
-      mode: mode!,
-      repository: repository,
+      // The machine names a new review, and until it does no task is taken for it.
+      named: reviewing == null ? name.trim() : reviewing!.reviewedBy ?? '',
+      // Its agent runs by itself, as an unattended one does.
+      mode: reviewing == null ? mode! : Mode.unattended,
+      repository: reviewing == null ? repository : null,
       agent: agentToRun,
       signsIn: signIn.served == true,
       send: _labelled(_startOn(on)),
@@ -1437,6 +1493,16 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// The `Start` of what the form holds now, sent to [backend] when called.
   Stream<StartEvent> Function() _startOn(FleetBackend backend) {
+    if ((reviewing, _review) case (_?, (:final pullRequest, :final checkout))) {
+      final added = this.prompt.trim();
+      final agent = this.agent;
+      return () => backend.startReview(
+        checkout: checkout.path,
+        url: pullRequest.url,
+        agent: agent,
+        text: added.isEmpty ? null : added,
+      );
+    }
     final task = name.isEmpty ? null : name;
     final project = startsIn!;
     final sources = inANewCheckout ? this.sources : null;
@@ -1545,7 +1611,12 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   bool _agentIsGone = false;
 
   /// The agent that would run: the one picked, else the one the machine chose, else none yet.
-  String? get agentToRun => agent ?? (machineChose ? readiness!.agent : null);
+  String? get agentToRun => agent ?? _onlyReviewer?.name ?? (machineChose ? readiness!.agent : null);
+
+  /// The one agent installed, which a review nobody named an agent for is given: asked about no repository, the
+  /// machine does not say how it chose.
+  Agent? get _onlyReviewer =>
+      reviewing != null && agent == null && !_agentIsGone && agents.length == 1 ? agents.single : null;
 
   /// The agents a start found signed in on this machine. It names them only while several could run, so they are kept
   /// once one of them is chosen.
@@ -1572,6 +1643,9 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Which agent the machine chose and why, in words, or null when it chose none.
   String? get machineChoice {
+    if (_onlyReviewer case final only?) {
+      return 'The machine chooses ${only.label.isEmpty ? only.name : only.label}: it is the only one installed.';
+    }
     if (!machineChose) return null;
     final answer = readiness!;
     final who = chosenAgent?.label.isNotEmpty ?? false ? chosenAgent!.label : answer.agent;
@@ -1602,12 +1676,12 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// beside it.
   Future<_Asked> _askWhetherItCanStart(FleetBackend backend) async {
     final where = project;
-    if (where == null || (!where.canStartWork && way != StartWay.myForges)) return _Asked.failed;
+    if (where == null || (!where.canStartWork && way != StartWay.myForges && reviewing == null)) return _Asked.failed;
     // Nothing is asked about a checkout still to be named: no answer could be about it.
     if (inANewCheckout && _sourcesProblem != null) return _Asked.failed;
     final asking = _dropTheQuestion();
     final left = _left = Completer<void>();
-    final about = name.isEmpty || _localNameProblem != null ? null : name;
+    final about = name.isEmpty || _localNameProblem != null || reviewing != null ? null : name;
     _questionsOut++;
     try {
       final answer = await backend.canStart(
@@ -1615,11 +1689,13 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
         agent: agent,
         task: about,
         repository: repository,
-        credentials: credentials,
+        // A review is given none of what was chosen for work.
+        credentials: reviewing == null ? credentials : const <String, String>{},
         sources: inANewCheckout ? sources : null,
         newCheckout: newCheckout,
         noGate: withoutAGate,
         online: _sendsOnline,
+        from: reviewing == null ? checkoutBranch : null,
         abandoned: left.future,
       );
       // It is over, so there is nothing to end.
@@ -1896,6 +1972,7 @@ class StartChoices {
     : project = form.project!,
       _checkout = form.checkout,
       _online = form.online,
+      _review = form.reviewing == null ? null : form._review,
       _way = form.way,
       _sources = form.sources,
       _newCheckout = form.newCheckout,
@@ -1915,6 +1992,7 @@ class StartChoices {
 
   final CheckoutHere? _checkout;
   final bool _online;
+  final ({OpenPullRequest pullRequest, CheckoutHere checkout})? _review;
   final StartWay _way;
   final List<ChosenSource> _sources;
   final NewCheckout? _newCheckout;

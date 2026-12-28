@@ -103,6 +103,24 @@ class FakeSources implements SourcesApi {
     return readings[path] ?? (throw _refusedFolder(path, 'NO_CHECKOUT'));
   }
 
+  /// The pages of the pull requests open from each branch, in their order; a branch not named here has none open.
+  final Map<String, List<List<OpenPullRequest>>> openPages = <String, List<List<OpenPullRequest>>>{};
+
+  @override
+  Future<PageOfOpenPullRequests> openPullRequests(
+    String checkout,
+    String branch, {
+    String? cursor,
+    Future<void>? abandoned,
+  }) async {
+    final at = cursor == null ? 0 : int.parse(cursor);
+    unawaited(abandoned?.then((_) => asked.add('left $branch')));
+    await _answering('CheckoutPullRequests', '$checkout $branch ${cursor ?? ''}');
+    await held['CheckoutPullRequests ${cursor ?? ''}']?.future;
+    final pages = openPages[branch] ?? const <List<OpenPullRequest>>[<OpenPullRequest>[]];
+    return (rows: pages[at], cursor: at + 1 < pages.length ? '${at + 1}' : null);
+  }
+
   final _readings = <String, List<Object>>{};
 
   /// Forgets every reading, as the machine does after its time.

@@ -303,6 +303,28 @@ class TasksApi {
         .map(StartProgress.from);
   }
 
+  /// Starts the guarded review of the pull request at [url], open from the checkout at [checkout], streaming as [start]
+  /// does; each reply comes with the review's task.
+  Stream<({String task, StartProgress progress})> startReview({
+    required String checkout,
+    required String url,
+    String? agent,
+    String? text,
+    bool certify = false,
+  }) => _session
+      .stream(
+        (transport) => contract.TaskControlClient(transport).startReviewStream(
+          contract.StartReviewRequest(
+            checkout: checkout,
+            url: url,
+            agent: agent,
+            text: text,
+            certify: certify ? true : null,
+          ),
+        ),
+      )
+      .map((said) => (task: said.task, progress: StartProgress.from(said.start)));
+
   /// The inputs this window adds by itself, which nobody chose.
   static const _addedHere = {'certify', 'from'};
 
@@ -510,6 +532,7 @@ class TasksApi {
     bool? allRepositories,
     bool? noGate,
     bool? online,
+    String? from,
     List<ChosenSource>? sources,
     NewCheckout? checkout,
     Future<void>? abandoned,
@@ -521,6 +544,7 @@ class TasksApi {
         allRepositories: allRepositories,
         noGate: noGate,
         online: online,
+        from: from,
         project: project,
         agent: agent,
         task: task,

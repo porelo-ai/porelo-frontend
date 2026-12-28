@@ -33,6 +33,9 @@ enum Demand {
   /// Its own work waits at the gate. No deadline, and it can sit for days.
   gate,
 
+  /// Items of its review wait for the person's release.
+  held,
+
   /// Producing output.
   working,
 
@@ -195,7 +198,7 @@ enum NeedsGroup {
     },
     AttentionKind.tile => switch ((row.value as Tile).demand) {
       Demand.question => decide,
-      Demand.gate => reviews,
+      Demand.gate || Demand.held => reviews,
       _ => rest,
     },
     _ => rest,
@@ -584,6 +587,7 @@ class Attention extends ChangeNotifier {
       Demand.question when cause.settled != null => 'question $machine/${cause.settled!.identity}',
       Demand.question => 'waits $work',
       Demand.ended => 'ended $work',
+      Demand.held => 'held $work',
       _ => 'gate $work',
     };
   }
@@ -620,6 +624,7 @@ class Attention extends ChangeNotifier {
       if (task != null && task.endNeedsSomebody && !_endSeen(tile.machine, task) && !_endReported(tile.machine, task))
         cause(Demand.ended),
       if (task?.hasWorkWaiting ?? false) cause(Demand.gate),
+      if (task != null && holds(task)) cause(Demand.held),
     ];
   }
 
@@ -1243,7 +1248,7 @@ class Attention extends ChangeNotifier {
   /// its confirmation, and neither counts for ever.
   List<Tile> get needing => <Tile>[
     for (final tile in tiles)
-      if (tile.demand == Demand.question || tile.demand == Demand.ended || tile.demand == Demand.gate) tile,
+      if (const {Demand.question, Demand.ended, Demand.gate, Demand.held}.contains(tile.demand)) tile,
   ];
 
   /// One machine's tiles, most urgent first. While it is not answering they are what it last
@@ -1361,6 +1366,9 @@ class Attention extends ChangeNotifier {
     unawaited(settings.setEndedPutAway(kept));
   }
 
+  /// Whether items of [task]'s review wait for the person's release.
+  static bool holds(Task task) => (task.held ?? 0) > 0;
+
   /// Why one piece of work sits where it does. With [endSeen], how it ended is known to somebody.
   static Demand demandOf(Task task, List<Prompt> questions, {bool endSeen = false}) {
     if (questions.isNotEmpty || task.waitsForAnAnswer) return Demand.question;
@@ -1368,6 +1376,7 @@ class Attention extends ChangeNotifier {
     // replaces it, though the machine keeps the old end on record.
     if (!endSeen && task.endNeedsSomebody) return Demand.ended;
     if (task.hasWorkWaiting) return Demand.gate;
+    if (holds(task)) return Demand.held;
     // Before stopped and running alike: its own word, which a stopped container and an idle one both keep.
     if (task.activity == Activity.done || task.activity == Activity.ended) return Demand.done;
     if (task.activity == Activity.dead || !task.running) return Demand.stopped;

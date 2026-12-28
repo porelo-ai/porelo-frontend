@@ -142,9 +142,8 @@ class SearchedRows<A, T> extends ChangeNotifier with QuietAfterDispose {
       why = 'this machine runs a Porelo that does not serve this list yet';
       problem = 'This machine runs a Porelo that does not serve this list yet. Update Porelo there.';
     } on Object catch (error) {
-      final said = saidShown(_refusedWords(error));
-      problem = 'The list could not be read: $said';
-      why = said.replaceFirst(RegExp(r'\.$'), '');
+      problem = 'The list could not be read: ${saidShown(_refusedWords(error))}';
+      why = refusedInShort(error);
     } finally {
       asking = false;
       notifyListeners();
@@ -154,6 +153,9 @@ class SearchedRows<A, T> extends ChangeNotifier with QuietAfterDispose {
 
 /// Why a list was refused: the machine's own words, never the name of its error or of a field. A start's sentence for
 /// the same refusal says that nothing was started, which is not what was asked for here.
+/// Why the machine did not answer, in its own words without a full stop, to stand within a sentence.
+String refusedInShort(Object error) => saidShown(_refusedWords(error)).replaceFirst(RegExp(r'\.$'), '');
+
 String _refusedWords(Object error) {
   String given(DaemonRefusal refused, String key) => switch (refused.parameters[key]) {
     final String words => words.trim(),
@@ -163,6 +165,8 @@ String _refusedWords(Object error) {
     // The cause of an unreadable one says no more than that it could not be read.
     UpstreamUnreadable(cause: 'UNREADABLE', :final detail) when detail.trim().isNotEmpty => detail.trim(),
     UpstreamUnreadable(:final why, :final detail) => '$why ${detail.trim()}'.trim(),
+    DaemonRefusal(name: 'VaultLocked') => 'the vault there is locked',
+    final DaemonRefusal refused when reviewRefusalWords(refused) != null => reviewRefusalWords(refused)!,
     final DaemonRefusal refused =>
       [
             for (final key in const ['message', 'detail', 'reason']) given(refused, key),

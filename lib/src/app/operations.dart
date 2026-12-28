@@ -959,6 +959,9 @@ class Operations extends ChangeNotifier {
             operation.steps[event.identity] = event;
           case StartLine(:final line) || String() && final line:
             operation.output.add(line);
+          case StartNamed():
+            // Said to who follows the task; the start's own lines name it for a person.
+            break;
           default:
             throw ArgumentError.value(event, 'output', 'Expected a line or start step');
         }

@@ -568,6 +568,23 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
   /// Ends every watch open now with a final reply, as a daemon may: a watch opened afterwards runs as before.
   void endWatch() => _changes.add(_watchEnded);
 
+  /// Every review started, as it was asked for.
+  final List<({String checkout, String url, String? agent, String? text})> reviewsStarted =
+      <({String checkout, String url, String? agent, String? text})>[];
+
+  @override
+  Stream<StartEvent> startReview({required String checkout, required String url, String? agent, String? text}) {
+    reviewsStarted.add((checkout: checkout, url: url, agent: agent, text: text));
+    launch = StreamController<Object>();
+    return launch.stream.map(
+      (event) => switch (event) {
+        String() => StartLine(event),
+        final StartEvent said => said,
+        _ => throw StateError('neither a line nor an event: $event'),
+      },
+    );
+  }
+
   @override
   Stream<StartEvent> startTask({
     String? task,
@@ -1918,6 +1935,7 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
     NewCheckout? newCheckout,
     bool noGate = false,
     bool online = false,
+    String? from,
     Future<void>? abandoned,
   }) async {
     if ((sources == null) != (newCheckout == null)) throw StateError('sources and their checkout go together');
@@ -1925,6 +1943,7 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
     _onlyOneOf(noGate, repository);
     askedNoGate.add(noGate);
     askedOnline.add(online);
+    askedFrom.add(from);
     askedAboutSources.add(sources == null ? null : (sources: sources, checkout: newCheckout!));
     unawaited(abandoned?.then((_) => checksEnded++));
     await heldReadiness?.future;
@@ -2115,6 +2134,18 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
     }
     final ofTheAgent = agent == null ? null : readinessOf[agent];
     if (ofTheAgent != null) return ofTheAgent;
+    // As Porelo answers it, last of all: Default holds no repository either, so a start that names none has one to choose.
+    if (nextReadiness == null && project == defaultProject && repository == null && !inANewCheckout && !noGate) {
+      return Readiness(
+        ready: false,
+        outcome: StartOutcome.noRepositoryChosen,
+        agent: agent ?? 'an-agent',
+        provider: 'a-provider',
+        credential: 'a-provider',
+        detail: "say which repository this task is for. 'default' works in: default",
+        agentSource: agent == null ? 'ONLY_ONE' : '',
+      );
+    }
     return nextReadiness ??
         const Readiness(
           ready: true,
@@ -2899,6 +2930,9 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
 
   /// Whether each question whether work can start asked for an online task.
   final List<bool> askedOnline = <bool>[];
+
+  /// The branch each question whether work can start was asked for.
+  final askedFrom = <String?>[];
 
   /// Whether each start asked for an online task.
   final List<bool> startedOnline = <bool>[];
@@ -5401,6 +5435,9 @@ class World {
     );
     return tester.widget<Semantics>(marks).properties.label!.split(': ').last;
   }
+
+  /// The address of the pull request [number] at the forge.
+  static String pullRequestAt(int number) => 'https://git.example.org/acme/tools/pulls/$number';
 
   /// Chooses the checkout at [path] of the machine the start runs on, in the window's own dialog.
   static Future<void> chooseACheckout(WidgetTester tester, String path) async {

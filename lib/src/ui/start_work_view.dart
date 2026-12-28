@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
+import '../app/branch_review.dart';
 import '../app/checkout_subtrees.dart';
 import '../app/connections.dart' show quoteForAShell;
 import '../app/default_sources.dart';
@@ -18,6 +19,7 @@ import 'checkout_subtrees_view.dart';
 import 'choice_field.dart';
 import 'choose_folder_dialog.dart';
 import 'first_start_view.dart';
+import 'pull_request_field.dart';
 import 'reading.dart';
 import 'source_problems_view.dart';
 import 'tokens.dart';
@@ -364,8 +366,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             ),
           WizardStep(
             title: 'The task',
-            next: starting.givesCredentials ? 'More options' : 'Check and start',
-            mayBeLast: starting.givesCredentials,
+            next: _moreOptions ? 'More options' : 'Check and start',
+            mayBeLast: _moreOptions,
             words: '',
             // With a credential given, what the machine holds may be that one: its step stays within reach to take it
             // back, and holds the start itself.
@@ -374,7 +376,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             panel: (context) => _onLightFields(context, _taskPanel),
             foot: (context) => _onLightFields(context, _taskMessages),
           ),
-          if (starting.givesCredentials)
+          if (_moreOptions)
             WizardStep(
               title: 'More options',
               next: 'Check and start',
@@ -387,6 +389,9 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       );
     },
   );
+
+  /// Whether the step of more options is there: a review is given no credential beyond its own.
+  bool get _moreOptions => widget.starting.givesCredentials && widget.starting.reviewing == null;
 
   /// Every answer, read before the start: where it works, what on, and what it is given besides.
   Widget _review(BuildContext context) {
@@ -409,7 +414,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             notes: <String>[?starting.whatItWouldCost],
             whole: const <String>{'Agent', 'How you are involved'},
           ),
-          if (starting.givesCredentials)
+          if (_moreOptions)
             ReviewedStep(
               answers: <Answer>[
                 (
@@ -452,9 +457,14 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     final folder = starting.checkoutFolder ?? _sources?.place.value;
     final name = saidShown(starting.checkoutName);
     final one = several && starting.sources.length == 1 ? starting.sources.single : null;
-    final repository = one == null ? starting.repository : sourceShown(one);
+    final reviewed = starting.reviewedCheckout;
+    final repository = one != null
+        ? sourceShown(one)
+        : reviewed == null
+        ? starting.repository
+        : _folderName(reviewed.path);
     final branch = one == null
-        ? starting.checkoutBranch ?? _branchesOfTheOne?.answer?.defaultBranch
+        ? reviewed?.branch ?? starting.checkoutBranch ?? _branchesOfTheOne?.answer?.defaultBranch
         : one.branch ?? _sources?.defaultBranchOf(one.address, branchesOfSource(starting, one));
     return <Answer>[
       (asked: 'Machine', answer: widget.machine.isEmpty ? 'this machine' : widget.machine),
@@ -476,9 +486,10 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
               ? '$name in ${widget.machine.isEmpty ? 'the machine' : widget.machine}’s place for checkouts'
               : '${saidShown(folder)}/$name',
         ),
-      if (starting.fromACheckout)
+      if (starting.reviewing != null) (asked: 'What waits', answer: BranchReview.agentWaits),
+      if (starting.fromACheckout && starting.reviewing == null)
         (asked: 'Class', answer: starting.online ? 'Online, without a review' : 'Guarded, reviewed by you'),
-      if (!starting.withoutAGate)
+      if (!starting.withoutAGate && starting.reviewing == null)
         (
           asked: starting.online || starting.project?.securityClass == 'online' ? 'Its work' : 'Approved work',
           answer: switch (starting.readiness?.target) {
@@ -515,6 +526,13 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
         : (fallback?.model.isNotEmpty ?? false)
         ? saidShown(fallback!.shown)
         : 'its own default model';
+    if (starting.reviewing case final chosen?) {
+      return <Answer>[
+        (asked: 'Task', answer: 'Review pull request ${pullRequestWords(chosen)}'),
+        (asked: 'Agent', answer: agent),
+        if (starting.prompt.trim().isNotEmpty) (asked: 'Told besides', answer: starting.prompt.trim()),
+      ];
+    }
     return <Answer>[
       (asked: 'Name', answer: starting.name),
       (asked: 'Agent', answer: '$agent · $model'),
@@ -647,12 +665,12 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
           const SizedBox(height: Space.normal),
         ],
         // Last, so that what a start needs is seen without scrolling.
-        if (starting.machineChoice case final words?)
+        if (starting.machineChoice case final words? when !starting.reviewNeedsAnAgent)
           Padding(
             padding: const EdgeInsets.only(bottom: Space.normal),
             child: Text(words, key: const Key('start-machine-chose')),
           ),
-        if (starting.modelWords case final words?)
+        if (starting.modelWords case final words? when starting.reviewing == null)
           Padding(
             padding: const EdgeInsets.only(bottom: Space.normal),
             child: Text(words, key: const Key('start-model-words')),
@@ -675,25 +693,26 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
           ),
         ],
         // Required, and filled in from the repository.
-        LabelledField(
-          label: 'A name for this run',
-          child: TextField(
-            key: const Key('start-name'),
-            controller: _nameShown(starting.name),
-            decoration: InputDecoration(
-              border: const OutlineInputBorder(),
-              helperText:
-                  'Filled in from ${starting.withoutAGate
-                      ? 'the project'
-                      : starting.sources.length > 1
-                      ? 'the repositories'
-                      : 'the repository'}; change it '
-                  'if you like. It names this piece of work and its container on the machine.',
-              errorText: starting.nameProblem,
+        if (starting.reviewing == null)
+          LabelledField(
+            label: 'A name for this run',
+            child: TextField(
+              key: const Key('start-name'),
+              controller: _nameShown(starting.name),
+              decoration: InputDecoration(
+                border: const OutlineInputBorder(),
+                helperText:
+                    'Filled in from ${starting.withoutAGate
+                        ? 'the project'
+                        : starting.sources.length > 1
+                        ? 'the repositories'
+                        : 'the repository'}; change it '
+                    'if you like. It names this piece of work and its container on the machine.',
+                errorText: starting.nameProblem,
+              ),
+              onChanged: starting.callIt,
             ),
-            onChanged: starting.callIt,
           ),
-        ),
         Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -715,17 +734,21 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
                   ? null
                   : DropdownButtonFormField<String>(
                       key: const Key('start-agent'),
+                      hint: const Text('Choose an agent'),
                       initialValue: starting.agent,
                       isExpanded: true,
                       itemHeight: null,
                       decoration: const InputDecoration(border: OutlineInputBorder()),
                       selectedItemBuilder: (context) => <Widget>[
-                        Text(starting.machineMayChoose ? 'The machine chooses' : 'Choose an agent'),
+                        if (starting.reviewing == null || starting.agents.length == 1)
+                          Text(starting.machineMayChoose ? 'The machine chooses' : 'Choose an agent'),
                         for (final agent in starting.agentsInOrder)
                           Text(_nameOf(agent), overflow: TextOverflow.ellipsis),
                       ],
                       items: <DropdownMenuItem<String>>[
-                        const DropdownMenuItem<String>(child: Text('The machine chooses')),
+                        // Of several the machine takes none for a review, so there it is not offered.
+                        if (starting.reviewing == null || starting.agents.length == 1)
+                          const DropdownMenuItem<String>(child: Text('The machine chooses')),
                         for (final agent in starting.agentsInOrder)
                           DropdownMenuItem<String>(
                             value: agent.name,
@@ -734,30 +757,32 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
                       ],
                       onChanged: starting.chooseAgent,
                     ),
-              second: FieldGroup(
-                field: StartModelField(
-                  fieldKey: const Key('start-model'),
-                  controller: _modelShown(starting.model),
-                  onChanged: starting.chooseModel,
-                ),
-                explanation: Stack(
-                  children: <Widget>[
-                    // The longest words keep room until the machine answers, so the fields below stay in place.
-                    Visibility(
-                      visible: false,
-                      maintainState: true,
-                      maintainAnimation: true,
-                      maintainSize: true,
-                      child: Text(StartWork.modelHelpBefore, style: Theme.of(context).textTheme.bodySmall),
+              second: starting.reviewing != null
+                  ? null
+                  : FieldGroup(
+                      field: StartModelField(
+                        fieldKey: const Key('start-model'),
+                        controller: _modelShown(starting.model),
+                        onChanged: starting.chooseModel,
+                      ),
+                      explanation: Stack(
+                        children: <Widget>[
+                          // The longest words keep room until the machine answers, so the fields below stay in place.
+                          Visibility(
+                            visible: false,
+                            maintainState: true,
+                            maintainAnimation: true,
+                            maintainSize: true,
+                            child: Text(StartWork.modelHelpBefore, style: Theme.of(context).textTheme.bodySmall),
+                          ),
+                          Text(
+                            starting.modelHelp,
+                            key: const Key('start-model-help'),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
                     ),
-                    Text(
-                      starting.modelHelp,
-                      key: const Key('start-model-help'),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
             ),
             // Shown, never dropped: an agent missing from a list looks exactly like one
             // that was never installed, and only one of those is worth fixing.
@@ -772,18 +797,32 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
               ),
           ],
         ),
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: Space.tight,
-          children: [
-            Text('How you are involved', style: Theme.of(context).textTheme.titleSmall),
-            _WhichMode(starting: starting),
-          ],
-        ),
+        if (starting.reviewing == null)
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Space.tight,
+            children: [
+              Text('How you are involved', style: Theme.of(context).textTheme.titleSmall),
+              _WhichMode(starting: starting),
+            ],
+          ),
         // Only where it belongs: a greyed box for the two ways a person drives took the
         // room the start's buttons needed on a small window.
-        if (starting.takesAPrompt) ...<Widget>[
+        if (starting.reviewing != null)
+          TextField(
+            key: const Key('start-prompt'),
+            controller: _prompt,
+            maxLines: 4,
+            minLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'What the agent is told besides (optional)',
+              border: OutlineInputBorder(),
+              helperText: 'It is told to review the pull request; this is added to it.',
+            ),
+            onChanged: starting.ask,
+          )
+        else if (starting.takesAPrompt) ...<Widget>[
           TextField(
             key: const Key('start-prompt'),
             controller: _prompt,
@@ -884,6 +923,9 @@ class StartAgentChoice extends StatelessWidget {
   }
 }
 
+/// The last part of [folder], by which its checkout is called.
+String _folderName(String folder) => folder.split('/').lastWhere((each) => each.isNotEmpty, orElse: () => folder);
+
 /// What the task works on, only shown: it is changed on the first step.
 class _ChosenRepositories extends StatelessWidget {
   const _ChosenRepositories({required this.starting, required this.sources, required this.machine});
@@ -899,7 +941,10 @@ class _ChosenRepositories extends StatelessWidget {
         ? starting.sources.length == 1
               ? sourceShown(starting.sources.single)
               : '${starting.sources.length} repositories'
-        : saidShown(starting.repository ?? starting.startsIn ?? '');
+        : saidShown(switch (starting.reviewedCheckout) {
+            final reviewed? => _folderName(reviewed.path),
+            _ => starting.repository ?? starting.startsIn ?? '',
+          });
     final project = starting.startsIn;
     return ListenableBuilder(
       listenable: Listenable.merge(<Listenable?>[sources?.place]),
@@ -924,9 +969,13 @@ class _ChosenRepositories extends StatelessWidget {
                           folder == null
                               ? 'A new checkout $name in $machine’s place for checkouts'
                               : 'A new checkout in ${saidShown(folder)}/$name'
+                        else if (starting.reviewedCheckout case final here?)
+                          'The checkout in ${saidShown(here.path)}${here.branch == null ? '' : ' on ${saidShown(here.branch!)}'}'
                         else if (starting.checkout case final here? when here.path.isNotEmpty)
                           'The checkout in ${saidShown(here.path)}${here.branch == null ? '' : ' on ${saidShown(here.branch!)}'}',
-                        if (target != null && target.intoACheckout)
+                        if (starting.reviewing case final chosen?)
+                          'its pull request ${pullRequestWords(chosen)} is reviewed'
+                        else if (target != null && target.intoACheckout)
                           '${starting.fromACheckout ? 'guarded: ' : ''}approved work goes back into it'
                               '${target.branch.isEmpty ? '' : ' as ${saidShown(target.branch)}'}'
                         else if (starting.online && target != null)
@@ -953,18 +1002,18 @@ class _SideBySide extends StatelessWidget {
   const _SideBySide({required this.first, required this.second});
 
   final Widget? first;
-  final Widget second;
+  final Widget? second;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, room) => first == null || room.maxWidth < Sizes.sideBySide
-        ? FieldColumn(children: <Widget>[?first, second])
+    builder: (context, room) => first == null || second == null || room.maxWidth < Sizes.sideBySide
+        ? FieldColumn(children: <Widget>[?first, ?second])
         : Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: Space.normal,
             children: <Widget>[
               Expanded(child: first!),
-              Expanded(child: second),
+              Expanded(child: second!),
             ],
           ),
   );

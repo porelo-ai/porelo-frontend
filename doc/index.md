@@ -37,7 +37,8 @@ You want an agent to work on one of your repositories, and to see what it did.
    it in its vault. From then on you pick a repository from a list in *New work* instead of typing its address.
 4. **Start work** with *New work* on *Work*: pick a machine and a repository. Pick no agent, and the
    machine chooses one; the form says which and why. The first time, the agent asks you to sign in, and
-   the machine keeps that sign-in in its vault.
+   the machine keeps that sign-in in its vault. On a checkout you can pick a pull request open from its branch
+   instead, and an agent reviews it.
 5. **Review what the agent did**: what it changed, the most far-reaching change first, and what it was
    asked. Approve it, and it goes where the review says: into your checkout, which you
    then push yourself, or to the forge. Or drop it.

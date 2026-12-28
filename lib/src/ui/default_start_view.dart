@@ -1,10 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:porelo_frontend/client.dart';
 
+import '../app/branch_review.dart';
 import '../app/default_sources.dart';
 import '../app/shown_address.dart';
+import '../app/start_sources.dart';
 import 'field_column.dart';
+import 'pull_request_field.dart';
 import 'reading.dart';
 import 'start_parts.dart';
 import 'tokens.dart';
@@ -19,7 +23,10 @@ String defaultPlaceWords(DefaultPlace place, {required String machine, required 
 /// The one repository a start in Default works on: a checkout on the machine, one worked on before, or its address.
 class DefaultStartPanel extends StatefulWidget {
   /// Constructor taking what is chosen and the subtrees of the checkout, shown under it.
-  const DefaultStartPanel({required this.sources, this.subtrees, super.key});
+  const DefaultStartPanel({required this.sources, this.subtrees, this.branchesOf, super.key});
+
+  /// The branches of the repository at an address; null where no branch is offered.
+  final SearchedRows<BranchListing, BranchRow> Function(String address)? branchesOf;
 
   /// What is chosen, and what can be.
   final DefaultSources sources;
@@ -70,7 +77,10 @@ class _DefaultStartPanelState extends State<DefaultStartPanel> {
             DefaultPlace.address => _byAddress(context),
           },
           if (sources.busy) Text('Asking ${sources.machineName}…', key: const Key('default-asking')),
-          if (sources.offersTheClass && !sources.busy) _ClassChoice(sources: sources),
+          if (sources.pullRequest case final chosen? when !sources.busy)
+            _ReviewSaid(chosen: chosen)
+          else if (sources.offersTheClass && !sources.busy)
+            _ClassChoice(sources: sources),
           ?widget.subtrees,
         ],
       );
@@ -91,6 +101,7 @@ class _DefaultStartPanelState extends State<DefaultStartPanel> {
         folder: folder,
         checkout: sources.checkout,
         onChoose: sources.busy ? null : () => unawaited(sources.pickACheckout()),
+        branch: _branch(),
       ),
       for (final (at, note) in sources.notes.indexed) SelectableText(note, key: ValueKey<String>('default-note $at')),
       if (folder != null && !sources.busy) ...<Widget>[
@@ -98,6 +109,57 @@ class _DefaultStartPanelState extends State<DefaultStartPanel> {
         if (sources.problem != null || sources.name.isNotEmpty) _itsName(),
       ],
     ];
+  }
+
+  /// The field of the branch the start goes out from; null where none is offered.
+  Widget? _branch() {
+    final here = widget.sources.checkout;
+    final of = widget.branchesOf;
+    final branch = here?.branch;
+    if (here == null || branch == null) return null;
+    Widget pullRequest(double width) => PullRequestField(
+      open: widget.sources.pullRequests,
+      chosen: widget.sources.pullRequest,
+      branch: branch,
+      onChosen: widget.sources.pickPullRequest,
+      width: width,
+    );
+    if (of == null || here.origin.isEmpty) {
+      return widget.sources.hasPullRequests
+          ? LayoutBuilder(builder: (context, room) => pullRequest(room.maxWidth))
+          : null;
+    }
+    final branches = of(here.origin);
+    Widget field(double width) => BranchField(
+      address: here.origin,
+      branches: branches,
+      chosen: branch,
+      defaultBranch: null,
+      width: width,
+      label: 'Branch',
+      onChosen: (chosen) {
+        final named = chosen ?? branches.answer?.defaultBranch;
+        if (named != null) widget.sources.chooseBranch(named);
+      },
+    );
+    return LayoutBuilder(
+      builder: (context, room) {
+        if (room.maxWidth < Sizes.sideBySide) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Space.normal,
+            children: <Widget>[field(room.maxWidth), pullRequest(room.maxWidth)],
+          );
+        }
+        // Under the checkout's name; the pull request takes the larger part, for its title.
+        const indent = Space.loose + Space.normal;
+        final both = room.maxWidth - indent - Space.normal;
+        return Padding(
+          padding: const EdgeInsets.only(left: indent),
+          child: Row(spacing: Space.normal, children: <Widget>[field(both * 2 / 5), pullRequest(both * 3 / 5)]),
+        );
+      },
+    );
   }
 
   Widget _itsName() => TextField(
@@ -187,6 +249,41 @@ class _DefaultStartPanelState extends State<DefaultStartPanel> {
     decoration: const InputDecoration(labelText: 'Its address, as git reaches it', border: OutlineInputBorder()),
     onChanged: widget.sources.typeAddress,
   );
+}
+
+/// What a start with a pull request picked does, where work says how it leaves the machine.
+class _ReviewSaid extends StatelessWidget {
+  const _ReviewSaid({required this.chosen});
+
+  final OpenPullRequest chosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final by = chosen.reviewedBy;
+    final which = pullRequestWords(chosen);
+    return StartCard(
+      child: Row(
+        spacing: Space.normal,
+        children: <Widget>[
+          Icon(Icons.rate_review_outlined, color: Theme.of(context).colorScheme.primary),
+          Expanded(
+            child: Column(
+              key: const Key('review-said'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  by == null ? 'An agent reviews $which' : '${saidShown(by)} reviews $which again',
+                  style: text.bodyLarge,
+                ),
+                Text(BranchReview.waits, style: text.bodySmall),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// Whether the work of a start from a checkout waits for a review or goes to the central forge at once.

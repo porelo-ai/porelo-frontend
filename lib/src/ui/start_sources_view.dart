@@ -111,7 +111,11 @@ class StartSourcesPanel extends StatelessWidget {
           _FromMyForges(starting: starting, sources: sources, machine: machine, onStoreTheMissing: onStoreTheMissing),
           ..._made(),
         ] else if (inDefault case final named? when !starting.inANewCheckout)
-          DefaultStartPanel(sources: named, subtrees: subtrees)
+          DefaultStartPanel(
+            sources: named,
+            subtrees: subtrees,
+            branchesOf: (address) => sources.branchesOf(BranchesOf.address(address)),
+          )
         else if (starting.offeredRepositories.isEmpty && starting.sources.isEmpty) ...<Widget>[
           Text(starting.notOfferedWords ?? 'This machine names no repository of the project to choose.'),
         ] else ...<Widget>[

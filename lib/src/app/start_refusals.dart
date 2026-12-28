@@ -120,6 +120,8 @@ String startRefusalWords(Object error, {required String machine}) {
             '' => '',
             final part => ' What breaks it: $part.',
           }}',
+    final DaemonRefusal refused when reviewRefusalWords(refused) != null =>
+      'No review was started on $machine: ${sentence(reviewRefusalWords(refused)!)}',
     DaemonRefusal(isMethodNotFound: true) => '$machine does not offer this; it needs a newer Porelo.',
     DaemonRefusal(:final name, :final parameters) => switch ([
       text('detail'),
@@ -133,6 +135,32 @@ String startRefusalWords(Object error, {required String machine}) {
             '${parameters.isEmpty ? '' : ': ${parameters.keys.join(', ')}'}).',
     },
     _ => '$said',
+  };
+}
+
+/// Why the pull requests of a checkout were not read or none of them is reviewed, in words without a full stop, for the
+/// refusals that carry no words of their own; null for any other.
+String? reviewRefusalWords(DaemonRefusal refused) {
+  String said(String key) => switch (refused.parameters[key]) {
+    final String words => saidShown(words.trim()),
+    _ => '',
+  };
+  return switch (refused.name) {
+    'UnknownForge' => 'Porelo does not know which forge ${said('host').isEmpty ? 'its address' : said('host')} is',
+    'NoSuchPullRequest' => 'the forge has no such pull request any more',
+    'PlaceUnreadable' => switch (said('reason')) {
+      'MissingForgeToken' => 'no credential for its forge is stored on the machine',
+      'Unreachable' => 'the forge did not answer',
+      'NotInProject' => 'the pull request is not one of this checkout’s repository',
+      _ => null,
+    },
+    // The machine's own words come first where it has some.
+    'ForgeRateLimited' => switch (refused.parameters['retryAfter']) {
+      final num seconds when said('detail').isEmpty =>
+        'the forge takes no more questions now; ask again in ${(seconds / 60).ceil()} min',
+      _ => null,
+    },
+    _ => null,
   };
 }
 

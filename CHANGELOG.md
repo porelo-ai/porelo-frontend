@@ -43,6 +43,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Setting this computer up in a Lima VM or in WSL is a wizard with one matter per step: the VM or the distribution, making or checking it, the agents, installing, and the checks as the result. It proposes the name *Porelo*, says in words what happens now, folds the lines and their output, asks for at least one agent, and goes on where it was left. Its last button opens the new machine's page.
 - *Watch another machine…* only chooses and checks a Lima VM or a WSL distribution, leads to the wizard where a Porelo is missing, and opens the page of the machine it added.
 - *Start work* chooses the project already where the machine has exactly one, *Default* counted.
+- *Start work* on a checkout lists the pull requests open from its branch. Pick one, and an agent reviews it in place of new work: its comments wait for your release and its commits for your approval. One reviewed before is reviewed again by the same task, and what waits for you stands under *Needs you*.
 - On a Mac, the window asks for the right to notify only when the first question for you comes up under *Needs you*, no longer while Porelo is set up.
 - *Board* and *Plans* offer the planner's installation on a machine without one, also right after the machine was set up, without a restart.
 - A page whose machine left the list leads to the machine that took its place, or to *My machines*. *Central forges* shows one *?* in place of a count not known.

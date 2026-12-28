@@ -496,6 +496,7 @@ class Task {
     this.result,
     this.run,
     this.place,
+    this.held,
     this.callerKey = '',
     this.afterRestart,
     this.afterRestartWhy = '',
@@ -611,6 +612,9 @@ class Task {
 
   /// Where its current or last run works; null where the machine records none or said it in a shape not read here.
   final RunPlace? place;
+
+  /// How many review comments of it wait for the person's decision; null where the machine does not say.
+  final int? held;
 
   /// The key its starter gave Start, kept from the task's creation; empty where none was given or the machine keeps
   /// none.
@@ -749,6 +753,7 @@ class Task {
     ended: readOrNull(said.ended, TaskEnd.from),
     run: said.run,
     place: readOrNull(said.place, (place) => RunPlace.from(place, number: said.pullRequestNumber)),
+    held: said.held,
     callerKey: said.callerKey,
     afterRestart: said.afterRestart == '' ? null : readOrNull(said.afterRestart, AfterRestart.new),
     afterRestartWhy: said.afterRestartWhy ?? '',

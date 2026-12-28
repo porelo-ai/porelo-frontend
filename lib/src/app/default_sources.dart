@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
+import 'branch_review.dart';
 import 'checkout_subtrees.dart' show whyNotAnAddress;
 import 'fleet_backend.dart';
 import 'lost_contact.dart';
@@ -103,7 +104,15 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
   /// Constructor taking the start it chooses for, the window's part, the question of a first start, and how a checkout
   /// is chosen on the machine, which says its branch and its origin.
   DefaultSources(this._starting, this._window, {required this._ask, required this._chooseACheckout})
-    : _machine = _starting.openedOn!;
+    : _machine = _starting.openedOn! {
+    _starting.addListener(_followTheBranch);
+    // A review that did not start opens the form again on its checkout.
+    if (_starting.reviewedCheckout case final here?) {
+      folder = here.path;
+      checkout = here;
+      _followTheBranch();
+    }
+  }
 
   final StartWork _starting;
   final DefaultStart _window;
@@ -198,6 +207,8 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
   /// Why the first step cannot be left, or null where it can.
   String? get whyNot {
     if (busy) return 'Wait for $machineName to answer.';
+    // The machine takes a review from the checkout itself, which is put into Default for work alone.
+    if (pullRequest != null) return _starting.repositoryProblem;
     if (settled) return _starting.repositoryProblem;
     if (_choice != null) return null;
     return switch (place) {
@@ -210,6 +221,7 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
   /// Chooses where the repository is named.
   void choosePlace(DefaultPlace chosen) => _change(() {
     if (chosen != place) _starting.online = false;
+    _starting.review(null);
     place = chosen;
   });
 
@@ -255,6 +267,32 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
   /// Why [central] is not known, in words; null where it is, or the machine is still asked.
   String? get centralNotRead => place == DefaultPlace.before ? _heldNotRead[startsFrom] : null;
 
+  /// The pull requests open from the branch of the checkout on screen.
+  late final BranchReview pullRequests = BranchReview(_machine.sources.openPullRequests);
+
+  /// The one picked of [pullRequests], which is reviewed in place of work on its branch; null for that work.
+  OpenPullRequest? get pullRequest => _starting.reviewing;
+
+  /// Picks the pull request to be reviewed, or work on the branch with null.
+  void pickPullRequest(OpenPullRequest? picked) => _change(() {
+    // A review is a guarded one, and the step shows no class for it.
+    if (picked != null) _starting.online = false;
+    _starting.review(picked, of: checkout);
+    // Named to the machine for work alone, and again once that is chosen.
+    _settled = null;
+    _starting.dropTheRepository();
+  });
+
+  /// Chooses the branch the start goes out from.
+  void chooseBranch(String branch) {
+    final here = checkout;
+    if (here == null || branch == here.branch) return;
+    _change(() {
+      _starting.review(null);
+      checkout = CheckoutHere(branch: branch, origin: here.origin, central: here.central, path: here.path);
+    });
+  }
+
   /// Whether the work goes to the central forge at once, without a review.
   bool get online => _starting.online;
 
@@ -296,8 +334,26 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
     if (busy) return;
     _starting.givenByThePerson = true;
     change();
+    _followTheBranch();
     _follow();
     notifyListeners();
+  }
+
+  /// Whether pull requests can be open from the checkout: it names a forge, as its origin or as the one of its own
+  /// settings.
+  bool get hasPullRequests =>
+      checkout?.branch != null && ((checkout?.origin ?? '').isNotEmpty || (checkout?.central ?? '').isNotEmpty);
+
+  /// Reads them only while the start is one in Default, so another project keeps no answer of this one's.
+  void _followTheBranch() => place == DefaultPlace.checkout && _inDefault && hasPullRequests
+      ? pullRequests.follow(folder, checkout?.branch)
+      : pullRequests.follow(null, null);
+
+  @override
+  void dispose() {
+    _starting.removeListener(_followTheBranch);
+    pullRequests.dispose();
+    super.dispose();
   }
 
   /// The start keeps no repository but the one on screen.
@@ -376,12 +432,16 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
     await _asking(() async {
       _starting.givenByThePerson = true;
       if (picked.path != folder) _starting.online = false;
+      _starting.review(null);
       notes = const <String>[];
       folder = picked.path;
       // On no branch none is named, and the machine's choice is said where the work starts.
       checkout = CheckoutHere(branch: picked.branch, origin: picked.origin, central: picked.central, path: picked.path);
       // Read again it may name no address any more, and then nothing can go there.
       if (picked.central.isEmpty) _starting.online = false;
+      // Chosen anew, the same checkout is read again too.
+      pullRequests.follow(null, null);
+      _followTheBranch();
       _follow();
       try {
         await _askAboutItsSettings(picked.path);
@@ -418,6 +478,10 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
   Future<bool> settle() async {
     final choice = _choice;
     if (choice == null || busy || _left) return false;
+    if (pullRequest != null) {
+      if (_ours != null) await _asking(_takeBack);
+      return !_left;
+    }
     final path = choice.checkout?.path;
     // An address may have been confirmed since, so a checkout is named again each time the step is left.
     if (settled && path == null && !online) return true;

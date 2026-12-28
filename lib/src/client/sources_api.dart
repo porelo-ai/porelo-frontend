@@ -1,5 +1,6 @@
 import 'package:porelo_contracts_daemon/machine.dart' as contract;
 import 'package:porelo_contracts_daemon/projects.dart' as contract;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 
 import '../wire/daemon_exception.dart';
 import 'models.dart';
@@ -97,6 +98,26 @@ class SourcesApi {
       ),
     ),
   );
+
+  /// The pull requests open from [branch] of the checkout at [checkout] on the machine, one page of them; [cursor] is
+  /// an earlier page's. Once [abandoned] completes the machine is told that nobody waits for it.
+  Future<PageOfOpenPullRequests> openPullRequests(
+    String checkout,
+    String branch, {
+    String? cursor,
+    Future<void>? abandoned,
+  }) async {
+    final said = await _said(
+      _session.call(
+        (transport) => contract.TaskControlClient(transport).checkoutPullRequests(
+          contract.CheckoutPullRequestsRequest(checkout: checkout, branch: branch, cursor: cursor),
+        ),
+        within: asksOutside,
+        abandoned: abandoned,
+      ),
+    );
+    return (rows: said.pullRequests.map(OpenPullRequest.from).toList(), cursor: said.cursor);
+  }
 
   /// The repositories the person's forge credentials on the machine reach, those whose name holds [search].
   ///

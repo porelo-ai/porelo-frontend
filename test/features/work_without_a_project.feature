@@ -51,6 +51,20 @@ Feature: Work on a repository without writing a project first
         And I start it
         Then the work starts online on {'elsewhere'}
 
+    # Harm: the pull request of the branch is worked on in a second checkout, or another one than the picked is reviewed.
+    Scenario: the pull request open from the checkout's branch is reviewed by an agent when picked
+        Given the machine {'elsewhere'} has the checkout {'/home/me/src/tools'} on {'feature/x'} of {'git@example.org:acme/tools.git'}
+        And the pull request {128} into {'main'} is open from {'feature/x'} on {'elsewhere'}
+        When I watch another machine called {'elsewhere'}
+        And I start new work
+        And I choose the machine {'elsewhere'} for it
+        And I choose the project {'default'} for it
+        And I choose the checkout {'/home/me/src/tools'} there
+        And I pick the pull request {128} for its review
+        Then it says {'An agent reviews #128 into main'}
+        When I start the review with the agent {'an-agent'}
+        Then the review of the pull request {128} starts on {'elsewhere'} from {'/home/me/src/tools'}
+
     # Harm: tried again, the work starts from another branch than the checkout's.
     Scenario: a start from a checkout on another machine that failed is tried again there from the same branch
         Given the machine {'elsewhere'} has the checkout {'/home/me/src/tools'} on {'feature/x'} of {'git@example.org:acme/tools.git'}

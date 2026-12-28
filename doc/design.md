@@ -737,6 +737,16 @@ asked first who the account is; one that is neither root nor in a group that may
   over the whole width. Where no work can start, it is gray and says why beneath it, in the words of the menu's own
   *Start work*.
 
+### A review started inside Start work
+
+- **The pull requests open from the branch of a chosen checkout stand in a field under it, on *None* at first**, so
+  ordinary work is what a start does unless one is picked. While they are read, or could not be, the step goes on; the
+  open list alone says so.
+- **One picked takes the place of the work**: the class, the run's name and the way to take part are gone, since a review
+  is always guarded and the machine names it. Another checkout, branch or place goes back to *None*.
+- **What a review holds back is counted from the task list alone** and stands under *Needs you* after a commit that waits
+  at the gate; it is decided in the IntelliJ plugin, and the row says so.
+
 ### A machine's page
 
 A machine has one page, in this order: what waits for the person, how it stands, *Start work…*, and what takes something

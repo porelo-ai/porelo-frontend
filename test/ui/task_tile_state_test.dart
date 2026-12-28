@@ -19,8 +19,14 @@ void main() {
     expect(said(Demand.quiet), 'No terminal is open in it');
     expect(said(Demand.working), 'No terminal is open in it');
     expect(said(Demand.gate), 'Its work waits for review');
+    expect(said(Demand.held), 'Waits for you');
     expect(said(Demand.ended), 'Its agent ended');
     expect(said(Demand.question), startsWith('Waiting on'));
+    final ids = {
+      for (final demand in [Demand.gate, Demand.held, Demand.ended])
+        Attention.causeId(Tile(machine: machine, fleet: World.machines.of(machine), demand: demand)),
+    };
+    expect(ids, hasLength(3), reason: 'all of them can stand under Needs you at once');
   });
 
   // Harm: an opened row says twice that no terminal is open, so it reads as two things gone.

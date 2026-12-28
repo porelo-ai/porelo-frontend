@@ -295,4 +295,21 @@ void main() {
       needed.dispose();
     });
   });
+
+  // Harm: a review is refused and the person reads a type's name, or words that hide what the forge said.
+  test('each refusal of a review is said in words', () {
+    for (final (name, parameters, words) in [
+      ('UnknownForge', {'host': 'git.example.org'}, 'Porelo does not know which forge git.example.org is.'),
+      ('NoSuchPullRequest', {'url': 'https://git.example.org/pulls/1'}, 'the forge has no such pull request any more.'),
+      ('PlaceUnreadable', {'reason': 'MissingForgeToken'}, 'no credential for its forge is stored on the machine.'),
+      ('PlaceUnreadable', {'reason': 'Unreachable'}, 'the forge did not answer.'),
+      ('PlaceUnreadable', {'reason': 'NotInProject'}, 'the pull request is not one of this checkout’s repository.'),
+      ('ForgeRateLimited', {'host': 'git.example.org', 'retryAfter': 90}, 'ask again in 2 min.'),
+      ('ForgeRateLimited', {'retryAfter': 90, 'detail': 'the forge said slow down'}, 'the forge said slow down.'),
+      ('ReviewWorking', {'task': 'review-1', 'detail': 'review-1 works on it now'}, 'review-1 works on it now.'),
+      ('PullRequestEnded', {'detail': 'it was merged'}, 'it was merged.'),
+    ]) {
+      expect(startRefusalWords(DaemonRefusal(name, parameters), machine: 'build-host'), endsWith(words));
+    }
+  });
 }
