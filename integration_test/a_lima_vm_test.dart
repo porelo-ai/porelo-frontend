@@ -58,7 +58,7 @@ void main() {
       await iStopTheDaemonInThatVm(tester);
       await thePageOfThatVmSays(tester, 'Porelo does not run in it');
       await iStopThatVm(tester);
-      await thePageOfThatVmSays(tester, 'is stopped, and this window does not start it');
+      await thePageOfThatVmSays(tester, 'The VM is stopped');
       await iStartThatVmAndTheDaemonInItAgain(tester);
       await thatVmAnswersAgain(tester);
     });

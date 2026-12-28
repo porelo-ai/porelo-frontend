@@ -35,6 +35,6 @@ Feature: The window sets Porelo up in a Lima VM and works in it
         When I stop the daemon in that VM
         Then the page of that VM says {'Porelo does not run in it'}
         When I stop that VM
-        Then the page of that VM says {'is stopped, and this window does not start it'}
+        Then the page of that VM says {'The VM is stopped'}
         When I start that VM and the daemon in it again
         Then that VM answers again

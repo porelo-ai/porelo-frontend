@@ -7,8 +7,10 @@ import '../support/story_play.dart';
 /// Usage: the page of that VM says {'Porelo does not run in it'}
 Future<void> thePageOfThatVmSays(WidgetTester tester, String words) =>
     played(tester, 'lima-says The page says "$words"', () async {
-      final signal = find.byKey(const Key('machine-signal-words'));
-      String said() => signal.evaluate().map((each) => (each.widget as Text).data).nonNulls.join(' ');
+      String said() => [
+        for (final key in const ['machine-signal-title', 'machine-signal-words'])
+          for (final each in find.byKey(Key(key)).evaluate()) (each.widget as Text).data ?? '',
+      ].join(': ');
       await untilBy(
         tester,
         soon(const Duration(minutes: 3)),

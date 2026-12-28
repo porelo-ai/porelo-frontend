@@ -121,9 +121,10 @@ String wordsOf(String key) => find
     .nonNulls
     .join('\n');
 
-/// What the checks found, why the setup stopped, and the last lines of what it ran.
+/// What the checks found, what the setup does now, why it stopped, and the last lines of what it ran where they show.
 String saidByTheSetup() => [
   for (final finding in find.byWidgetPredicate(_isAFinding).evaluate()) (finding.widget as SelectableText).data ?? '',
+  for (final doing in find.byKey(const Key('setup-doing')).evaluate()) (doing.widget as Text).data ?? '',
   wordsOf('setup-stopped'),
   wordsOf('setup-said').split('\n').reversed.take(12).toList().reversed.join(' / '),
 ].where((each) => each.isNotEmpty).join(' -- ');
