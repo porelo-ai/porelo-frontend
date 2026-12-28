@@ -625,8 +625,8 @@ class _AskForAMachineState extends State<_AskForAMachine> {
                 'Yes: I may run commands as root there',
                 id: Key('machine-admin-yes'),
                 means:
-                    'With sudo, or because root logs in. Porelo can be set up there from here, every '
-                    'command shown before it runs.',
+                    'With sudo, or because root logs in. Porelo can be set up there from here; each step says '
+                    'what it changes.',
               ),
               Choice(
                 false,
@@ -684,7 +684,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
                     id: Key('machine-new'),
                     means:
                         'A server you have, not prepared yet. The wizard uses the key of your card, logs in as root once '
-                        'with it and prepares the server, showing every command before it runs.',
+                        'with it and prepares the server; each step says what it changes there.',
                   ),
                 if (_admin == true)
                   const Choice(

@@ -499,7 +499,8 @@ The finder opens it with the desktop's opener.
 Preparing a rented machine means packages and `/etc`, which is root on the node, so the wizard uses
 root for setting up, and nowhere else. Root is never stored: no `Host` entry, no setting and no
 forward names it. Every command run as root is shown before it runs, and the person agrees to the
-step. Every step checks before it acts, so a wizard run again changes nothing that is already
+step; only the list of what can be installed needs the base packages and Porelo's package source first, which the step
+says in words. Every step checks before it acts, so a wizard run again changes nothing that is already
 right. The work user is made before the packages, and the setup script is Porelo's, published beside
 the packages and fetched on the machine, because installing Porelo is Porelo's knowledge.
 

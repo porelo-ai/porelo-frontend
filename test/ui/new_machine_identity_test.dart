@@ -64,4 +64,23 @@ void main() {
     );
     expect(_goesOn(tester), isFalse);
   });
+
+  // Harm: a person who only wanted to look has base packages and a package source on a server they did not decide on.
+  testWidgets('what the list already changes on the server is said before it is asked for', (tester) async {
+    await _useIdentity(tester, personsCard);
+    await World.tapInView(tester, 'setup-next');
+    expect(find.textContaining('and here only checks that this works'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('new-host')), '203.0.113.10');
+    await World.settle(tester);
+    await World.tapInView(tester, 'try-root-login');
+    expect(World.setup.asRootRan, isEmpty, reason: 'the step before only checks');
+    await World.tapInView(tester, 'setup-next');
+    expect(find.byKey(const Key('list-packages')), findsOneWidget);
+    expect(
+      find.textContaining('“See what it can install” already changes the machine: it puts the script'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('nothing changes until'), findsNothing);
+    expect(World.setup.asRootRan, isEmpty);
+  });
 }

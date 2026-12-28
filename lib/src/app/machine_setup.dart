@@ -246,7 +246,7 @@ systemctl reload ssh 2>/dev/null || systemctl reload sshd
   static String whatTheScriptSaid(int exitCode) => switch (exitCode) {
     0 => 'The machine is prepared.',
     2 => 'The setup script did not understand what it was asked.',
-    3 => 'The setup script does not know this operating system, so nothing was installed.',
+    3 => 'The setup script does not take this machine. What it installed before it stopped stays.',
     4 => 'The setup script did not run as root.',
     5 => 'A check failed and the machine is not usable yet; what it said is above.',
     124 => 'The machine gave no answer in time and the setup script was ended; what it said is above.',

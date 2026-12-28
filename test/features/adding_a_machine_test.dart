@@ -74,7 +74,7 @@ import './step/ssh_config_was_not_touched.dart';
 import './step/porelo_was_not_started.dart';
 import './step/it_offers_the_package.dart';
 import './step/the_package_is_shown_installed_and_cannot_be_unticked.dart';
-import './step/nothing_was_installed_by_asking.dart';
+import './step/only_the_list_was_asked_for.dart';
 import './step/i_choose_the_package.dart';
 import './step/the_setup_script_was_shown_with.dart';
 import './step/the_setup_script_ran_with.dart';
@@ -298,7 +298,7 @@ void main() {
       await aNewMachineWhoseRootLogsIn(tester);
       await theSetupScriptDoesNotKnowThisOperatingSystem(tester);
       await iSeeWhatItCanInstall(tester);
-      await itSays(tester, 'does not know this operating system');
+      await itSays(tester, 'does not take this machine');
       await itSays(tester, 'Arch Linux');
       await theSetupScriptCannotBeRun(tester);
       await theSetupScriptHasNotRunYet(tester);
@@ -402,7 +402,7 @@ void main() {
       await itOffersThePackage(tester, 'porelo-agent-claude');
       await itOffersThePackage(tester, 'porelo-agent-omp');
       await thePackageIsShownInstalledAndCannotBeUnticked(tester, 'porelo-message-transport-matrix');
-      await nothingWasInstalledByAsking(tester);
+      await onlyTheListWasAskedFor(tester);
     });
     testWidgets('''a chosen agent is shown and run with the rest''', (tester) async {
       await bddSetUp(tester);
@@ -575,6 +575,7 @@ void main() {
       await iFetchTheSetupScript(tester);
       await iRunTheSetupScript(tester);
       await iGoToTheNextStep(tester);
+      await itSays(tester, 'then the wizard starts Porelo’s daemon and runs porelo setup');
       await iSetItUpAndConnect(tester);
       await iGoToTheNextStep(tester);
       await iOpenTheTerminalToMakeTheVault(tester);

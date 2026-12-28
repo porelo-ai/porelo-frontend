@@ -47,9 +47,11 @@ You want an agent to work on one of your repositories, and to see what it did.
 You want the app to watch one more machine. *Watch another machine…* asks how to reach it:
 
 - **A Porelo that runs there already**: the app connects to it over ssh. Your key must be in your ssh agent.
-- **A new machine**, such as a server you just rented: a wizard prepares it end to end. It shows every command before it
-  runs it, and uses root only for setting up. Its optional step *Your own drive* installs Tresorit's client in the work
-  user's own account, after checking the installer's own signature, and syncs one tresor of yours into that user's home.
+- **A new machine**, such as a server you just rented: a wizard prepares it end to end. It uses root only for setting
+  up, and each step says what it changes. To list what it can install, it already installs a few base packages and adds
+  Porelo's package source; what else its setup script would do is shown before you run it. Its optional step *Your own
+  drive* installs Tresorit's client in the work user's own account, after checking the installer's own signature, and
+  syncs one tresor of yours into that user's home.
 
 The first time a machine answers, you see what it says about itself, as `porelo doctor` does on a
 terminal: each check green, yellow or red, with what to do. Nothing is repaired from here, and the

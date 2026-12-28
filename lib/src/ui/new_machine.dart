@@ -211,7 +211,7 @@ class _NewMachineStepsState extends State<NewMachineSteps> {
     const SizedBox(height: Space.small),
     const Text(
       'Once the server exists, its name or address. The wizard logs in as root with the key '
-      'above; nothing is changed on the machine yet.',
+      'above, and here only checks that this works.',
     ),
     const SizedBox(height: Space.normal),
     HidesFields(
@@ -242,12 +242,17 @@ class _NewMachineStepsState extends State<NewMachineSteps> {
     Text(
       run.addingAUser
           ? "Porelo's setup script runs as root. Porelo is there already, so it creates the user "
-                '${run.workUser} beside the others, with its own daemon and vault. It shows every '
-                'command before it runs; nothing changes until you run it.'
+                '${run.workUser} beside the others, with its own daemon and vault, and adds what is missing of the '
+                'packages and of Porelo’s package source.\n\n'
+                '“Show what it would do” puts the script into root’s folder and may refresh the package lists. The '
+                'rest happens only when you run it.'
           : "Porelo's setup script runs as root. It creates the user ${run.workUser}, which runs "
                 'work, and installs Porelo and whatever you choose below: agents, and for messages '
-                'between work the Matrix transport and a homeserver of the machine’s own. It shows '
-                'every command before it runs; nothing changes until you run it.',
+                'between work the Matrix transport and a homeserver of the machine’s own.\n\n'
+                '“See what it can install” already changes the machine: it puts the script into root’s folder, '
+                'refreshes the package lists, installs the base packages Porelo needs where they are missing, such as '
+                'crun and passt, and sets up Porelo’s package source. Then the script shows what else it would do, '
+                'and does it only when you run it.',
     ),
     const SizedBox(height: Space.normal),
     if (!run.addingAUser)
@@ -336,7 +341,10 @@ class _NewMachineStepsState extends State<NewMachineSteps> {
   List<Widget> _reachStep(BuildContext context) => <Widget>[
     _title(context, '4. Reaching it as ${run.workUser}'),
     const SizedBox(height: Space.small),
-    Text('Your person identity reaches ${run.workUser} through your local SSH agent.'),
+    Text(
+      'Your person identity reaches ${run.workUser} through your local SSH agent. The commands below allow its key '
+      'there; then the wizard starts Porelo’s daemon and runs porelo setup, both as ${run.workUser}.',
+    ),
     const SizedBox(height: Space.normal),
     Terminal(
       text: MachineSetup.authorize(
@@ -435,7 +443,7 @@ class _NewMachineStepsState extends State<NewMachineSteps> {
       const SizedBox(height: Space.small),
       Text(
         'Tresorit, the one drive available today, in ${run.workUser}\'s own account and nobody else\'s: its client '
-        'is installed there and syncs one tresor of yours into that user\'s home. Leave it out with Next; nothing '
+        'is installed there, runs in the background and syncs one tresor of yours into that user\'s home. Leave it out with Next; nothing '
         'here is needed for the machine to work.',
         key: const Key('drive-explained'),
       ),

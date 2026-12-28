@@ -251,6 +251,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - The wizard for *A new machine* goes through to a connected machine again; before, four faults stopped it. It refused every person at its first step, since the window never gave it their card: it now logs in with your card's key, and says whether the card or the key in the SSH agent is missing and where to mend it. It could not read what the server can install, since a line of its own stood before that answer. It installed Porelo from the releases also for a window of the snapshots, and that daemon did not answer the window. And it prepared the server with the last release's script, which refused a server for a program Porelo no longer needs.
+- The wizard for *A new machine* says at each step what it changes on the server, above all that *See what it can install* already installs base packages and sets up Porelo's package source; before, it said that nothing changes until you run the script.
 - The terminals in the wizard for *A new machine* no longer end with the server's address.
 - An unfinished setup of a new machine is continued also once its script has run; before, connecting it then failed.
 - Where the path of your home holds a blank, the entry that wizard writes into your SSH configuration is one ssh can read.

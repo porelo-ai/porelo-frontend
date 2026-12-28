@@ -215,7 +215,7 @@ esac
 
   test('every exit the setup script promises is said in words', () {
     expect(MachineSetup.whatTheScriptSaid(0), 'The machine is prepared.');
-    expect(MachineSetup.whatTheScriptSaid(3), contains('does not know this operating system'));
+    expect(MachineSetup.whatTheScriptSaid(3), contains('What it installed before it stopped stays'));
     expect(MachineSetup.whatTheScriptSaid(4), contains('root'));
     expect(MachineSetup.whatTheScriptSaid(5), contains('not usable'));
     expect(MachineSetup.whatTheScriptSaid(9), contains('9'));

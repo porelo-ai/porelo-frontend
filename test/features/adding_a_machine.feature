@@ -180,7 +180,7 @@ Feature: Adding a machine through a wizard that starts from what you have
         Given a new machine whose root logs in
         And the setup script does not know this operating system
         When I see what it can install
-        Then it says {'does not know this operating system'}
+        Then it says {'does not take this machine'}
         And it says {'Arch Linux'}
         And the setup script cannot be run
         And the setup script has not run yet
@@ -282,7 +282,7 @@ Feature: Adding a machine through a wizard that starts from what you have
         Then it offers the package {'porelo-agent-claude'}
         And it offers the package {'porelo-agent-omp'}
         And the package {'porelo-message-transport-matrix'} is shown installed and cannot be unticked
-        And nothing was installed by asking
+        And only the list was asked for
 
     Scenario: a chosen agent is shown and run with the rest
         Given a new machine whose root logs in
@@ -444,7 +444,8 @@ Feature: Adding a machine through a wizard that starts from what you have
         And I fetch the setup script
         And I run the setup script
         And I go to the next step
-        And I set it up and connect
+        Then it says {'then the wizard starts Porelo’s daemon and runs porelo setup'}
+        When I set it up and connect
         And I go to the next step
         And I open the terminal to make the vault
         Then the terminal runs {'ssh -o LogLevel=ERROR -t porelo-the-build-machine porelo vault init'}
