@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +7,47 @@ import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/one_instance.dart';
 
 import '../support/other_sockets.dart';
+
+/// The Dart program of the Flutter SDK that runs this test.
+final _dart =
+    '${Platform.resolvedExecutable.replaceAll(r'\', '/').split('/bin/cache/').first}/bin/cache/dart-sdk/bin/dart';
+
+/// A launch in a process of its own, as `loopback_launch.dart` describes it.
+class _Launch {
+  _Launch._(this._process)
+    : _said = StreamIterator(_process.stdout.transform(utf8.decoder).transform(const LineSplitter()));
+
+  static Future<_Launch> of(String portFile) async {
+    final launch = _Launch._(
+      await Process.start(_dart, <String>[
+        '--packages=.dart_tool/package_config.json',
+        'test/support/loopback_launch.dart',
+        portFile,
+      ]),
+    );
+    addTearDown(launch.kill);
+    launch._process.stderr.listen(stderr.add);
+    expect(await launch._next(), 'ready');
+    return launch;
+  }
+
+  final Process _process;
+  final StreamIterator<String> _said;
+
+  Future<String> _next() async => await _said.moveNext() ? _said.current : 'ended';
+
+  /// Tells it [what], and answers what it says of it.
+  Future<String> tell(String what) {
+    _process.stdin.writeln(what);
+    return _next();
+  }
+
+  /// Ends it as a crash does: nothing of its own runs any more.
+  Future<void> kill() async {
+    _process.kill(ProcessSignal.sigkill);
+    await _process.exitCode;
+  }
+}
 
 /// Two interfaces running is not untidy, it is wrong: each watches every configured machine, so a
 /// clearance question is raised twice and answered by whichever window somebody happened to see.
@@ -179,9 +222,63 @@ void main() {
     setUp(() {
       portFile = '${Directory.systemTemp.path}/porelo-one-${DateTime.now().microsecondsSinceEpoch}.port';
       addTearDown(() {
-        final file = File(portFile);
-        if (file.existsSync()) file.deleteSync();
+        for (final file in <File>[File(portFile), File('$portFile.lock')]) {
+          if (file.existsSync()) file.deleteSync();
+        }
       });
+    });
+
+    // Harm: an impatient second double click opens two windows, and each question is raised twice.
+    test('of two processes started at once exactly one takes charge, and the other brings it forward', () async {
+      final both = await Future.wait(<Future<_Launch>>[_Launch.of(portFile), _Launch.of(portFile)]);
+      for (var round = 1; round <= 20; round++) {
+        final said = await Future.wait(<Future<String>>[for (final each in both) each.tell('take')]);
+        expect(said, unorderedEquals(<String>['in charge', 'joined']), reason: 'round $round');
+        final first = both[said.indexOf('in charge')];
+        expect(await first.tell('asked'), 'asked');
+        expect(await first.tell('leave'), 'left');
+        expect(File(portFile).existsSync(), isFalse, reason: 'round $round');
+      }
+    });
+
+    // Harm: one crash, and the interface never opens again.
+    test('after a run that was killed, the next start takes charge', () async {
+      final first = await _Launch.of(portFile);
+      expect(await first.tell('take'), 'in charge');
+      final next = await _Launch.of(portFile);
+      expect(await next.tell('take'), 'joined');
+      await first.kill();
+      expect(File(portFile).existsSync(), isTrue, reason: 'a killed run removes nothing');
+
+      expect(await next.tell('take'), 'in charge');
+    });
+
+    // Harm: a start waits without end for a window that never answers, or opens beside it.
+    test('where another run holds the lock and does not answer, the launch says why it stops', () async {
+      final other = await _Launch.of(portFile);
+      expect(await other.tell('take'), 'in charge');
+      File(portFile).deleteSync();
+
+      final taking = await OneInstance.take(
+        comeForward: () {},
+        at: portFile,
+        overLoopback: true,
+        patience: const Duration(milliseconds: 200),
+      );
+
+      expect(taking.inCharge, isFalse);
+      expect(taking.unsure, contains('$portFile.lock could not be locked'));
+      expect(File(portFile).existsSync(), isFalse);
+    });
+
+    // Harm: the window that stays is no longer found, and the next start opens a second one beside it.
+    test('leaving never removes the port file of another run', () async {
+      final first = await OneInstance.take(comeForward: () {}, at: portFile, overLoopback: true);
+      File(portFile).writeAsStringSync('1');
+
+      await first.release();
+
+      expect(File(portFile).readAsStringSync(), '1');
     });
 
     test('a second launch joins rather than competing, and asks for the window', () async {
@@ -253,6 +350,10 @@ void main() {
     expect(int.tryParse(file.readAsStringSync()), isNotNull);
     expect(file.statSync().mode & 0x1ff, 0x180);
     expect(ran, ['mktemp'], reason: 'its rights are those it was made with, not set afterwards');
-    expect(file.parent.listSync(), hasLength(1), reason: 'nothing it was made with stays');
+    expect(
+      [for (final each in file.parent.listSync()) each.path],
+      unorderedEquals([file.path, '${file.path}.lock']),
+      reason: 'nothing it was made with stays',
+    );
   }, testOn: '!windows');
 }

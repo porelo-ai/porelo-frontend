@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/forward_records.dart';
+import 'package:porelo_frontend/src/app/loopback_hold.dart';
 import 'package:porelo_frontend/src/app/own_sockets.dart';
 import 'package:porelo_frontend/src/app/tunnel.dart' show ConnectToSocket, SocketProbe, connectToSocket, probeSocket;
 import 'package:porelo_frontend/src/client/environment.dart';
@@ -27,12 +27,12 @@ import '../wire/limit_factors.dart';
 /// descriptor. The running interface greets whoever connects, so a port that some other program took over after a crash
 /// is told from this interface's own.
 class OneInstance {
-  OneInstance._(this._listening, this.socketPath, {this.unsure}) : _unix = null, _held = null;
+  OneInstance._(this._loopback, this.socketPath, {this.unsure}) : _unix = null, _held = null;
 
-  OneInstance._held(UnixListener this._unix, this.socketPath, HeldSocket this._held) : _listening = null, unsure = null;
+  OneInstance._held(UnixListener this._unix, this.socketPath, HeldSocket this._held) : _loopback = null, unsure = null;
 
   // Over the loopback address.
-  final ServerSocket? _listening;
+  final LoopbackHold? _loopback;
 
   // At a unix socket: made without `dart:io`, whose listener removes the name it was bound at on close, whatever is
   // there by then.
@@ -48,7 +48,7 @@ class OneInstance {
   final String? unsure;
 
   /// Whether this process is the one in charge.
-  bool get inCharge => _listening != null || _unix != null;
+  bool get inCharge => _loopback != null || _unix != null;
 
   /// Takes charge, or asks whoever already has it to come forward.
   ///
@@ -58,12 +58,21 @@ class OneInstance {
     required void Function() comeForward,
     String? at,
     bool? overLoopback,
+    @visibleForTesting Duration? patience,
     @visibleForTesting ConnectToSocket connect = connectToSocket,
     @visibleForTesting Future<void> Function(String private)? afterBind,
     @visibleForTesting Future<void> Function(String private)? afterLink,
   }) async {
     if (overLoopback ?? (desk.isWindows || desk.isMac)) {
-      return _takeOverLoopback(comeForward, at ?? desk.join(<String>[desk.state, 'frontend.port']));
+      final portFile = at ?? desk.join(<String>[desk.state, 'frontend.port']);
+      final (:held, :unsure) = await LoopbackHold.take(
+        comeForward,
+        portFile,
+        answersIn: serviceWait(const Duration(seconds: 1)),
+        patience: patience ?? machineWait(const Duration(seconds: 10)),
+        run: desk.isMac ? desk.run : null,
+      );
+      return OneInstance._(held, portFile, unsure: unsure);
     }
     final path = at ?? _besideTheRuntime();
     // A socket at the shared name is only ever told apart from somebody else's where nobody else can put one.
@@ -142,82 +151,7 @@ class OneInstance {
       await unix.close();
       return;
     }
-    final listening = _listening;
-    if (listening == null) return;
-    // Over the loopback address: the file that names the port.
-    await listening.close();
-    try {
-      File(socketPath).deleteSync();
-    } on FileSystemException {
-      // Something else removed it. Nothing to do and nothing worth saying.
-    }
-  }
-
-  /// What the running interface says to whoever connects on the loopback port.
-  static const String _greeting = 'porelo-frontend\n';
-
-  static Future<OneInstance> _takeOverLoopback(void Function() comeForward, String portFile) async {
-    if (await _answeredOnLoopback(portFile)) return OneInstance._(null, portFile);
-    final listening = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    listening.listen((from) {
-      from.write(_greeting);
-      unawaited(from.flush().whenComplete(from.destroy).catchError((Object _) {}));
-      comeForward();
-    });
-    final file = File(portFile);
-    await file.parent.create(recursive: true);
-    if (desk.isMac) {
-      await _writePrivately(file, '${listening.port}');
-    } else {
-      await file.writeAsString('${listening.port}', flush: true);
-    }
-    return OneInstance._(listening, portFile);
-  }
-
-  /// Puts [text] at [file], readable by its owner alone from its creation on: `mktemp` makes a file with those rights,
-  /// where `dart:io` could only narrow them afterwards, and it is renamed into place once written.
-  static Future<void> _writePrivately(File file, String text) async {
-    final template = '${file.path}.XXXXXX';
-    final made = await desk.run('mktemp', <String>[template]);
-    if (made.exitCode != 0) {
-      throw ProcessException('mktemp', <String>[template], '${made.stderr}'.trim(), made.exitCode);
-    }
-    final own = File('${made.stdout}'.trim());
-    try {
-      await own.writeAsString(text, flush: true);
-      await own.rename(file.path);
-    } on FileSystemException {
-      if (await own.exists()) await own.delete();
-      rethrow;
-    }
-  }
-
-  /// Whether this interface answers on the port [portFile] names. A missing file, a port nobody
-  /// listens on, or one where something else answers, is a leftover.
-  static Future<bool> _answeredOnLoopback(String portFile) async {
-    final int? port;
-    try {
-      port = int.tryParse(File(portFile).readAsStringSync().trim());
-    } on FileSystemException {
-      return false;
-    }
-    if (port == null) return false;
-    try {
-      final socket = await Socket.connect(
-        InternetAddress.loopbackIPv4,
-        port,
-        timeout: serviceWait(const Duration(seconds: 1)),
-      );
-      final said = await socket
-          .cast<List<int>>()
-          .transform(utf8.decoder)
-          .join()
-          .timeout(serviceWait(const Duration(seconds: 1)), onTimeout: () => '');
-      socket.destroy();
-      return said == _greeting;
-    } on SocketException {
-      return false;
-    }
+    await _loopback?.release();
   }
 
   static String _besideTheRuntime() {
