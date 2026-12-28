@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:porelo_host/porelo_host.dart' show HostCardSsh, HostFiles, HostFilesRefused;
 
+import 'host_keys.dart' show cardKeyRefusal;
 import 'ssh_words.dart';
 import 'desk.dart';
 import 'fleet_model.dart' show Reachability;
@@ -144,7 +145,8 @@ class CardHostConnections extends HostConnections {
   final Set<String> _waiting = <String>{};
 
   @override
-  bool waitsForToken(String host) => _waiting.contains(host) && connected(host) && !up(host);
+  bool waitsForToken(String host) =>
+      _waiting.contains(host) && connected(host) && !up(host) && hostKeyRefusal(host) == null;
 
   @override
   bool dropTokenWait(String host) => _waiting.remove(host);
@@ -200,6 +202,18 @@ class CardHostConnections extends HostConnections {
         (mine != null && mine != HostFiles.signingFingerprint(card.publicKey));
   }
 
+  /// The machine each host was when its last *Connect* here met another host key than its card names: that connection
+  /// is gone, and what it met still holds.
+  final _refusedForItsKey = <String, Object?>{};
+
+  @override
+  String? hostKeyRefusal(String host) {
+    if (up(host)) return null;
+    final met = _refusedForItsKey[host];
+    final standing = connected(host) && (machines.tunnels.of(_machine(host)!)?.anotherHostKey ?? false);
+    return standing || (met != null && met == machineOf(host)) ? cardKeyRefusal : null;
+  }
+
   final _attempts = <String, ConnectAttempt>{};
 
   @override
@@ -218,6 +232,7 @@ class CardHostConnections extends HostConnections {
   Future<void> _attempt(String host) async {
     final lines = <String>[];
     _attempts[host] = ConnectAttempt(DateTime.now(), lines);
+    _refusedForItsKey.remove(host);
     try {
       await _connect(host, lines);
     } on OrganizationRefused catch (refused) {
@@ -275,9 +290,11 @@ class CardHostConnections extends HostConnections {
       hearTokenWait(card.name, waits: false);
       lines.add('The connection is up.');
     } else {
-      if (machines.tunnels.of(machine)?.problem case final problem?) lines.add('ssh said: $problem');
+      // Said once, as the end of this attempt: the words are this window's own, not ssh's.
+      final anotherKey = machines.tunnels.of(machine)?.anotherHostKey ?? false;
+      if (machines.tunnels.of(machine)?.problem case final problem? when !anotherKey) lines.add('ssh said: $problem');
       // The token first: a machine waiting for it makes no account however long one waits for its follow.
-      final waits = await _waitsForToken(machine, card.name);
+      final waits = !anotherKey && await _waitsForToken(machine, card.name);
       if (await _letGoMeanwhile(card.name, letGo, machine, again: again)) return;
       if (waits) {
         _waiting.add(card.name);
@@ -300,6 +317,10 @@ class CardHostConnections extends HostConnections {
         // What watched the entry goes first, so nothing raises it again once its files are taken down.
         if (again) await machines.forget(known);
         await machines.tunnels.dropAndUnpublish(machine);
+        if (anotherKey) {
+          _refusedForItsKey[host] = (address: card.address, port: card.sshPort, hostKey: card.hostKey);
+          throw OrganizationRefused(why, reason: anotherHostKey);
+        }
         throw OrganizationRefused(why, reason: inTheWay ? hostFilesInTheWay : null);
       }
     }
@@ -415,6 +436,7 @@ class CardHostConnections extends HostConnections {
     _letGo[host] = (_letGo[host] ?? 0) + 1;
     _waiting.remove(host);
     _attempts.remove(host);
+    _refusedForItsKey.remove(host);
     _forgetFollow(host);
     if (machine == null) return;
     await machines.disconnect(machine);
@@ -538,6 +560,7 @@ class CardHostConnections extends HostConnections {
     final machine = _machine(host);
     if (machine == null) throw OrganizationRefused('Connect to $host first.');
     if (!connected(host)) throw OrganizationRefused('The organization has changed $host: connect to it again first.');
+    if (hostKeyRefusal(host) case final why?) throw OrganizationRefused(why, reason: anotherHostKey);
     return machine.sshConfig;
   }
 

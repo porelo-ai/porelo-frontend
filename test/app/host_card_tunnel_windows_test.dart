@@ -14,7 +14,7 @@ import 'package:porelo_host/porelo_host.dart';
 const publicKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 
 /// What the daemon's relay stand-in does when it is asked.
-enum _Says { answer, foreign, bannerOnly, malformed, denied, page, broken, bare, refused, later }
+enum _Says { answer, foreign, bannerOnly, malformed, denied, otherKey, page, broken, bare, refused, later }
 
 /// A host's card connected from a Windows desktop, with the ssh stand-in: Windows' OpenSSH holds no master and its
 /// `-L` port can never be proven its own, so the window holds each card port itself and carries every connection over
@@ -349,6 +349,18 @@ void main() {
     });
   }
 
+  // Harm: on Windows the window knocks on and on at a server that may be somebody else's.
+  test('another host key is told apart from a refused login', () async {
+    final tunnels = tunnelsWith(appears: const Duration(milliseconds: 300));
+    for (final (saying, another) in [(_Says.otherKey, true), (_Says.denied, false)]) {
+      says = saying;
+      expect(await tunnels.raiseFor(host), isFalse);
+      expect(tunnels.of(host)?.anotherHostKey, another);
+      expect(tunnels.of(host)?.turnedAway, !another);
+      expect(tunnels.of(host)?.notNow?.anotherKey ?? false, another);
+    }
+  });
+
   // Harm: an answer to a card the person already let go makes it up again, with its vault unlocked.
   test('an answer that arrives after the card was released sets nothing', () async {
     says = _Says.later;
@@ -563,10 +575,14 @@ class _Files extends HostFileWriter {
 /// to wait, it says nothing until it is killed.
 class _Relay extends Fake implements Process {
   _Relay(this.says, String first) {
-    if (says != _Says.denied) _out.add(utf8.encode(first));
+    if (says != _Says.denied && says != _Says.otherKey) _out.add(utf8.encode(first));
     if (says == _Says.bannerOnly) _errors.add(utf8.encode('Welcome to alpha. Authorized use only.\n'));
     if (says == _Says.denied) {
       _errors.add(utf8.encode('alice@alpha.example.org: Permission denied (publickey).\n'));
+      _finish(255);
+    }
+    if (says == _Says.otherKey) {
+      _errors.add(utf8.encode('Host key verification failed.\n'));
       _finish(255);
     }
   }
@@ -598,7 +614,7 @@ class _Relay extends Fake implements Process {
         });
       case _Says.refused:
         _reply({'error': 'MethodNotFound', 'parameters': <String, Object?>{}}, status: 404);
-      case _Says.bannerOnly || _Says.denied || _Says.later:
+      case _Says.bannerOnly || _Says.denied || _Says.otherKey || _Says.later:
         break;
     }
   }

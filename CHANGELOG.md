@@ -249,6 +249,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - *Central forges* lists every forge the machine shown has a credential for, also where an adapter of the same name on another machine serves something else.
 - On Windows and macOS, of two starts of the window at the same moment one takes charge and the other brings it to the front; before, both opened. A window that closes no longer removes the port file of another.
 - Where the path of your `known_hosts` holds a blank, as in `C:/Users/Max Muster/.ssh/known_hosts`, a machine's key is looked up in that file and an accepted one is written to it, no longer to a file named after the part before the blank.
+- A server that answers with another host key than its card names is no longer tried again by itself: the window says so once, and only *Connect* tries it again.
 - *Make my card* says why nothing is filled in, and a change refused after the token was given says that refusal instead of asking for a token again.
 - The dialog that asks for a forge token no longer calls the organization private, and after an empty token the page says that none was given and offers *Try again*.
 - A change that got no answer keeps its id also where no token is given as it is asked again, so it is never made twice.

@@ -8,6 +8,7 @@ import 'package:porelo_host/porelo_host.dart'
     show HostCardSsh, HostFileWriter, HostFilesRefused, HostPortInUse, unixSocketPathLimit, withEmptySshConfig;
 
 import 'desk.dart';
+import 'host_keys.dart' show cardKeyRefusal;
 import 'lima.dart';
 import 'service_forward.dart' show daemonAnswersIn;
 import 'machines.dart';
@@ -84,8 +85,9 @@ class Tunnel {
   final Lima _lima;
   final ProcessTable _processes;
 
-  /// Why a Lima VM is not to be reached now, as the last raise found it; null for any other end.
-  NotNow? get notNow => _notNow;
+  /// Why a Lima VM, or a server with another host key than its card names, is not to be reached now, as the last raise
+  /// found it; null for any other end.
+  NotNow? get notNow => anotherHostKey ? const NotNow(cardKeyRefusal, anotherKey: true) : _notNow;
   NotNow? _notNow;
 
   /// The uid of the account a Lima VM's connection logs in as, known while it is up.
@@ -211,9 +213,14 @@ class Tunnel {
     _problem = value;
     _turnedAway = false;
     _filesInTheWay = false;
+    _anotherHostKey = false;
   }
 
   String? _problem;
+
+  /// Whether the last raise met a server with another host key than its card names: nothing raises it again by itself.
+  bool get anotherHostKey => _anotherHostKey && state != TunnelState.up;
+  bool _anotherHostKey = false;
 
   /// Whether the last raise stopped on SSH files in the card's place that this window did not write as they stand, as
   /// an earlier setup's pin of an older host key: the machine itself was never tried.
@@ -602,7 +609,8 @@ class Tunnel {
     } on ForwardRefused catch (refused) {
       if (generation != _generation) return;
       if (state != TunnelState.waitingForKey) state = TunnelState.down;
-      problem = refused.words;
+      // The attempt's own words, passed on by the throw above, stand with the reason it gave them.
+      if (problem != refused.words) problem = refused.words;
     }
   }
 
@@ -866,6 +874,7 @@ class Tunnel {
       state = TunnelState.down;
       problem = refused.words;
       _turnedAway = refused.turnedAway;
+      _anotherHostKey = refused.anotherHostKey;
       if (_turnedAway) onTurnedAway?.call();
       return;
     }
@@ -935,11 +944,15 @@ class Tunnel {
 
   /// Asks the daemon what it is through the relay's own ssh, the card's config pinning its host key and key: null once
   /// it answered as a Porelo daemon this window speaks to, else why not. Nothing ssh says on its own is believed.
-  Future<({String words, bool turnedAway})?> _askTheDaemon(int generation) async {
+  Future<({String words, bool turnedAway, bool anotherHostKey})?> _askTheDaemon(int generation) async {
     List<String>? relay(String marker) =>
         machine.relayOn(windows: desk.isWindows, environment: desk.environment, marker: marker)?.command;
     if (relay('') == null) {
-      return (words: 'This computer has no way to reach the machine\'s daemon.', turnedAway: false);
+      return (
+        words: 'This computer has no way to reach the machine\'s daemon.',
+        turnedAway: false,
+        anotherHostKey: false,
+      );
     }
     // The probe's ssh uses the person's key like a carried connection's, so it counts under the same cap of all.
     if (!_budget.take()) {
@@ -948,6 +961,7 @@ class Tunnel {
             'This computer already holds as many connections to machines as it allows; Connect again once some '
             'have ended.',
         turnedAway: false,
+        anotherHostKey: false,
       );
     }
     final Process process;
@@ -998,6 +1012,7 @@ class Tunnel {
       return (
         words: 'Machine ${machine.hostCard!.name} answered, but not as a Porelo daemon this window speaks to.',
         turnedAway: false,
+        anotherHostKey: false,
       );
     } on Object {
       if (generation != _generation) return null;
@@ -1010,6 +1025,7 @@ class Tunnel {
             ? 'The machine\'s daemon did not answer within ${_untilItBinds.inSeconds} seconds.'
             : cardStopped(lines, code),
         turnedAway: words.contains('Permission denied'),
+        anotherHostKey: saysAnotherHostKey(words),
       );
     } finally {
       if (identical(_process, process)) await _stopWhatWeStarted();
@@ -1179,6 +1195,7 @@ class Tunnel {
     if (machine.hostCard != null) {
       problem = cardStopped(said, code);
       _turnedAway = words.contains('Permission denied');
+      _anotherHostKey = saysAnotherHostKey(words);
       if (_turnedAway) onTurnedAway?.call();
       await _unlocker.cancel(machine.hostCard!.name);
       if (!_wanted || generation != _generation) return;
@@ -1400,8 +1417,11 @@ class Tunnels extends ChangeNotifier {
   ///
   /// A machine that names no host is left alone and answers true: it is already reachable, by
   /// somebody else's forward, and there is nothing to do.
-  Future<bool> raiseFor(Machine machine) {
-    final request = _TunnelRequest(machine);
+  ///
+  /// One the window asks for [onItsOwn] is not tried where the server answered with another host key, also when that
+  /// is found while the request waits its turn: only the person has it tried again.
+  Future<bool> raiseFor(Machine machine, {bool onItsOwn = false}) {
+    final request = _TunnelRequest(machine, onItsOwn: onItsOwn);
     _requests.add(request);
     return Future<bool>.sync(
       () => _serial.run<bool>([_queueKey(machine)], () async {
@@ -1496,6 +1516,7 @@ class Tunnels extends ChangeNotifier {
       return true;
     }
     final tunnel = _mine.putIfAbsent(_key(machine), () => _newTunnel(machine));
+    if (request.onItsOwn && tunnel.anotherHostKey) return false;
     request.interrupt = tunnel._cancelRaise;
     if (tunnel.state == TunnelState.up && !request.asksAgain) {
       if (machine.hostCard != null && tunnel.vaultState != HostUnlockState.unlocked) await tunnel.unlockVault();
@@ -1885,10 +1906,11 @@ class Tunnels extends ChangeNotifier {
 }
 
 class _TunnelRequest {
-  _TunnelRequest(this.machine, {this.trial = false});
+  _TunnelRequest(this.machine, {this.trial = false, this.onItsOwn = false});
 
   final Machine machine;
   final bool trial;
+  final bool onItsOwn;
   bool started = false;
   bool canceled = false;
 

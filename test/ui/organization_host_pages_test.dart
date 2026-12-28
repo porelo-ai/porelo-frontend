@@ -397,6 +397,26 @@ void main() {
       await _tap(tester, find.text('Close'));
     });
 
+    // Harm: a person is invited to press on below a sentence that warns them not to connect, and learns to ignore it.
+    testWidgets('another host key leaves Connect a plain button, and says why once', (tester) async {
+      const words = 'It answers with another host key.';
+      for (final (watched, asks) in [(false, false), (true, false), (false, true)]) {
+        final connections = FixtureConnections(watched ? ['build'] : const []);
+        if (watched) connections.admitting.add('build');
+        connections.hostKeyRefusals['build'] = words;
+        await organization(tester, connections: connections);
+        final connect = find.byKey(const ValueKey('organization.connect/build'));
+        await tester.ensureVisible(connect);
+        expect(tester.widget(connect), isA<OutlinedButton>());
+        if (asks) {
+          connections.refuseNextConnect = const OrganizationRefused(words, reason: anotherHostKey);
+          await _tap(tester, connect);
+        }
+        expect(find.text(words), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
     testWidgets('and is gone once it stands connected', (tester) async {
       final connections = FixtureConnections(['build']);
       connections.lastAttempts['build'] = ConnectAttempt(DateTime(2026), const ['The connection is up.']);

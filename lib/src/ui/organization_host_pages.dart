@@ -139,7 +139,8 @@ class _OrganizationMachineRowState extends State<OrganizationMachineRow> {
     try {
       await widget.connections!.connect(widget.host.name);
     } on OrganizationRefused catch (refused) {
-      refusal = refused.words;
+      // The connections say this one themselves, for as long as it stands.
+      if (refused.reason != anotherHostKey) refusal = refused.words;
     }
     if (!mounted) return;
     setState(() {
@@ -166,6 +167,8 @@ class _OrganizationMachineRowState extends State<OrganizationMachineRow> {
     final waiting = !connected && (widget.connections?.waitsForToken(host.name) ?? false);
     // Prepared moments ago, it makes the person's account on its first follow: a turn-away until then is no refusal.
     final admitting = !connected && !waiting && (widget.connections?.waitsForAdmission(host.name) ?? false);
+    final keyRefusal = widget.connections?.hostKeyRefusal(host.name);
+    final connect = why != null || _connecting ? null : () => unawaited(_connect());
     final givesIt = host.admins.contains(view.me);
     // The right to connect is an account there, and that is what the person's own list of machines says.
     final hasAccount = view.myHosts.any((each) => each.name == host.name);
@@ -265,11 +268,19 @@ class _OrganizationMachineRowState extends State<OrganizationMachineRow> {
                 ),
               // Only the Machine Admin has another way on: anyone else connects again once it is given.
               if (hasAccount && !connected && !(waiting && givesIt))
-                FilledButton(
-                  key: ValueKey('organization.connect/${host.name}'),
-                  onPressed: why != null || _connecting ? null : () => unawaited(_connect()),
-                  child: const Text('Connect'),
-                ),
+                if (keyRefusal == null)
+                  FilledButton(
+                    key: ValueKey('organization.connect/${host.name}'),
+                    onPressed: connect,
+                    child: const Text('Connect'),
+                  )
+                else
+                  // Plain beside words that say not to connect.
+                  OutlinedButton(
+                    key: ValueKey('organization.connect/${host.name}'),
+                    onPressed: connect,
+                    child: const Text('Connect'),
+                  ),
               if (_menu case final commands when commands.isNotEmpty)
                 CommandMenu(commands: commands, tooltip: 'What can be done with ${host.name}'),
             ],
@@ -283,7 +294,7 @@ class _OrganizationMachineRowState extends State<OrganizationMachineRow> {
                 : '${host.name} waits for its Machine Admin (${host.admins.join(', ')}) to give it a first token. '
                       'Connect again after that.',
           ),
-        if (_refusal case final refusal?) _Problem(refusal),
+        if (_refusal ?? (_connecting ? null : keyRefusal) case final refusal?) _Problem(refusal),
         if (!connected && !_connecting)
           if (widget.connections case final connections?)
             Align(alignment: Alignment.centerLeft, child: LastConnectAttempt(connections, host.name)),
@@ -608,7 +619,10 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
       }
       _askedProgress = false;
     }
-    if (connections == null || !connections.connected(widget.host) || !_isAdminHere) {
+    if (connections == null ||
+        !connections.connected(widget.host) ||
+        !_isAdminHere ||
+        connections.hostKeyRefusal(widget.host) != null) {
       _askedProgress = false;
       // Losing contact keeps the last word read; one no longer theirs to read is no word of theirs now.
       if (!_isAdminHere && _progress != null) {
@@ -955,6 +969,14 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
     final waits = _waitsForItsToken(name);
     final down = connected && !(connections?.up(name) ?? false) && !waits;
     final connect = !connected || down ? _connect(view, host) : null;
+    if (connections?.hostKeyRefusal(name) case final refusal?) {
+      return MachineSignal(
+        MachineStanding.notAnswering,
+        title: 'Another host key',
+        words: refusal,
+        action: connect ?? _checkAgain,
+      );
+    }
     return MachineSignal(
       MachineStanding.notConnected,
       title: waits
@@ -1000,11 +1022,11 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
           id: 'organization.connect/${host.name}',
           label: 'Connect',
           detail: 'This window watches it again',
-          run: () => _ask(
-            const Key('organization.connectWhy'),
-            'Connecting to ${host.name}…',
-            () => _act(() => widget.connections!.connect(host.name), byAButton: true),
-          ),
+          run: () => _ask(const Key('organization.connectWhy'), 'Connecting to ${host.name}…', () async {
+            final said = await _act(() => widget.connections!.connect(host.name), byAButton: true);
+            // The signal says this one itself, for as long as it stands.
+            return said == widget.connections?.hostKeyRefusal(host.name) ? null : said;
+          }),
         );
 
   Command? _connectionCommand(OrganizationView view, OrganizationHost host) {

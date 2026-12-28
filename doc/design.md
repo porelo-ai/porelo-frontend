@@ -355,6 +355,8 @@ is; a second consumer of the client code is what would change that.
   a host that does not answer offers it too.
 - *Connect* makes one connection per host, whatever number of projects it carries, from the address, port and host key
   in the organization.
+- A server that answers with another host key than its card names is not tried again by itself: only *Connect*, a plain
+  button then, starts another ssh. Any other lost connection is raised again.
 - Other programs read what it writes, so that stays as it is: `frontend.json`'s `machines` with each machine's `host`,
   and `porelo/ssh/<host>.conf` and `<host>.known_hosts` beside it, `<host>` being one lowercase DNS label whatever the
   address.

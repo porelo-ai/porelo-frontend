@@ -757,7 +757,8 @@ MachineSignal _notAnswering(Command again, NotNow? notNow, MachinePageActs acts)
     (NotNow(neverSetUp: true), _, final setUp?) => _setUpInLima(setUp),
     _ => again,
   },
-  filled: true,
+  // Trying again is no way on while the key is another one.
+  filled: notNow?.anotherKey != true || acts.lookAtItsKey != null,
 );
 
 /// The page of a machine whose setup [run] goes on or stopped, offering the run's own [commands].

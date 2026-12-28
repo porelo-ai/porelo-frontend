@@ -6,7 +6,7 @@ class RecordingTunnels extends Tunnels {
   /// The exact machines requested by the action.
   final requested = <Machine>[];
   @override
-  Future<bool> raiseFor(Machine machine) async {
+  Future<bool> raiseFor(Machine machine, {bool onItsOwn = false}) async {
     requested.add(machine);
     return true;
   }
