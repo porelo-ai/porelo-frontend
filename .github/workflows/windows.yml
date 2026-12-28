@@ -523,6 +523,35 @@ jobs:
                   if (Test-Path $path) { throw "Asked to remove '$path'; got an existing certificate" }
                   "No trial certificate $path is left"
 
+            # The check below leaves out one file alone, so it is seen to name every other one first.
+            - name: Tell the empty key container from every other key file
+              if: env.TRIAL == 'true'
+              shell: pwsh
+              timeout-minutes: 2
+              run: |
+                  $ErrorActionPreference = 'Stop'
+                  $keys = (New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'planted-keys')).FullName
+                  $id = '01234567-89ab-cdef-0123-456789abcdef'
+                  $empty = "83aa4cc77f591dfc2374580bbd95f6ba_$id"
+                  function Plant($folder, $name, $words, $size) {
+                    $path = Join-Path (New-Item -ItemType Directory (Join-Path $keys $folder)).FullName $name
+                    [IO.File]::WriteAllBytes($path, [Text.Encoding]::ASCII.GetBytes($words.PadRight($size, [char]0)))
+                    $path
+                  }
+                  $old = Plant 'old' 'before' 'a key' 45
+                  $list = Join-Path $env:RUNNER_TEMP 'planted-before.txt'
+                  [IO.File]::WriteAllLines($list, [string[]]@($old))
+                  Plant 'empty' $empty 'J2SE' 45 | Out-Null
+                  $alone = @(./tool/windows-trial/leftover-keys.ps1 -Before $list -Folders $keys)
+                  if ($alone.Count) { throw "Asked for no file beside the empty container; got $($alone -join '; ')" }
+                  $others = @((Plant 'size' $empty 'J2SE' 46), (Plant 'words' $empty 'a key' 45),
+                    (Plant 'name' "00000000000000000000000000000000_$id" 'J2SE' 45)) | Sort-Object
+                  $named = @(./tool/windows-trial/leftover-keys.ps1 -Before $list -Folders $keys) | Sort-Object
+                  if (($named -join '; ') -ne ($others -join '; ')) {
+                    throw "Asked for $($others -join '; '); got $($named -join '; ')"
+                  }
+                  "Named as left: $($named -join '; ')"
+
             # Nothing of the trial's keys and apps is left on the machine, whatever failed before.
             - name: Find no key and no app file left
               if: always() && env.TRIAL == 'true'
@@ -532,11 +561,8 @@ jobs:
                   $ErrorActionPreference = 'Stop'
                   $before = Join-Path $env:RUNNER_TEMP 'keys-before.txt'
                   if (-not (Test-Path $before)) { 'No list of key files was made'; exit 0 }
-                  $now = @(@(foreach ($dir in "$env:APPDATA\Microsoft\Crypto\RSA", "$env:APPDATA\Microsoft\Crypto\Keys") {
-                    if (Test-Path -LiteralPath $dir) { Get-ChildItem -LiteralPath $dir -File -Recurse -Force | ForEach-Object FullName }
-                  }) | Sort-Object)
-                  $was = @(Get-Content $before)
-                  $added = @($now | Where-Object { $_ -notin $was })
+                  $added = @(./tool/windows-trial/leftover-keys.ps1 -Before $before -Folders `
+                    "$env:APPDATA\Microsoft\Crypto\RSA", "$env:APPDATA\Microsoft\Crypto\Keys")
                   $left = [Collections.Generic.List[string]]::new()
                   if ($added.Count) { $left.Add("key files $($added -join ', ')") }
                   foreach ($path in "$env:APPDATA\porelo", "$env:LOCALAPPDATA\porelo", "$env:LOCALAPPDATA\porelo-frontend",
@@ -547,7 +573,7 @@ jobs:
                     Where-Object { $_.Name -like 'ai.porelo.*' })
                   foreach ($each in $packages) { $left.Add($each.FullName) }
                   if ($left.Count) { throw "Asked for nothing left of the trial; got $($left -join '; ')" }
-                  "No key file and no app file left ($($now.Count) key files, as before)"
+                  "No key file and no app file left"
 
             # The built folder as it is, for a person to try on Windows: unpacked whole into a folder of
             # its own, since the code is in `data\app.so` beside the `.exe`.
