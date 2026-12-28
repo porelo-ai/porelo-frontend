@@ -995,7 +995,9 @@ class _WslWizardState extends _ThisComputerState<WslWizard> {
     final chosen = _chosen;
     return (
       title: title,
-      words: 'Porelo needs Linux, so on Windows it runs in WSL, in one of the distributions there.',
+      words:
+          'Porelo needs Linux, so on Windows it runs in WSL, in one of the distributions there. Next, the one you '
+          'choose is checked; then you choose the agents, and Porelo is installed with them.',
       content: <Widget>[
         ...nameField(
           label: 'Name of the WSL machine',

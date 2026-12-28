@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/connection_trial.dart';
@@ -32,6 +34,28 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
   }
+
+  // Harm: a person who adds the WSL distribution of the computer they sit at reads of a build machine they do not have.
+  testWidgets('the name of a WSL distribution on this computer is hinted at as one', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => TextButton(
+            onPressed: () => unawaited(askForAMachine(context, onWindows: true, hostKeys: _Keys())),
+            child: const Text('Add machine'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Add machine'));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('machine-kind-choice')));
+    await settle(tester);
+    await tester.tap(find.textContaining('WSL distribution').last);
+    await settle(tester);
+    final name = tester.widget<TextField>(find.byKey(const Key('machine-name')));
+    expect(name.decoration!.hintText, contains('this computer'));
+  });
 
   for (final refused in <bool>[false, true]) {
     // Prevents persisting a local Unix endpoint or running a host as an ssh option.

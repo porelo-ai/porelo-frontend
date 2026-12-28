@@ -375,6 +375,7 @@ void main() {
             ),
           );
           await World.settle(tester);
+          expect(find.textContaining('Next, '), findsOneWidget, reason: 'the first step says what follows it');
           await World.tapInView(tester, 'wsl-distribution Ubuntu');
           await World.tapInView(tester, 'setup-use');
           await World.tapInView(tester, 'setup-agent porelo-agent-claude');

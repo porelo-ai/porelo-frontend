@@ -190,10 +190,12 @@ class OrganizationHostTokens {
       ).arguments,
     );
     if (!stillHere()) return null;
+    final theOwners = secrets is TypedCentralToken;
     final end = await feed(
-      title: 'Give $host your $forge token, once',
+      title: giveTokenTitle(host, forge, theOwners: theOwners),
       explanation:
-          '$host has no account at $where. For setup it uses your $forge token once to add read-only keys '
+          '$host has no account at $where. For setup it uses ${theOwners ? "the organization owner's" : 'your'} '
+          '$forge token once to add read-only keys '
           "to the Porelo organization's repository and any waiting projects' central repositories, and to copy those "
           'projects to its own forge. From then on it reads with those keys. It does not keep the token. '
           'The token must be allowed to administer those repositories (Administration: write) and read their contents. '

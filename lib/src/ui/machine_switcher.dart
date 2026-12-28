@@ -553,7 +553,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
           autofocus: true,
           decoration: InputDecoration(
             labelText: 'What to call it',
-            hintText: 'the build machine',
+            hintText: _kind == MachineKind.wsl ? 'Ubuntu on this computer' : 'the build machine',
             helperText: 'The machine is listed under this name in My machines.',
             errorText: _nameLeft && _takenBy != null ? 'Already taken' : null,
             border: const OutlineInputBorder(),

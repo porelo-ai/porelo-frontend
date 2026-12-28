@@ -41,7 +41,11 @@ List<Command> organizationAddressCommands(BuildContext context, Organization? or
   for (final creating in [false, true])
     Command(
       id: creating ? 'createOrganization' : 'chooseOrganization',
-      label: creating ? 'Create an organization…' : 'Choose another Porelo organization…',
+      label: creating
+          ? 'Create an organization…'
+          : organization?.view == null
+          ? 'Choose a Porelo organization…'
+          : 'Choose another Porelo organization…',
       group: 'Organization',
       home: Home.organizationRow,
       unavailable: organization == null
@@ -1388,7 +1392,7 @@ class _AddressDialogState extends State<_AddressDialog> {
       needs = await checks.checkFounding(_address.text.trim(), replace: widget.replacing, forgeAdapter: _adapter);
       adapters = needs.where((need) => need.asksForAnAdapter).firstOrNull?.forgeAdapters;
     } on OrganizationRefused catch (refusal) {
-      refused = refusal.words;
+      refused = refusal.wordsHere;
       if (refusal.forgeAdapters.isNotEmpty) adapters = refusal.forgeAdapters;
     } on Exception {
       refused = 'Porelo could not say what creating needs here.';
@@ -1516,6 +1520,7 @@ class _AddressDialogState extends State<_AddressDialog> {
                         const SizedBox(width: Space.small),
                         Expanded(
                           child: Text(switch (need.next) {
+                            _ when need.asksForAnAdapter => severalForgeAdaptersWords,
                             final next? when next.isNotEmpty => '${need.words} $next',
                             _ => need.words,
                           }),

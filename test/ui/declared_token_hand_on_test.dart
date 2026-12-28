@@ -105,6 +105,16 @@ void main() {
       await World.settle(tester);
       final page = find.byKey(const Key('organization.tokenPage'));
       expect(page, findsOneWidget);
+      // Harm: a person is asked for their own token where only the organization owner's will do.
+      final title = tester.widget<AlertDialog>(page).title!;
+      expect(
+        find.descendant(of: find.byWidget(title), matching: find.textContaining("the organization owner's")),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: find.byKey(const Key('token-give')), matching: find.textContaining("owner's")),
+        findsOneWidget,
+      );
       expect(
         find.descendant(of: page, matching: find.text("Open this computer's Porelo-Vault")),
         installed ? findsOneWidget : findsNothing,

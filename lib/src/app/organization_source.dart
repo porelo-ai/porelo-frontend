@@ -960,6 +960,12 @@ const anotherHostKey = 'another-host-key';
 /// forge's address and none was named.
 const severalForgeAdapters = 'several-forge-adapters';
 
+/// What is said for [severalForgeAdapters] beside the list the adapter is chosen from.
+const severalForgeAdaptersWords = 'Several forge adapters here fit this forge. Choose the one that serves it.';
+
+/// The reason of a refusal where this computer reads no organization yet.
+const noOrganizationReason = 'no-organization';
+
 const _noToken = #askingForNoToken;
 
 /// Runs [reads], which the person did not ask for themselves: a token missing in them is said and not asked for.
@@ -1029,6 +1035,14 @@ class OrganizationRefused implements Exception {
 
   /// The installed adapters that fit the central forge's address, where the reason is [severalForgeAdapters].
   final List<String> forgeAdapters;
+
+  /// The sentence shown on a page of this window: its own where [words] name a command for what a button or a list of
+  /// the window does.
+  String get wordsHere => switch (reason) {
+    severalForgeAdapters when forgeAdapters.isNotEmpty => severalForgeAdaptersWords,
+    noOrganizationReason => 'This computer reads no Porelo organization yet.',
+    _ => words,
+  };
 
   @override
   String toString() => words;
@@ -2055,8 +2069,8 @@ class Organization extends ChangeNotifier {
       }
     } on OrganizationRefused catch (refused) {
       if (read != _reads) return;
-      problem = refused.words;
-      noOrganization = refused.reason == 'no-organization';
+      problem = refused.wordsHere;
+      noOrganization = refused.reason == noOrganizationReason;
       if (noOrganization) _forgetProjects();
     } on Exception {
       if (read != _reads) return;
@@ -2169,7 +2183,7 @@ class Organization extends ChangeNotifier {
       }
       refusal = refused.reason == 'moved-on'
           ? '${refused.words.endsWith('.') ? refused.words : '${refused.words}.'} The page has read what changed: look at it, and ask again from there.'
-          : refused.words;
+          : refused.wordsHere;
       onRefused?.call(refused);
     } on Exception {
       row?.unanswered = true;
