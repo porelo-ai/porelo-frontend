@@ -1,19 +1,12 @@
 name: Lima
 
 # The window against a Lima VM it sets up itself, on a Mac with an Intel processor, since GitHub's runners with Apple's
-# chip start no VM. Apart from the Build, so a slow or silent runner turns no push red: a red run holds nothing back.
-#
-# - **Once a night**, on main's newest commit, apart from the hours of the other nightly workflows.
-# - **By hand**, on the branch chosen.
-# - **For a release tag** `v*`.
+# chip start no VM. It runs only when it is started by hand, on the branch chosen: that runner is too slow and too often
+# lost for its result to say anything by itself. A red run holds nothing back.
 #
 # It uses no secret and publishes nothing. What tells why a run failed is kept as its artifact `lima-logs`.
 on:
-    schedule:
-        - cron: '47 4 * * *'
     workflow_dispatch:
-    push:
-        tags: ['v*']
 
 permissions:
     contents: read
@@ -31,7 +24,7 @@ jobs:
         runs-on: macos-15-intel
         # The steps' limits add up to it, those that tell why a failure was and keep its logs among them, so none of these
         # is cut off by what came before. A step that fetches has room for two failed attempts and the pauses after
-        # them (.github/actions/porelo-fetch/pinned.sh): one hiccup of the runner's network turns no night red.
+        # them (.github/actions/porelo-fetch/pinned.sh): one hiccup of the runner's network turns no run red.
         timeout-minutes: 83
         env:
             DEFINITION: lib/src/app/lima_setup.dart

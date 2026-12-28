@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Names whose fault a failure of the nightly job against a Lima VM is where tool/lima_try.sh did not: a step before the
+# Names whose fault a failure of the job against a Lima VM is where tool/lima_try.sh did not: a step before the
 # test failed, or the test's step was ended before it had a verdict, and then what tells why is still kept.
 # It reads how each step ended from SDK, PACKAGES, LIMA, IMAGE, SERVED and WORKS, in GitHub's words.
 # usage: tool/lima_outside.sh

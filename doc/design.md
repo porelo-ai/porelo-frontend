@@ -1179,8 +1179,8 @@ is there and names no socket.
   without analysis or tests; the image's checks stay. Linux publication waits for no Mac job. The image is attested
   after a successful Mac build and published only after that attestation and Linux publication succeed, at the same
   version as the Linux packages and standalone host.
-- **The workflow *Lima*** (`.github/workflows/lima.yml`) tests the Lima way with a real VM, once a night on main, by
-  hand and for a release tag, never on a push to main or a pull request: on GitHub's Intel Mac the window makes the VM,
+- **The workflow *Lima*** (`.github/workflows/lima.yml`) tests the Lima way with a real VM, only when it is started
+  by hand, since a slow or lost runner says nothing about the window: on GitHub's Intel Mac the window makes the VM,
   sets Porelo up in it, opens a task's terminal there and says a stopped daemon and a stopped VM each in its own words
   (`integration_test/a_lima_vm.feature`). A failure names whose it is, *Lima or the runner*, *Porelo in the VM* or *The
   window* (`tool/lima_verdict.sh`); where the app itself ended during the test, that is said, and the Mac's crash

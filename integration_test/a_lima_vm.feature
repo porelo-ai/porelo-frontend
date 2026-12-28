@@ -1,5 +1,6 @@
 # The Feature line is the report row: one short sentence, 70 characters at most,
-# saying what this file tests. Run by the nightly workflow *Lima* alone, on GitHub's Intel Mac, which is thrown away after it.
+# saying what this file tests. Run by the workflow *Lima* alone, which is started by hand, on GitHub's Intel Mac,
+# which is thrown away after it.
 Feature: The window sets Porelo up in a Lima VM and works in it
 
     # One start of the window. The scenarios stand on the VM the first one makes: where it made none, each of the others

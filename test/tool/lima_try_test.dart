@@ -9,7 +9,7 @@ import 'package:yaml/yaml.dart';
 
 import '../../integration_test/support/e2e.dart' show aFrame;
 
-/// What the nightly job against a Lima VM does around its test: `tool/lima_try.sh`, `tool/lima_evidence.sh`,
+/// What the job against a Lima VM does around its test: `tool/lima_try.sh`, `tool/lima_evidence.sh`,
 /// `tool/lima_within.sh` and `tool/lima_outside.sh`, with stand-ins for `limactl` and `ssh`.
 ///
 /// Linux only: the job that calls them runs on macOS, and their Bash is held to what both have.

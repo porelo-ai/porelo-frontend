@@ -7,14 +7,9 @@ import 'package:yaml/yaml.dart';
 void main() {
   YamlMap workflow(String name) => loadYaml(File('.github/workflows/$name').readAsStringSync()) as YamlMap;
 
-  // Harm: a slow or silent runner turns a push or a pull request red, or a release goes out without the test.
-  test('it runs by night, by hand and for a release tag alone', () {
-    final on = workflow('lima.yml')['on'] as YamlMap;
-    expect(on.keys, unorderedEquals(<String>['schedule', 'workflow_dispatch', 'push']));
-    expect(on['push'], {
-      'tags': ['v*'],
-    });
-    expect((on['schedule'] as YamlList).single, contains('cron'));
+  // Harm: a slow or lost runner turns a night, a push or a release red with nothing wrong in the window.
+  test('it runs only when started by hand', () {
+    expect((workflow('lima.yml')['on'] as YamlMap).keys, ['workflow_dispatch']);
   });
 
   // Harm: the test runs in the Build as well, and the push it was taken out for is red again.

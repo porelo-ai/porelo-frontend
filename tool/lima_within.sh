@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Sourced by the scripts of the nightly job against a Lima VM. macOS has no `timeout`, and a command that hangs would take
+# Sourced by the scripts of the job against a Lima VM. macOS has no `timeout`, and a command that hangs would take
 # the time in which the job says whose fault a failure is.
 
 # Runs a command for so many seconds at most, then ends it with every process of its group; its status, or 124.
