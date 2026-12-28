@@ -191,10 +191,7 @@ class SshHostKeys implements HostKeys {
     final hostname = settings['hostname'] ?? destination;
     final port = settings['port'] ?? '22';
     final host = port == '22' ? hostname : '[$hostname]:$port';
-    final files = <String>[
-      // `ssh -G` expands a home it knows, but nothing here runs a shell to expand one it left.
-      for (final named in (settings['userknownhostsfile'] ?? '~/.ssh/known_hosts').split(' ')) _paths.expandHome(named),
-    ];
+    final files = _knownHostsFiles(settings);
     // What is known for it, as (type, key) pairs, and where.
     final known = <String>{};
     final knownIn = <String>[];
@@ -249,6 +246,16 @@ class SshHostKeys implements HostKeys {
     );
   }
 
+  /// The `known_hosts` files [settings], as `ssh -G` printed them, name. It prints no quotes around a path with a blank,
+  /// so another file begins only where a whole path does: at a `/`, a `~`, a drive or a Windows share.
+  List<String> _knownHostsFiles(Map<String, String> settings) => <String>[
+    // `ssh -G` expands a home it knows, but nothing here runs a shell to expand one it left.
+    for (final named in (settings['userknownhostsfile'] ?? '~/.ssh/known_hosts').split(
+      RegExp(r' (?=/|~|[A-Za-z]:[/\\]|\\\\)'),
+    ))
+      _paths.expandHome(named),
+  ];
+
   /// Finds what the person's own `known_hosts` holds for [address] that is not [key]; null where it holds nothing
   /// else.
   Future<KnownWithAnother?> knownWithAnother(String address, String key) async {
@@ -262,9 +269,7 @@ class SshHostKeys implements HostKeys {
     final hostname = settings['hostname'] ?? address;
     final port = settings['port'] ?? '22';
     final host = port == '22' ? hostname : '[$hostname]:$port';
-    final files = <String>[
-      for (final named in (settings['userknownhostsfile'] ?? '~/.ssh/known_hosts').split(' ')) _paths.expandHome(named),
-    ];
+    final files = _knownHostsFiles(settings);
     final compared = _keyOf('x ${key.trim()}');
     // A key of another type, such as the same server's RSA key, is no sign of another server.
     final type = compared.split(' ').first;

@@ -213,6 +213,58 @@ void main() {
     expect(File(own).readAsStringSync(), '|1|abc= ssh-ed25519 AAAAC3Nza\n');
     expect(File('${home.path}/.ssh/known_hosts').existsSync(), isFalse);
   });
+
+  // Harm: a person whose folder is named after their full name has the key looked up in the wrong files, and written
+  // to a file named after their first name, or not at all.
+  for (final (named, files) in const <(String, List<String>)>[
+    ('/home/Max Muster/.ssh/known_hosts', ['/home/Max Muster/.ssh/known_hosts']),
+    ('~/my keys/known_hosts', ['/home/somebody/my keys/known_hosts']),
+    ('C:/Users/Max Muster/.ssh/known_hosts', ['C:/Users/Max Muster/.ssh/known_hosts']),
+    (r'C:\Users\Max Muster/.ssh/known_hosts', [r'C:\Users\Max Muster/.ssh/known_hosts']),
+    ('/k/known_hosts /k/known_hosts2', ['/k/known_hosts', '/k/known_hosts2']),
+    (
+      'C:/Users/Max Muster/.ssh/known_hosts C:/Users/Max Muster/.ssh/known_hosts2 ~/a b /c d',
+      ['C:/Users/Max Muster/.ssh/known_hosts', 'C:/Users/Max Muster/.ssh/known_hosts2', '/home/somebody/a b', '/c d'],
+    ),
+  ]) {
+    test('the files ssh names as "$named" are asked whole, and the first is written to', () async {
+      final ssh = _Ssh(config: 'hostname 192.0.2.7\nport 22\nuserknownhostsfile $named\n')
+        ..knows[files.last] = <String>{'192.0.2.7'}
+        ..knownKey = 'ssh-ed25519 AAAAoldserver';
+      final keys = SshHostKeys(run: ssh.run, home: '/home/somebody');
+      List<String> asked() => [
+        for (final command in ssh.ran)
+          if (command case ['ssh-keygen', '-F', _, '-f', final file]) file,
+      ];
+
+      final check = await keys.check('build');
+      expect(asked(), files);
+      expect(check.writeTo, files.first);
+      expect(check.knownIn, [files.last]);
+
+      ssh.ran.clear();
+      final known = await keys.knownWithAnother('192.0.2.7', 'ssh-ed25519 AAAAnewserver');
+      expect(asked(), files);
+      expect(known?.files, [files.last]);
+    });
+  }
+
+  // Harm: as above, seen in the file the accepted key lands in.
+  test('a trusted key lands in the file whose folder has a blank', () async {
+    final home = Directory.systemTemp.createTempSync('host keys-');
+    addTearDown(() => home.deleteSync(recursive: true));
+    final own = '${home.path}/Max Muster/known_hosts';
+    final ssh = _Ssh(config: 'hostname build.example.test\nport 22\nuserknownhostsfile $own ${own}2\n');
+    final keys = SshHostKeys(run: ssh.run, home: home.path);
+
+    await keys.accept(await keys.check('build'));
+
+    expect(File(own).readAsStringSync(), '|1|abc= ssh-ed25519 AAAAC3Nza\n');
+    expect(
+      [for (final each in home.listSync(recursive: true).whereType<File>()) each.path.replaceAll(r'\', '/')],
+      [own.replaceAll(r'\', '/')],
+    );
+  });
 }
 
 // Harm: an address given again to a new server is known with the old server's key, nothing says so, and the first
