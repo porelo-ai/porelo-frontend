@@ -115,6 +115,41 @@ void main() {
       expect(host.commands.single, containsAllInOrder(['-p', '2222', '-T', '--', 'nobody@203.0.113.7']));
     });
 
+    // Harm: the look at the host key, begun while the daemon is still asked, lets the vault be opened before both are
+    // well.
+    test('ahead of the daemon\'s answer only the host key is looked at', () async {
+      final answered = Completer<bool>();
+      final unlocking = unlocker().unlock(card(), _config, once: answered.future);
+      await pumpEventQueue();
+
+      expect(host.commands.single.last, 'exit', reason: 'the look at the host key has begun');
+      expect(host.verbs, isEmpty);
+      expect(agent.asked, 0);
+
+      answered.complete(true);
+      expect((await unlocking).state, HostUnlockState.unlocked);
+      expect(host.verbs, ['unlock']);
+    });
+
+    test('a daemon that did not answer leaves the vault unasked', () async {
+      final result = await unlocker().unlock(card(), _config, once: Future.value(false));
+
+      expect(result.state, HostUnlockState.refused);
+      expect(host.verbs, isEmpty);
+      expect(agent.asked, 0);
+    });
+
+    test('a daemon\'s answer opens no vault behind another host key', () async {
+      final other = await Ed25519().newKeyPairFromSeed(List.filled(32, 9));
+      host = _Host(scanned: 'ssh-ed25519 ${base64Encode(_ed25519Blob((await other.extractPublicKey()).bytes))}');
+
+      final result = await unlocker().unlock(card(), _config, once: Future.value(true));
+
+      expect(result.state, HostUnlockState.refused);
+      expect(host.verbs, isEmpty);
+      expect(agent.asked, 0);
+    });
+
     // Harm: each answer of the host read as another, so a refused vault reads open or a closed one is cleared.
     for (final (code, line, state, more) in [
       (0, '{"vault":"open"}', HostUnlockState.unlocked, <String>[]),
