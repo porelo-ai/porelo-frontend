@@ -5987,7 +5987,7 @@ class FakeTunnels extends Tunnels {
   bool manages(Machine machine) => _mine.containsKey(machine.name);
 
   @override
-  Future<bool> raiseFor(Machine machine) async {
+  Future<bool> raiseFor(Machine machine, {bool onItsOwn = false}) async {
     // A machine somebody else forwarded is left alone: nothing started, nothing owned.
     if (!machine.needsATunnel) return true;
     final tunnel = _mine.putIfAbsent(machine.name, () => Tunnel(machine));

@@ -23,7 +23,7 @@ import '../support/host_admin.dart';
 class _Tunnels extends Tunnels {
   final requested = <Machine>[];
   @override
-  Future<bool> raiseFor(Machine machine) async {
+  Future<bool> raiseFor(Machine machine, {bool onItsOwn = false}) async {
     requested.add(machine);
     return true;
   }

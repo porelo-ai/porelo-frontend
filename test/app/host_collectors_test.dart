@@ -38,7 +38,7 @@ class _Tunnels extends Tunnels {
   bool manages(Machine machine) => _held.containsKey(machine.name);
 
   @override
-  Future<bool> raiseFor(Machine machine) async => of(machine)?.state == TunnelState.up;
+  Future<bool> raiseFor(Machine machine, {bool onItsOwn = false}) async => of(machine)?.state == TunnelState.up;
 }
 
 /// Keeps what it is told, in order.

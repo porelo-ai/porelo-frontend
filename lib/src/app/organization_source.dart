@@ -952,6 +952,10 @@ class OrganizationKey {
 /// go: the machine may well be reachable, and what stops it is on this computer.
 const hostFilesInTheWay = 'files-in-the-way';
 
+/// The [OrganizationRefused.reason] of a connection refused because the server answers with another host key than its
+/// card names.
+const anotherHostKey = 'another-host-key';
+
 /// The [OrganizationRefused.reason] of an organization refused because several installed adapters fit its central
 /// forge's address and none was named.
 const severalForgeAdapters = 'several-forge-adapters';
@@ -1293,6 +1297,10 @@ abstract class HostConnections extends ChangeNotifier {
 
   /// Whether [host], prepared moments ago, turned the person away before its first follow made their account.
   bool waitsForAdmission(String host) => false;
+
+  /// Why this computer does not connect to [host], where it answered with another host key than its card names; null
+  /// otherwise, and again once the organization names another machine for it.
+  String? hostKeyRefusal(String host) => null;
 
   /// What the last *Connect* to [host] in this run did, or null where there was none.
   ConnectAttempt? lastAttempt(String host) => null;

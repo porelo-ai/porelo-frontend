@@ -163,6 +163,12 @@ class FixtureConnections extends HostConnections {
   @override
   bool waitsForAdmission(String host) => hosts.contains(host) && admitting.contains(host);
 
+  /// Hosts that answer with another host key than their card names, with the words that say so.
+  final hostKeyRefusals = <String, String>{};
+
+  @override
+  String? hostKeyRefusal(String host) => hostKeyRefusals[host];
+
   /// The refusal the next connect gets, once, whatever else is asked before it.
   OrganizationRefused? refuseNextConnect;
 

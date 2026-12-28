@@ -578,5 +578,5 @@ class _UpTunnels extends Tunnels {
   Tunnel? of(Machine machine) => tunnel;
 
   @override
-  Future<bool> raiseFor(Machine machine) async => true;
+  Future<bool> raiseFor(Machine machine, {bool onItsOwn = false}) async => true;
 }

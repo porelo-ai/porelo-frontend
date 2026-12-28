@@ -85,6 +85,18 @@ Command _command(String id, {String? unavailable}) =>
 void main() {
   setUpAll(TestWidgetsFlutterBinding.ensureInitialized);
 
+  // Harm: a person is invited to press on below a sentence that warns them not to connect, and learns to ignore it.
+  test('another host key leaves trying again a plain button', () async {
+    for (final (absent, filled) in [
+      (const NotNow('It answers with another host key.', anotherKey: true), false),
+      (const Disconnected('refused'), true),
+    ]) {
+      final bench = _Bench()..backend.absent = absent;
+      await bench.fleet.connect();
+      expect(bench.page().signal.filled, filled);
+    }
+  });
+
   // Harm: a person starts work on, or trusts, a machine the window knows nothing good of.
   group('a machine is called ready only when everything it needs was read and is fine', () {
     final notGood = <(String, MachineStanding, Future<MachinePageModel> Function())>[

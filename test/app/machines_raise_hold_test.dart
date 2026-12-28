@@ -30,7 +30,7 @@ class _RefusedTunnels extends Tunnels {
           ..problem = 'Connection closed by 203.0.113.9 port 22');
 
   @override
-  Future<bool> raiseFor(Machine machine) async {
+  Future<bool> raiseFor(Machine machine, {bool onItsOwn = false}) async {
     if (machine.name == 'alpha') raises++;
     return false;
   }

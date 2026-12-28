@@ -1546,6 +1546,10 @@ class Machines extends ChangeNotifier {
   static const longestRaiseWait = Duration(minutes: 5);
   final Map<String, ({DateTime until, Duration wait})> _raiseHolds = {};
 
+  /// Whether [machine]'s server answered with another host key than its card names: only the person has it tried again,
+  /// as what answers there may be somebody else's.
+  bool _refusedForItsKey(Machine machine) => tunnels.of(machine)?.anotherHostKey ?? false;
+
   /// The words to say while [machine] waits, or null if it may try now.
   String? _raiseHeld(Machine machine) {
     if (tunnels.of(machine)?.state == TunnelState.up) _raiseHolds.remove(machine.name);
@@ -1622,6 +1626,7 @@ class Machines extends ChangeNotifier {
         removeDraftCopies(machine.name, task);
       },
       mayPrepareOnItsOwn: () {
+        if (_refusedForItsKey(machine)) throw tunnels.of(machine)!.notNow!;
         final relay = _relaysBySsh(machine);
         if (!machine.keepsOneConnection && !relay) return null;
         final held = _raiseHeld(machine);
@@ -1756,7 +1761,7 @@ class Machines extends ChangeNotifier {
     if (machine.disconnected || machine.isLima || changingVm(machine)) return;
     // This computer's own distribution too; another one is asked after here, so it is reached again once it runs.
     if (controlsVm(machine) && stoppedVm(machine)) return;
-    if (!asked && _raiseHeld(machine) != null) return;
+    if (!asked && (_refusedForItsKey(machine) || _raiseHeld(machine) != null)) return;
     if (machine.kind == 'host' && machine.hostCard == null && machine.identity.isNotEmpty) {
       return;
     }

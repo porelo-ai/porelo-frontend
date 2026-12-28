@@ -1837,6 +1837,119 @@ void main() {
     await refused.dropEverything();
   });
 
+  group('a server that answers with another host key', () {
+    late DateTime now;
+
+    Future<Machines> watched() async {
+      now = DateTime.utc(2026, 11, 4);
+      final machines = Machines(
+        Settings(MemorySettingsStore()),
+        reach: (_) => _StoppedBackend(),
+        tunnels: tunnels,
+        now: () => now,
+        retryAfter: const Duration(milliseconds: 5),
+      );
+      addTearDown(machines.dispose);
+      await machines.add(host);
+      return machines;
+    }
+
+    /// Waits for what should come, however loaded this computer is.
+    Future<void> until(bool Function() come) async {
+      final by = DateTime.now().add(const Duration(seconds: 20));
+      while (!come() && DateTime.now().isBefore(by)) {
+        now = now.add(Machines.longestRaiseWait + const Duration(seconds: 1));
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+    }
+
+    /// Lets every wait between two tries pass, many times over, and long enough for a try to come.
+    Future<void> longAfter() async {
+      for (var round = 0; round < 20; round++) {
+        now = now.add(Machines.longestRaiseWait + const Duration(seconds: 1));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
+
+    // Harm: the window knocks again and again at a server that may be somebody else's, while it tells the person not
+    // to connect.
+    test('is not tried again until the person asks', () async {
+      checkControl = () async => ProcessResult(0, 1, '', '');
+      nextProcess = () => _Process()..end('Host key verification failed.');
+      final machines = await watched();
+      await until(() => launches.isNotEmpty);
+      await longAfter();
+      expect(launches, hasLength(1));
+      expect(tunnels.of(host)!.problem, startsWith('This server answers with another host key'));
+      expect(machines.of(host).status, isNot(contains('tries again by itself')));
+
+      await machines.of(host).connect();
+      await longAfter();
+      expect(launches, hasLength(2), reason: 'what the person asks for goes at once, and once');
+    });
+
+    // Harm: a connection that stood before its server changed keys is raised for ever.
+    test('is not tried again where it stood before', () async {
+      final machines = await watched();
+      await until(() => tunnels.of(host)?.state == TunnelState.up);
+      final before = launches.length;
+      checkControl = () async => ProcessResult(0, 1, '', '');
+      nextProcess = () => _Process()..end('@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @');
+      processes.last.end('Connection closed');
+      await until(() => launches.length > before);
+      await longAfter();
+      expect(launches, hasLength(before + 1));
+      expect(machines.of(host).reachability, Reachability.unreachable);
+    });
+
+    // Harm: a server that was only away for a while never comes back by itself.
+    test('is told apart from one that cannot be reached, which is tried again', () async {
+      checkControl = () async => ProcessResult(0, 1, '', '');
+      nextProcess = () => _Process()..end('ssh: connect to host alpha.example.org port 2222: No route to host');
+      await watched();
+      await until(() => launches.length > 2);
+      expect(launches.length, greaterThan(2));
+    });
+
+    // Harm: the look at its homeserver knocks at it every few seconds, whatever the machine's own retry does.
+    test('is not raised by the look at its homeserver', () async {
+      checkControl = () async => ProcessResult(0, 1, '', '');
+      nextProcess = () => _Process()..end('Host key verification failed.');
+      final settings = Settings(MemorySettingsStore());
+      final machines = await watched();
+      await settings.rememberHomeserver('alpha', 18082);
+      await until(() => launches.isNotEmpty);
+      await longAfter();
+      final before = launches.length;
+      final forwards = HomeserverForwards(settings, tunnels: tunnels);
+      addTearDown(forwards.dispose);
+      await forwards.restore(machines);
+      expect(launches, hasLength(before));
+      expect(forwards.problemOf(host), startsWith('This server answers with another host key'));
+    });
+
+    // Harm: the look, asked for while the first connect still runs, waits its turn and then knocks once more.
+    test('is not raised by a look that waited for the refusal', () async {
+      checkControl = () async => ProcessResult(0, 1, '', '');
+      late _Process first;
+      nextProcess = () => first = _Process();
+      final settings = Settings(MemorySettingsStore());
+      final machines = await watched();
+      await settings.rememberHomeserver('alpha', 18082);
+      await until(() => launches.isNotEmpty);
+      final forwards = HomeserverForwards(settings, tunnels: tunnels);
+      addTearDown(forwards.dispose);
+      final looked = forwards.restore(machines);
+      await longAfter();
+      nextProcess = () => _Process()..end('Host key verification failed.');
+      first.end('Host key verification failed.');
+      await looked;
+      await longAfter();
+      expect(launches, hasLength(1));
+      expect(forwards.problemOf(host), startsWith('This server answers with another host key'));
+    });
+  });
+
   // Harm: an automatic retry hides the refusal while the person is deciding how to answer it.
   // Harm: only ssh's last line is kept, so a real fault followed by its closing reads as "wait a minute".
   test('a fault said before the connection closed is not lost', () async {

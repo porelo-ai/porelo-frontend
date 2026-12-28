@@ -161,7 +161,7 @@ class HomeserverForwards extends ChangeNotifier {
   Future<void> _lookAtEach(Machines machines) async {
     for (final each in _settings.homeservers) {
       if (_disposed) return;
-      if (_connected(machines, each.machine) case final machine?) await _raiseFor(machine, each.port);
+      if (_connected(machines, each.machine) case final machine?) await _raiseFor(machine, each.port, onItsOwn: true);
     }
   }
 
@@ -190,23 +190,23 @@ class HomeserverForwards extends ChangeNotifier {
 
   /// Raises [machine]'s forward, **once at a time**: a second ask while one is being raised waits for that one rather
   /// than raising a second on the same port.
-  Future<void> _raiseFor(Machine machine, int port) {
+  Future<void> _raiseFor(Machine machine, int port, {bool onItsOwn = false}) {
     final underway = _raising[machine.name];
     if (underway != null) {
       return underway.machine == machine && underway.port == port
           ? underway.done
-          : underway.done.then((_) => _raiseFor(machine, port));
+          : underway.done.then((_) => _raiseFor(machine, port, onItsOwn: onItsOwn));
     }
     // A block, not an arrow: `remove` answers the very future being completed, which whenComplete
     // would wait for, and so never complete.
-    final raising = _raiseOnce(machine, port).whenComplete(() {
+    final raising = _raiseOnce(machine, port, onItsOwn: onItsOwn).whenComplete(() {
       _raising.remove(machine.name);
     });
     _raising[machine.name] = (machine: machine, port: port, done: raising);
     return raising;
   }
 
-  Future<void> _raiseOnce(Machine machine, int port) async {
+  Future<void> _raiseOnce(Machine machine, int port, {required bool onItsOwn}) async {
     final key = machine.name;
     if (_disposed || _isGone(machine) || machine.sharesPortsHere || machine.host.isEmpty) return;
     if (machine.hostCard case final card?) {
@@ -214,7 +214,7 @@ class HomeserverForwards extends ChangeNotifier {
       final owner = tunnels;
       if (port != card.matrixPort) return _say(machine, 'The remembered Matrix port differs from this machine card.');
       if (owner == null) return _say(machine, 'The shared machine connection is unavailable.');
-      final up = await owner.raiseFor(machine);
+      final up = await owner.raiseFor(machine, onItsOwn: onItsOwn);
       if (_disposed || _isGone(machine)) return;
       final here = owner.of(machine)?.matrixHere;
       if (up && here != null) {

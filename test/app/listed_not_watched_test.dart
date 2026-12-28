@@ -48,7 +48,7 @@ class _SlowDrop extends FakeTunnels {
   Completer<void>? raiseHeld;
 
   @override
-  Future<bool> raiseFor(Machine machine) async {
+  Future<bool> raiseFor(Machine machine, {bool onItsOwn = false}) async {
     await raiseHeld?.future;
     return super.raiseFor(machine);
   }

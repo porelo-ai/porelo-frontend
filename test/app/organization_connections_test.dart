@@ -54,10 +54,14 @@ class _Master extends Fake implements Process {
 
 /// An ssh master the host turns away, as it does while it has made no account.
 class _Turned extends Fake implements Process {
+  _Turned([this.said = 'r6q@host: Permission denied (publickey).']);
+
+  final String said;
+
   @override
   Stream<List<int>> get stdout => const Stream.empty();
   @override
-  Stream<List<int>> get stderr => Stream.value(utf8.encode('r6q@host: Permission denied (publickey).\n'));
+  Stream<List<int>> get stderr => Stream.value(utf8.encode('$said\n'));
   @override
   Future<int> get exitCode async => 255;
   @override
@@ -192,6 +196,9 @@ void main() {
   late List<String> refreshed;
   late _Saves store;
   late bool turnedAway;
+
+  /// Whether the server answers with another host key than its card names.
+  late bool otherKey;
   late List<_Master> masters;
   late String hostSays;
 
@@ -213,6 +220,7 @@ void main() {
     holdAnswer = null;
     masters = [];
     turnedAway = false;
+    otherKey = false;
     hostSays = '{}';
     hostEnds = (code: 0, err: '');
     folder = Directory.systemTemp.createTempSync('c-');
@@ -226,6 +234,7 @@ void main() {
       start: (command) async {
         launches.add(command);
         if (turnedAway) return _Turned();
+        if (otherKey) return _Turned('Host key verification failed.');
         final master = _Master();
         masters.add(master);
         return master;
@@ -1119,6 +1128,66 @@ void main() {
     await expectLater(admin.connect('build'), throwsA(isA<OrganizationRefused>()));
     expect(admin.connected('build'), isFalse);
     expect(File(config('build')).existsSync(), isFalse);
+  });
+
+  // Harm: the refusal reads as words of ssh, and as root the window knocks again at a server that may be somebody else's.
+  test('a server with another host key is refused once, and asked nothing more', () async {
+    final admin = await connections(_mia(host: _hostOfMia));
+    otherKey = true;
+    await expectLater(admin.connect('build'), throwsA(isA<OrganizationRefused>()));
+    final lines = admin.lastAttempt('build')!.lines;
+    expect(lines.where((line) => line.contains('answers with another host key')), hasLength(1));
+    expect(lines.where((line) => line.contains('ssh said')), isEmpty);
+    expect(refreshed, isEmpty);
+  });
+
+  // Harm: a machine's page goes on warning of a key its card names by now, or stops warning while nothing changed.
+  test('another host key is said until the organization names another machine or the person disconnects', () async {
+    final organization = Organization(FixtureOrganization(_mia()));
+    addTearDown(organization.dispose);
+    await organization.refresh();
+    final made = CardHostConnections(
+      organization: organization,
+      machines: machines,
+      publicKey: () async => _key,
+      endpoint: (host) => path.join(folder.path, '$host.socket'),
+    );
+    addTearDown(made.dispose);
+    otherKey = true;
+    await expectLater(
+      made.connect('build'),
+      throwsA(isA<OrganizationRefused>().having((refused) => refused.reason, 'reason', anotherHostKey)),
+    );
+    expect(made.hostKeyRefusal('build'), startsWith('This server answers with another host key'));
+    (organization.source as FixtureOrganization).view = _mia(
+      host: OrganizationHost(
+        name: 'build',
+        address: buildHost.address,
+        port: buildHost.port,
+        hostKey: _otherHostKey,
+        services: buildHost.services,
+        admins: buildHost.admins,
+        projects: buildHost.projects,
+      ),
+    );
+    await organization.refresh();
+    expect(made.hostKeyRefusal('build'), isNull);
+    otherKey = false;
+    await made.connect('build');
+    expect(made.up('build'), isTrue);
+
+    // The connection that stood goes down and the server comes back with another key: asked nothing as root either.
+    otherKey = true;
+    masters.last.kill();
+    while (machines.tunnels.of(machines.all.singleWhere((each) => each.name == 'build'))?.state == TunnelState.up) {
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    await machines.tunnels.raiseAgainIfItDropped(machines.all.singleWhere((each) => each.name == 'build'));
+    expect(made.hostKeyRefusal('build'), isNotNull);
+    await expectLater(made.progress('build'), throwsA(isA<OrganizationRefused>()));
+    expect(refreshed, isEmpty);
+    await made.disconnect('build');
+    expect(made.hostKeyRefusal('build'), isNull);
   });
 
   // Harm: root is asked for someone it does not know, and their refusal read as the host's state.
