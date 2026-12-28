@@ -167,10 +167,15 @@ class ForgePageView extends StatelessWidget {
       final fleet = machines.watching(machine);
       final reached = fleet?.reachability == Reachability.connected ? fleet : null;
       final accounts = <CredentialRecord>[
-        for (final each in centralForges(records.kept, [
-          for (final each in machines.all)
-            if (machines.watching(each) != null && !machines.lacksPorelo(each)) each.name,
-        ], heldOn(machine, vault) ?? const <CredentialRecord>[]))
+        for (final each in centralForges(
+          records.kept,
+          [
+            for (final each in machines.all)
+              if (machines.watching(each) != null && !machines.lacksPorelo(each)) each.name,
+          ],
+          heldOn(machine, vault) ?? const <CredentialRecord>[],
+          on: machine.name,
+        ))
           if (each.host == forge.host) ...each.held,
       ];
       return ForgePage(

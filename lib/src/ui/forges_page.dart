@@ -126,7 +126,7 @@ class ForgesPage extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: kept,
     builder: (context, _) {
-      final forges = centralForges(kept.kept, watched, held ?? const <CredentialRecord>[]);
+      final forges = centralForges(kept.kept, watched, held ?? const <CredentialRecord>[], on: shown);
       final names = forgeNamesFrom(
         instances: [
           for (final forge in forges)

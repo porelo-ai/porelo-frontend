@@ -97,7 +97,7 @@ void main() {
       watched['fedora'] = _Machine()..serves = [_serving('https://github.com:443')];
       await look();
 
-      final forges = centralForges(records.kept, watched.keys, [accountAt('https://github.com/')]);
+      final forges = centralForges(records.kept, watched.keys, [accountAt('https://github.com/')], on: 'laptop');
 
       expect([for (final each in forges) each.host], ['github.com']);
       expect([for (final each in forges.single.on) each.machine], ['laptop', 'fedora']);
@@ -143,9 +143,34 @@ void main() {
           held('forgejo', 'forge.example.org', 'token'),
           held('git', 'git.example.org', 'ssh-key'),
         ],
+        on: 'laptop',
       );
 
       expect([for (final each in forges) each.host], ['forge.example.org', 'git.example.org']);
+    });
+
+    // Harm: a forge the person has an account at is missing from the list and its count, since an adapter of the same
+    // name on another machine serves something else.
+    test('stays listed whatever an adapter of the same name serves on another machine', () async {
+      AdapterInfo forgejo(String service) => AdapterInfo(
+        adapter: 'forgejo',
+        services: [AdapterService(name: service)],
+      );
+      watched['laptop']!.serves = [forgejo('review')];
+      watched['fedora'] = _Machine()..serves = [forgejo('transport')];
+      await look();
+      const held = CredentialRecord(
+        id: 'mine',
+        instance: CredentialInstance(adapter: 'forgejo', address: 'https://forge.example.org/'),
+        holder: CredentialHolder.person,
+        kind: 'token',
+      );
+      List<String> hostsOn(String machine) => [
+        for (final each in centralForges(records.kept, watched.keys, [held], on: machine)) each.host,
+      ];
+
+      expect(hostsOn('laptop'), ['forge.example.org']);
+      expect(hostsOn('fedora'), isEmpty, reason: 'there it is no forge');
     });
 
     CredentialRecord keyAt(String address, {String id = 'key'}) => CredentialRecord(
@@ -185,13 +210,16 @@ void main() {
         final forges = centralForges(const {}, const [], [
           for (final (index, each) in over.indexed) accountAt(each, id: 'token-$index'),
           keyAt(key),
-        ]);
+        ], on: 'laptop');
         expect({for (final each in forges) each.host: each.held.length}, expected);
       });
     }
 
     test('stands where only a key is there', () {
-      expect(centralForges(const {}, const [], [keyAt('ssh://codeberg.org/')]).single.held.single.id, 'key');
+      expect(
+        centralForges(const {}, const [], [keyAt('ssh://codeberg.org/')], on: 'laptop').single.held.single.id,
+        'key',
+      );
     });
 
     test('counts no account that is not the person\'s', () {
@@ -203,7 +231,7 @@ void main() {
         source: 'VAULT',
         present: true,
       );
-      expect(centralForges(const {}, const [], [held]), isEmpty);
+      expect(centralForges(const {}, const [], [held], on: 'laptop'), isEmpty);
     });
 
     // Harm: a page reads one machine and acts on another.
@@ -216,7 +244,9 @@ void main() {
         await look();
 
         final forges = {
-          for (final each in centralForges(records.kept, watched.keys, [accountAt('https://mine.example.org/')]))
+          for (final each in centralForges(records.kept, watched.keys, [
+            accountAt('https://mine.example.org/'),
+          ], on: 'laptop'))
             each.host: each,
         };
 

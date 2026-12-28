@@ -322,15 +322,17 @@ class CentralForge {
 /// The kinds of credential git and a forge take; a model's key is none of them.
 const _atAForge = <String>{'token', 'ssh-key', 'basic'};
 
-/// Every forge the machines named in [order] serve and [held], the credentials of the machine shown, name: one for
-/// each address, those served first.
+/// Every forge the machines named in [order] serve and [held], the credentials the machine [on] holds, name: one for
+/// each address, those served first. Whether an adapter's credentials are for a forge is asked of [on] alone, since an
+/// adapter of the same name may serve something else on another machine.
 List<CentralForge> centralForges(
   Map<String, KeptForges> kept,
   Iterable<String> order,
-  Iterable<CredentialRecord> held,
-) {
+  Iterable<CredentialRecord> held, {
+  required String on,
+}) {
   final served = forgesKeptByMachines(kept, order);
-  final noForges = <String>{for (final each in kept.values) ...each.noForges};
+  final noForges = kept[on]?.noForges ?? const <String>{};
   final accounts = <String, List<CredentialRecord>>{};
   for (final each in held) {
     if (each.holder.kind != 'PERSON' || !const ['git', 'review', 'build', 'issues'].any(each.serves)) continue;
