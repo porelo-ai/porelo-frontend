@@ -86,6 +86,7 @@ Future<bool> confirmHostKey(BuildContext context, HostKeyCheck check) async {
     );
     return false;
   }
+  final one = check.fingerprints.length == 1;
   return await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
@@ -103,15 +104,15 @@ Future<bool> confirmHostKey(BuildContext context, HostKeyCheck check) async {
                       'address was given to a new machine — one you just created, say. Otherwise it '
                       'can be somebody in the middle. Compare the key below with what the machine itself '
                       'says on its console before replacing the old one: '
-                      '`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.',
+                      '`ssh-keygen -lf ${check.keyFile}`.',
                       key: const Key('host-key-changed'),
                       style: TextStyle(color: Theme.of(context).colorScheme.error),
                     )
                   else
-                    const Text(
-                      'This machine has not been reached from here before. Compare its keys with what '
+                    Text(
+                      'This machine has not been reached from here before. Compare its ${one ? 'key' : 'keys'} with what '
                       'the machine itself says, on its console: '
-                      '`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`.',
+                      '`ssh-keygen -lf ${check.keyFile}`.',
                     ),
                   const SizedBox(height: Space.normal),
                   SelectableText(
@@ -132,7 +133,13 @@ Future<bool> confirmHostKey(BuildContext context, HostKeyCheck check) async {
             FilledButton(
               key: const Key('host-key-accept'),
               onPressed: () => Navigator.of(context).pop(true),
-              child: Text(check.changed ? 'Replace the old key' : 'Trust these keys'),
+              child: Text(
+                check.changed
+                    ? 'Replace the old key'
+                    : one
+                    ? 'Trust this key'
+                    : 'Trust these keys',
+              ),
             ),
           ],
         ),

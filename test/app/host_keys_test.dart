@@ -22,6 +22,12 @@ class _Ssh {
   String knownKey = 'ssh-ed25519 AAAAC3Nza';
 
   String scanned = '|1|abc= ssh-ed25519 AAAAC3Nza\n# a comment ssh-keyscan prints\n';
+
+  /// What it offers by the kind asked for, where a test sets it, in place of [scanned].
+  Map<String, String>? offers;
+
+  /// What `ssh-keyscan` says beside its keys.
+  String scanSaid = '';
   final List<List<String>> ran = <List<String>>[];
   String? given;
 
@@ -34,11 +40,14 @@ class _Ssh {
       case ['ssh-keygen', '-F', final host, '-f', final file]:
         final found = (knows[file] ?? const <String>{}).contains(host);
         return answer(found ? 0 : 1, found ? '# Host $host found: line 3\n|1|old= $knownKey\n' : '');
-      case ['ssh-keyscan', ...]:
-        return answer(0, scanned);
+      case ['ssh-keyscan', '-T', _, '-t', final kind, ...]:
+        final offered = offers?[kind];
+        if (offers != null) return answer(offered == null ? 1 : 0, '# build:22 SSH-2.0-OpenSSH\n${offered ?? ''}');
+        return answer(scanned.isEmpty ? 1 : 0, scanned, scanSaid);
       case ['ssh-keygen', '-l', '-f', '-']:
         given = input;
-        return answer(0, '256 SHA256:fingerprint build.example.test (ED25519)\n');
+        final kind = input!.contains('ssh-rsa') ? 'RSA' : 'ED25519';
+        return answer(0, '256 SHA256:fingerprint build.example.test ($kind)\n');
       default:
         return answer(0);
     }
@@ -92,7 +101,9 @@ void main() {
     expect(check.host, 'build.example.test', reason: 'the alias was not resolved');
     expect(
       ssh.ran,
-      anyElement(equals(<String>['ssh-keyscan', '-T', '10', '-H', '-p', '22', '--', 'build.example.test'])),
+      anyElement(
+        equals(<String>['ssh-keyscan', '-T', '10', '-t', 'ed25519', '-H', '-p', '22', '--', 'build.example.test']),
+      ),
     );
     expect(check.scanned, <String>['|1|abc= ssh-ed25519 AAAAC3Nza'], reason: 'a comment would be written');
     expect(check.fingerprints.single, contains('SHA256:fingerprint'));
@@ -130,7 +141,12 @@ void main() {
 
     expect(check.host, '[203.0.113.10]:2222');
     expect(check.known, isFalse, reason: 'the key for port 22 stood in for port 2222');
-    expect(ssh.ran, anyElement(equals(<String>['ssh-keyscan', '-T', '10', '-H', '-p', '2222', '--', '203.0.113.10'])));
+    expect(
+      ssh.ran,
+      anyElement(
+        equals(<String>['ssh-keyscan', '-T', '10', '-t', 'ed25519', '-H', '-p', '2222', '--', '203.0.113.10']),
+      ),
+    );
   });
 
   test('a host that offers no key says so, and there is nothing to trust', () async {
@@ -138,8 +154,83 @@ void main() {
 
     final check = await SshHostKeys(run: ssh.run, home: '/home/somebody').check('build');
 
-    expect(check.problem, contains('No SSH host key came back'));
+    expect(
+      check.problem,
+      'No SSH host key came back from build.example.test. Is it reachable, and is ssh running there?',
+    );
     expect(check.scanned, isEmpty);
+  });
+
+  // Harm: a person is told that a machine which is up cannot be reached, and looks for the fault in the wrong place.
+  test('where ssh-keyscan says why no key came, its words are shown and nothing is guessed', () async {
+    final ssh = _Ssh()
+      ..scanned = ''
+      ..scanSaid = 'build.example.test: Connection closed by remote host\n';
+
+    final check = await SshHostKeys(run: ssh.run, home: '/home/somebody').check('build');
+
+    expect(
+      check.problem,
+      'No SSH host key came back from build.example.test. '
+      'ssh-keyscan said: build.example.test: Connection closed by remote host',
+    );
+  });
+
+  // Harm: a machine trusted long ago by its RSA or ECDSA key is asked about again, or said to have changed.
+  test('a machine trusted by another kind of key is recognized by that kind, in one connection', () async {
+    const offered = {
+      'ed25519': '|1|a= ssh-ed25519 AAAAnew\n',
+      'ecdsa': '|1|a= ecdsa-sha2-nistp256 AAAAsame\n',
+      'rsa': '|1|a= ssh-rsa AAAAsame\n',
+    };
+    for (final (key, kind) in [('ssh-rsa AAAAsame', 'rsa'), ('ecdsa-sha2-nistp256 AAAAsame', 'ecdsa')]) {
+      final ssh = _Ssh()
+        ..knows['/home/somebody/.ssh/known_hosts'] = <String>{'build.example.test'}
+        ..knownKey = key
+        ..offers = offered;
+
+      final check = await SshHostKeys(run: ssh.run, home: '/home/somebody').check('build');
+
+      expect((check.known, check.changed, check.problem), (true, false, null), reason: kind);
+      expect([for (final each in ssh.ran.where((each) => each.first == 'ssh-keyscan')) each[4]], [kind]);
+    }
+  });
+
+  // Harm: a server that has no Ed25519 key cannot be trusted at all.
+  test('a server without an Ed25519 key is asked about with the kind it has', () async {
+    final ssh = _Ssh()..offers = const {'rsa': '|1|a= ssh-rsa AAAAonly\n'};
+
+    final check = await SshHostKeys(run: ssh.run, home: '/home/somebody').check('build');
+
+    expect((check.known, check.changed, check.problem), (false, false, null));
+    expect(check.scanned, ['|1|a= ssh-rsa AAAAonly']);
+    expect(check.fingerprints.single, endsWith('(RSA)'));
+    expect(check.keyFile, '/etc/ssh/ssh_host_rsa_key.pub');
+  });
+
+  // Harm: a machine trusted by its RSA key is said to have changed, as a line for an authority or a revoked key of
+  // another kind stands beside it, and replacing the key takes that line away too.
+  test('a marked line does not choose the kind that is asked for', () async {
+    for (final mark in ['@cert-authority', '@revoked']) {
+      final ssh = _Ssh()
+        ..knows['/home/somebody/.ssh/known_hosts'] = <String>{'build.example.test'}
+        ..knownKey = 'ssh-rsa AAAAsame\n$mark |1|old= ssh-ed25519 AAAAother'
+        ..offers = const {'ed25519': '|1|a= ssh-ed25519 AAAAnew\n', 'rsa': '|1|a= ssh-rsa AAAAsame\n'};
+
+      final check = await SshHostKeys(run: ssh.run, home: '/home/somebody').check('build');
+
+      expect((check.known, check.changed), (true, false), reason: mark);
+    }
+  });
+
+  // Harm: the key a person trusted is one their ssh never takes for this machine, so the login still fails.
+  test('only a kind the ssh configuration allows is asked for', () async {
+    final ssh = _Ssh(config: 'hostname build.example.test\nport 22\nhostkeyalgorithms rsa-sha2-512,rsa-sha2-256\n')
+      ..offers = const {'ed25519': '|1|a= ssh-ed25519 AAAAnew\n', 'rsa': '|1|a= ssh-rsa AAAAonly\n'};
+
+    final check = await SshHostKeys(run: ssh.run, home: '/home/somebody').check('build');
+
+    expect(check.scanned, ['|1|a= ssh-rsa AAAAonly']);
   });
 
   test('accepting appends exactly what was scanned, owner-only', () async {

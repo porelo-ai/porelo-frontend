@@ -65,7 +65,7 @@ Future<String> fingerprintOfPastedKey(String key, {RunHere? run}) async {
 Future<bool> sshIsSilent(String address, {RunHere? run}) async => !(await _scan(address, run)).answered;
 
 Future<({bool answered, String said})> _scan(String address, RunHere? run) async {
-  final scan = await scanHostKeys(run ?? runHere, address, anyKey: true);
+  final scan = await scanHostKeys(run ?? runHere, address);
   return (
     answered: scan.out.split('\n').any((line) => line.trim().isNotEmpty && !line.trimLeft().startsWith('#')),
     said: scan.err,

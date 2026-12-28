@@ -50,24 +50,24 @@ void main() {
       expect(keyFileOf(asked).parent.existsSync(), isFalse);
     });
 
-    test('every type of key is asked for, and one the server lacks does not end it', () async {
+    test('a kind the server lacks is followed by the next, and none is asked for after the first key', () async {
       final asked = <String>[];
       final ran = await scanHostKeys(
         (program, arguments) async {
-          final types = arguments.singleWhere((each) => each.startsWith('HostKeyAlgorithms='));
-          asked.add(types);
+          final kinds = arguments.singleWhere((each) => each.startsWith('HostKeyAlgorithms='));
+          asked.add(kinds);
           expect(arguments, contains('HashKnownHosts=yes'));
-          if (types.contains('ed25519')) {
+          if (kinds.contains('ed25519')) {
             return (code: 255, out: '', err: 'Unable to negotiate: no matching host key type found.');
           }
-          noteTheKey(arguments, '|1|a=|b= ${types.contains('ecdsa') ? 'ecdsa-sha2-nistp256' : 'ssh-rsa'} AAAA');
+          noteTheKey(arguments, '|1|a=|b= ecdsa-sha2-nistp256 AAAA');
           return _denied;
         },
         'build.example.test',
         hashed: true,
       );
-      expect(asked, hasLength(3));
-      expect(ran.out, '|1|a=|b= ecdsa-sha2-nistp256 AAAA\n|1|a=|b= ssh-rsa AAAA\n');
+      expect(asked, [contains('=ssh-ed25519'), contains('=ecdsa-')]);
+      expect(ran.out, '|1|a=|b= ecdsa-sha2-nistp256 AAAA\n');
       expect(ran.code, 0);
     });
 
@@ -136,5 +136,58 @@ void main() {
       );
       expect(ran.out, 'ssh-keyscan -T 5 -t ed25519 -p 2222 -- 192.0.2.7');
     }
+  });
+
+  group('elsewhere, of a server with a key of some kinds,', () {
+    late List<String> asked;
+    Future<Ran> scan(Set<String> has, {List<String> known = const [], bool answers = true, bool older = false}) =>
+        scanHostKeys(
+          (program, arguments) async {
+            final kind = arguments[arguments.indexOf('-t') + 1];
+            asked.add(kind);
+            if (!answers) return (code: 1, out: '', err: '192.0.2.7: Connection closed by remote host\n');
+            const version = '# 192.0.2.7:22 SSH-2.0-OpenSSH_10.2\n';
+            return has.contains(kind)
+                ? (code: 0, out: '${version}192.0.2.7 $kind AAAA\n', err: '')
+                : (code: 1, out: older ? '' : version, err: older ? version : '');
+          },
+          '192.0.2.7',
+          known: known,
+          on: Desk.of('linux', const {}),
+        );
+    setUp(() => asked = []);
+
+    // Harm: a server refuses the address after a few tries, as it counts every connection that logs nobody in.
+    test('one connection is made where it has an Ed25519 key', () async {
+      expect((await scan({'ed25519', 'ecdsa', 'rsa'})).out, contains('192.0.2.7 ed25519 AAAA'));
+      expect(asked, ['ed25519']);
+    });
+
+    // Harm: a server without an Ed25519 key can never be watched.
+    test('the other kinds are asked for where it has none', () async {
+      for (final older in [false, true]) {
+        asked.clear();
+        expect((await scan({'rsa'}, older: older)).out, contains('192.0.2.7 rsa AAAA'));
+        expect(asked, ['ed25519', 'ecdsa', 'rsa'], reason: older ? 'the version stands beside the errors' : null);
+      }
+    });
+
+    // Harm: a machine trusted by its RSA key is shown as one whose key changed.
+    test('the kind that is known already is asked for first', () async {
+      for (final (key, kind) in [
+        ('ssh-rsa AAAA', 'rsa'),
+        ('ecdsa-sha2-nistp256 AAAA', 'ecdsa'),
+        ('ssh-ed25519 AAAA', 'ed25519'),
+      ]) {
+        asked.clear();
+        await scan({'ed25519', 'ecdsa', 'rsa'}, known: [key]);
+        expect(asked, [kind]);
+      }
+    });
+
+    test('one that closes the connection is not asked again, and what it said stays', () async {
+      expect((await scan({}, answers: false)).err, contains('Connection closed by remote host'));
+      expect(asked, ['ed25519']);
+    });
   });
 }

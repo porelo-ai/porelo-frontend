@@ -8,6 +8,7 @@ import '../wire/limit_factors.dart';
 import 'host_key_scan.dart';
 import 'machines.dart';
 import 'owned_process.dart';
+import 'shown_text.dart' show oneLineShown;
 
 /// Runs a program and answers what it printed, the way [Process.run] does, with optional input.
 typedef RunWith = Future<ProcessResult> Function(List<String> command, {String? input});
@@ -42,6 +43,16 @@ class HostKeyCheck {
 
   /// What the person compares: one line per key, with its type and SHA256 fingerprint.
   final List<String> fingerprints;
+
+  /// Where the machine itself keeps the key shown, for a person to compare it on its console.
+  String get keyFile {
+    final kind = const {
+      'ed25519': 'ssh-ed25519',
+      'ecdsa': 'ecdsa-',
+      'rsa': 'ssh-rsa',
+    }.entries.where((each) => scanned.any((line) => line.contains(' ${each.value}'))).firstOrNull;
+    return '/etc/ssh/ssh_host_${kind?.key ?? 'ed25519'}_key.pub';
+  }
 
   /// Why nothing could be found, in words, or null.
   final String? problem;
@@ -195,6 +206,8 @@ class SshHostKeys implements HostKeys {
     // What is known for it, as (type, key) pairs, and where.
     final known = <String>{};
     final knownIn = <String>[];
+    // A marked line names an authority or a revoked key, not one the machine shows.
+    final shownBefore = <String>{};
     for (final file in files) {
       final found = await _run(<String>['ssh-keygen', '-F', host, '-f', file]);
       if (found.exitCode != 0) continue;
@@ -202,6 +215,7 @@ class SshHostKeys implements HostKeys {
       for (final line in '${found.stdout}'.split('\n')) {
         if (line.trim().isEmpty || line.startsWith('#')) continue;
         known.add(_keyOf(line));
+        if (!line.startsWith('@')) shownBefore.add(_keyOf(line));
       }
     }
     final scan = await scanHostKeys(
@@ -212,6 +226,8 @@ class SshHostKeys implements HostKeys {
       hostname,
       port: port,
       seconds: 10,
+      known: shownBefore,
+      allowed: {...?settings['hostkeyalgorithms']?.split(',')},
       hashed: true,
       on: _desk,
     );
@@ -223,11 +239,15 @@ class SshHostKeys implements HostKeys {
       return HostKeyCheck(destination: destination, host: host, known: true);
     }
     if (scanned.isEmpty) {
+      final program = _desk.isWindows ? 'ssh' : 'ssh-keyscan';
+      final said = scan.err.split('\n').where((line) => line.trim().isNotEmpty && !line.startsWith('#')).lastOrNull;
       return HostKeyCheck(
         destination: destination,
         host: host,
         known: false,
-        problem: 'No SSH host key came back from $host. Is it reachable, and is ssh running there?',
+        problem: said == null
+            ? 'No SSH host key came back from $host. Is it reachable, and is ssh running there?'
+            : 'No SSH host key came back from $host. $program said: ${oneLineShown(said.trim(), most: 200)}',
       );
     }
     final printed = await _run(<String>['ssh-keygen', '-l', '-f', '-'], input: '${scanned.join('\n')}\n');

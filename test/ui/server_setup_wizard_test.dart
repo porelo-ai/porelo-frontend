@@ -368,7 +368,7 @@ void main() {
 
     expect(find.textContaining('Step 3 of'), findsOneWidget);
     expect(find.text('Fetch the SSH host key, or paste it.'), findsWidgets);
-    expect(walk.server.scans.where((each) => each.contains('ed25519')), isEmpty, reason: 'nothing fetched by itself');
+    expect(walk.server.scans, hasLength(2), reason: 'one for each press of Next, and nothing fetched by itself');
     await _tap(tester, find.byKey(const Key('setup-fetch-key')));
     expect(
       find.descendant(of: find.byKey(const Key('setup-key-box')), matching: find.text(_fingerprint)),
