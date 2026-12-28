@@ -459,17 +459,43 @@ class Buffer {
     }
 
     // Ensure cursor is within the screen.
+    final oldCursorX = _cursorX;
     _cursorX = _cursorX.clamp(0, newWidth - 1);
     _cursorY = _cursorY.clamp(0, newHeight - 1);
 
     // 2. Adjust the width.
     if (newWidth != oldWidth) {
       if (terminal.reflowEnabled && !isAltBuffer) {
-        final reflowResult = reflow(lines, oldWidth, newWidth);
+        final top = max(0, lines.length - newHeight);
+        final topPlace = _TextPlace.of(lines.length, (i) => lines[i], oldWidth, top, 0);
+        final cursorPlace = _TextPlace.of(lines.length, (i) => lines[i],
+            oldWidth, top + _cursorY, oldCursorX);
+
+        final taken = Map<BufferLine, int>.identity();
+        final reflowResult = reflow(lines, oldWidth, newWidth, taken: taken);
+
+        // Empty rows below the cursor give way before a row above it scrolls
+        // out of sight.
+        final newTop = topPlace.locate(reflowResult, taken).$1;
+        final (cursorRow, cursorColumn) =
+            cursorPlace.locate(reflowResult, taken);
+        while (reflowResult.length > newTop + newHeight &&
+            reflowResult.length > cursorRow + 1 &&
+            reflowResult.last.getTrimmedLength(newWidth) == 0) {
+          reflowResult.removeLast();
+        }
 
         while (reflowResult.length < newHeight) {
           reflowResult.add(_newEmptyLine(newWidth));
         }
+
+        // The cursor stays at the text it stood at.
+        // Behind a full row it waits there, as it does when the row is written.
+        final full =
+            reflowResult[cursorRow].getTrimmedLength(newWidth) == newWidth;
+        _cursorX = min(cursorColumn, full ? newWidth : newWidth - 1);
+        _cursorY = (cursorRow - (reflowResult.length - newHeight))
+            .clamp(0, newHeight - 1);
 
         lines.replaceWith(reflowResult);
       } else {
@@ -602,5 +628,52 @@ class Buffer {
     }
 
     return builder.toString();
+  }
+}
+
+/// A place in the text of a buffer, which stays the same however wide its rows
+/// are: the count of the unwrapped line it is in, and its cell within that line.
+class _TextPlace {
+  const _TextPlace(this.line, this.offset);
+
+  factory _TextPlace.of(
+    int length,
+    BufferLine Function(int index) rowAt,
+    int width,
+    int row,
+    int column,
+  ) {
+    var line = -1;
+    var offset = 0;
+    for (var i = 0; i <= row && i < length; i++) {
+      if (i == 0 || !rowAt(i).isWrapped) {
+        line++;
+        offset = 0;
+      }
+      if (i < row) offset += rowAt(i).getTrimmedLength(width);
+    }
+    return _TextPlace(line, offset + column);
+  }
+
+  final int line;
+
+  final int offset;
+
+  /// The row and column of this place in [rows], of which each has [taken] so many cells of the text.
+  /// The column is the width of the row where the place is right behind a full one.
+  (int, int) locate(List<BufferLine> rows, Map<BufferLine, int> taken) {
+    var row = 0;
+    for (var at = 0; row < rows.length; row++) {
+      if (row > 0 && !rows[row].isWrapped) at++;
+      if (at == line) break;
+    }
+    var left = offset;
+    while (row + 1 < rows.length &&
+        rows[row + 1].isWrapped &&
+        left >= taken[rows[row]]!) {
+      left -= taken[rows[row]]!;
+      row++;
+    }
+    return (row, left);
   }
 }

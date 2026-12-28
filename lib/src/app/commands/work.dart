@@ -326,7 +326,8 @@ Command retrySilentMachine(Machine machine, FleetModel? fleet) => Command(
   run: () => unawaited(fleet?.connect()),
   unavailable: fleet == null
       ? notWatchedYet
-      : fleet.reachability == Reachability.connecting
+      // The window's own tries come every few seconds: the button stays as it is through them.
+      : fleet.reachability == Reachability.connecting && !fleet.triedAgainOnItsOwn
       ? 'the machine is still connecting'
       : null,
 );

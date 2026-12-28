@@ -24,6 +24,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Without an organization the button reads *Choose a Porelo organization…*, and the page and its dialogs speak of their own buttons and lists instead of terminal commands.
+- Setting Porelo up in WSL says what comes next, and the name of a WSL distribution on this computer is hinted at as one.
+- The dialog that gives a machine a forge token names the organization owner's token where only that one can be given.
+- *My cards & keys* says once that a card ended, and names the two people first where Windows and WSL hold different cards.
 - On the *Planning* board, *Move to…* of an issue under an archived story offers the states the issue can still enter, so it can be finished or rejected, and says why where no state is open. An issue's or story's attachments say which file is being added, saved or removed, and a file whose adding or removal is held is named.
 - Work started in a checkout goes back into that checkout once you approve it, under the branch Porelo names, and you push it from there. *New work* and the gate say where the work goes before you start or approve: the checkout's path or the forge's address. A checkout without an origin can be worked in too, and the subtrees of a checkout no longer ask for an address when their work goes back with it.
 - A start from a checkout lets you choose *Guarded* or *Online* for that one task, as `porelo task start --online` does. Guarded is preset. *Online* names the central forge each push goes to at once, without a review, before you start; a missing credential for the forge or SSH key to sign with is said with the command that helps.
@@ -254,6 +258,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The dialog that asks for a forge token no longer calls the organization private, and after an empty token the page says that none was given and offers *Try again*.
 - A change that got no answer keeps its id also where no token is given as it is asked again, so it is never made twice.
 - On Windows a connect to a server looks at its host key while the daemon is asked, no longer after it; the vault is still opened only once both are well.
+- A terminal made narrower keeps the beginning of a question in sight, and the cursor behind it.
+- The count of *Needs you* and the row of a machine that does not answer stay while the window tries it again.
+- Closing the window says that what runs on a machine that was not read is not known, where it said that nothing is running.
 - A task's terminal goes back in its output with a trackpad and with a wheel that a Mac hands on as short gestures, as from a remote desktop, where such a wheel moved nothing. At the oldest line the task's tmux holds, the wheel and the page keys go on into *Earlier output*, whose button is readable on the dark terminal. The line under the terminal says how to go back.
 - The links a task's program printed no longer take the terminal's height: *Links (n)* in the line under it opens a list with the addresses in full, the newest first, each to open in the browser or to copy.
 - On a Mac the app shows Porelo's icon, where it showed Flutter's.

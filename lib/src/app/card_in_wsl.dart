@@ -158,8 +158,10 @@ class CardInWsl extends ChangeNotifier with QuietAfterDispose {
       mine = await here.show();
     }
     if (mine.login != theirs.login || mine.fingerprint != theirs.fingerprint) {
-      return 'This is not the same card: Windows answers ${mine.login} with the key ${mine.fingerprint}, and '
-          '$distribution ${theirs.login} with the key ${theirs.fingerprint}.';
+      final difference = mine.login == theirs.login
+          ? 'The cards of ${mine.login} in Windows and in $distribution hold different keys.'
+          : "These are two people's cards: ${mine.login} in Windows, ${theirs.login} in $distribution.";
+      return '$difference\nKey in Windows: ${mine.fingerprint}\nKey in $distribution: ${theirs.fingerprint}';
     }
     if (_whyNotInUse(mine) case final why?) return why;
     _taken = (login: mine.login, fingerprint: mine.fingerprint);
@@ -177,7 +179,8 @@ class CardInWsl extends ChangeNotifier with QuietAfterDispose {
     if (mine.whyCardCannotSign case final why?) return why;
     final left = mine.daysLeft;
     if (left == null) return 'Windows does not say whether your card is still valid.';
-    if (left < 0) return 'Your card ended on ${mine.expires}. Renew it, and it works here too.';
+    // That it ended, and when, is said with the renewal of the card.
+    if (left < 0) return 'Once your card is renewed, it works here too.';
     return mine.agent == AgentState.holds ? null : _whyNot(mine.agent, mine.fingerprint);
   }
 

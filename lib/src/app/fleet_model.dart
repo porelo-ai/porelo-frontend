@@ -308,6 +308,10 @@ class FleetModel extends ChangeNotifier {
   bool get away => _away;
   bool _away = false;
 
+  /// Whether the window tries it again by itself now, after it went away.
+  bool get triedAgainOnItsOwn => _reachability == Reachability.connecting && _away && _triesOnItsOwn;
+  bool _triesOnItsOwn = false;
+
   String _status = 'Starting up.';
   bool _busy = false;
   bool _live = false;
@@ -485,6 +489,7 @@ class FleetModel extends ChangeNotifier {
   Future<void> connect({bool onItsOwn = false}) async {
     if (noProject) return _say('$noProjectYet: this server has no daemon until a project is put on it.');
     if (!onItsOwn) _askedTry = true;
+    _triesOnItsOwn = onItsOwn;
     _reachability = Reachability.connecting;
     _listRead = false;
     _opening = true;

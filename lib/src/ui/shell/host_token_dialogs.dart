@@ -20,7 +20,10 @@ Future<void> showHostTokenPage(
   context: context,
   builder: (context) => AlertDialog(
     key: const Key('organization.tokenPage'),
-    title: Text('Give $host your $forge token, once'),
+    title: ListenableBuilder(
+      listenable: step,
+      builder: (context, _) => Text(giveTokenTitle(host, forge, theOwners: step.onlyTyped)),
+    ),
     content: SizedBox(
       width: Sizes.dialog,
       child: SingleChildScrollView(

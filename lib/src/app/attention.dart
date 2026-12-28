@@ -455,13 +455,19 @@ class Attention extends ChangeNotifier {
     for (final host in tokens) {
       yield AttentionRow(AttentionKind.token, 'token $host', host, host);
     }
-    // Connecting is still being read; a settled refusal or a token wait is what asks for a person.
+    // A first connecting is still being read; a settled refusal or a token wait is what asks for a person.
     for (final (:machine, :fleet) in [
       for (final each in silent)
-        if (_fleet(each) case final fleet?
-            when fleet.reachability != Reachability.connecting && !tokens.contains(each.hostCard?.name))
+        if (_fleet(each) case final fleet? when _settled(fleet) && !tokens.contains(each.hostCard?.name))
           (machine: each, fleet: fleet),
     ]) {
+      // Tried again: it stands as the last try left it until this one ends.
+      if (fleet.reachability == Reachability.connecting) {
+        if (_lastRows['silent ${machine.name}'] case final last?) {
+          yield last;
+          continue;
+        }
+      }
       final what = switch (fleet.reachability) {
         _ when notConnectedYet(machine) => 'You have not connected to this machine yet',
         Reachability.connecting => 'This machine is still connecting, so nothing is known yet',
@@ -999,13 +1005,17 @@ class Attention extends ChangeNotifier {
   /// Whether every machine in the Work scope has a current list, including an empty scope.
   bool workRead({Machine? onlyMachine}) {
     final scope = onlyMachine == null ? machinesOnce : [onlyMachine];
-    return scope.every(
-      (machine) =>
-          _machines.all.contains(machine) &&
-          _fleet(machine)?.reachability == Reachability.connected &&
-          _fleet(machine)!.listRead,
-    );
+    return scope.every((machine) => _machines.all.contains(machine) && _workIsRead(machine));
   }
+
+  bool _workIsRead(Machine machine) =>
+      _fleet(machine)?.reachability == Reachability.connected && _fleet(machine)!.listRead;
+
+  /// The machines whose work is not known now, by name: not answering, or their list not read yet.
+  List<String> get workUnread => [
+    for (final machine in machinesOnce)
+      if (!_workIsRead(machine)) machine.name,
+  ];
 
   /// The whole Work total; a filter never changes it and an incomplete read has no total.
   int? get workCount => workRead() ? tiles.length : null;
@@ -1019,11 +1029,15 @@ class Attention extends ChangeNotifier {
   /// Whether every machine has either supplied a list or reported why it cannot answer.
   bool get machinesRead => machinesOnce.every(
     (machine) => switch (_fleet(machine)?.reachability) {
-      null || Reachability.connecting => false,
+      null => false,
+      Reachability.connecting => _settled(_fleet(machine)!),
       Reachability.connected => _fleet(machine)!.listRead,
       Reachability.unreachable || Reachability.incompatible => true,
     },
   );
+
+  /// Whether [fleet] answered or failed to: one tried again after it went away keeps that standing until the try ends.
+  static bool _settled(FleetModel fleet) => fleet.reachability != Reachability.connecting || fleet.away;
 
   /// Visible waiting rows always count; an incomplete empty read is not a known zero.
   int? get needingCount => needingSomebody > 0 || needsRead ? needingSomebody : null;

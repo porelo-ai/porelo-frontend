@@ -579,6 +579,7 @@ class _ShellState extends State<Shell> {
         context,
         running: running,
         waiting: waiting,
+        unread: _wiring.attention.workUnread,
         preparing: _wiring.hostRuns.preparing.map((run) => run.project).toList(),
         continuingSetup: [
           for (final run in _wiring.hostRuns.preparing)

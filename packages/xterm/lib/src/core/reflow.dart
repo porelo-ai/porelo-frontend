@@ -53,7 +53,10 @@ class _LineReflow {
 
   final int newWidth;
 
-  _LineReflow(this.oldWidth, this.newWidth);
+  /// How many cells of the text each row took, its empty ones included.
+  final Map<BufferLine, int> taken;
+
+  _LineReflow(this.oldWidth, this.newWidth, this.taken);
 
   final _lines = <BufferLine>[];
 
@@ -66,6 +69,7 @@ class _LineReflow {
 
     // A fast path for empty lines
     if (trimmedLength == 0) {
+      taken[line] = 0;
       _lines.add(line);
       return;
     }
@@ -82,9 +86,12 @@ class _LineReflow {
       _builder.setBuffer(line, trimmedLength);
     } else {
       _lines.add(line);
+      taken[line] = trimmedLength;
 
       if (trimmedLength > newWidth) {
-        if (line.getWidth(newWidth - 1) == 2) {
+        final wide = line.getWidth(newWidth - 1) == 2;
+        taken[line] = wide ? newWidth - 1 : newWidth;
+        if (wide) {
           _addPart(line, from: newWidth - 1, to: trimmedLength);
         } else {
           _addPart(line, from: newWidth, to: trimmedLength);
@@ -137,7 +144,7 @@ class _LineReflow {
 
       // Create a new line if the buffer is filled up.
       if (lineFilled) {
-        _lines.add(_builder.take(wrapped: _lines.isNotEmpty));
+        _take();
       }
     }
 
@@ -153,24 +160,33 @@ class _LineReflow {
   /// Finalizes the reflow operation and returns the result.
   List<BufferLine> finish() {
     if (_builder.isNotEmpty) {
-      _lines.add(_builder.take(wrapped: _lines.isNotEmpty));
+      _take();
     }
 
     return _lines;
+  }
+
+  void _take() {
+    final length = _builder.length;
+    final line = _builder.take(wrapped: _lines.isNotEmpty);
+    taken[line] = length;
+    _lines.add(line);
   }
 }
 
 List<BufferLine> reflow(
   IndexAwareCircularBuffer<BufferLine> lines,
   int oldWidth,
-  int newWidth,
-) {
+  int newWidth, {
+  Map<BufferLine, int>? taken,
+}) {
+  final took = taken ?? Map<BufferLine, int>.identity();
   final result = <BufferLine>[];
 
   for (var i = 0; i < lines.length; i++) {
     final line = lines[i];
 
-    final reflow = _LineReflow(oldWidth, newWidth);
+    final reflow = _LineReflow(oldWidth, newWidth, took);
 
     reflow.add(line);
 

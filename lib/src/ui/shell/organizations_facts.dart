@@ -81,7 +81,12 @@ class OrganizationsFacts extends StatelessWidget {
             ),
           (
             label: 'Working in',
-            value: view?.name ?? 'None read — ${organization?.problem ?? 'no organization is configured'}',
+            value:
+                view?.name ??
+                'None read — ${switch (organization) {
+                  Organization(noOrganization: true) => 'this computer reads no Porelo organization yet.',
+                  _ => organization?.problem ?? 'no organization is configured',
+                }}',
             known: view != null,
           ),
           (

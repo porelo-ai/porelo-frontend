@@ -74,6 +74,11 @@ class TokenSourceAnswer {
   };
 }
 
+/// The title of what gives [host] a token of [forge]: the person's, or [theOwners] where only the organization owner's
+/// will do.
+String giveTokenTitle(String host, String forge, {required bool theOwners}) =>
+    "Give $host ${theOwners ? "the organization owner's" : 'your'} $forge token, once";
+
 /// Why this computer's Porelo-Vault could not be asked, in words; thrown, never read as an empty vault.
 class DeclarationsUnread implements Exception {
   /// Keeps why.
@@ -281,6 +286,9 @@ class HostTokenStep extends ChangeNotifier with QuietAfterDispose {
 
   /// The first source that holds a token, which is offered.
   TokenSourceAnswer? get offered => _answers?.where((each) => each.state == TokenSourceState.found).firstOrNull;
+
+  /// Whether only the organization owner's own token is left to give, typed by them.
+  bool get onlyTyped => offered?.source == TokenSource.typed;
 
   /// Why no source was asked: files of an earlier setup in the way are said as that, since the machine itself may answer
   /// and what stops it lies on this computer; anything else as the machine not reached.

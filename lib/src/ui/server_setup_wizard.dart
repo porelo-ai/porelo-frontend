@@ -806,7 +806,11 @@ class HostTokenPanel extends StatelessWidget {
                           Text('Handing the token to ${step.host}…'),
                           colour: Theme.of(context).colorScheme.onPrimary,
                         )
-                      : Text('Give it the token from ${offered.name.toLowerCase()}'),
+                      : Text(
+                          step.onlyTyped
+                              ? "Type the owner's token…"
+                              : 'Give it the token from ${offered.name.toLowerCase()}',
+                        ),
                 ),
               OutlinedButton(
                 key: const Key('token-ask-again'),

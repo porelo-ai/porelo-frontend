@@ -189,7 +189,7 @@ void main() {
       ('another key', _card(fingerprint: _otherKey), _otherKey),
       ('a revoked key', _card(revoked: true), 'revoked'),
       ('a refused card', _card(refused: 'bad signature'), 'bad signature'),
-      ('an ended card', _card(daysLeft: -2), 'ended'),
+      ('an ended card', _card(daysLeft: -2), 'renewed'),
       ('a card of unknown days', _card(daysLeft: null), 'does not say whether'),
       ('a key taken out of the agent', _card(agent: 'not-held'), 'Open the KeePassXC database'),
     ]) {
@@ -460,6 +460,30 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('You work here as alice, with the same card as in Ubuntu.'), findsOneWidget);
       expect(find.text('Alice Example (alice)'), findsOneWidget);
+    });
+
+    // Harm: the same date and the same fault stand on the page twice, and the person looks for a second card.
+    testWidgets('that the card ended is said once, where it is renewed', (tester) async {
+      final computer = _Computer()..setUpKeeps = _card(daysLeft: -2);
+      await open(tester, computer);
+      await tester.tap(find.text('Use my card here'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('identity-wsl-problem')), findsOneWidget);
+      expect(find.textContaining('ended'), findsOneWidget);
+      expect(find.text('Renew my card'), findsOneWidget);
+    });
+
+    // Harm: two long fingerprints in one sentence hide that the cards are two people's.
+    testWidgets('two different cards name the two people first, and each key on a line of its own', (tester) async {
+      final computer = _Computer()..setUpKeeps = _card(login: 'bob', fingerprint: _otherKey);
+      await open(tester, computer);
+      await tester.tap(find.text('Use my card here'));
+      await tester.pumpAndSettle();
+      final lines = tester.widget<Text>(find.byKey(const Key('identity-wsl-problem'))).data!.split('\n');
+      expect(lines, hasLength(3));
+      expect(lines[0], allOf(contains('bob'), contains('alice'), isNot(contains('SHA256'))));
+      expect(lines[1], allOf(contains('Windows'), endsWith(_otherKey)));
+      expect(lines[2], allOf(contains('Ubuntu'), endsWith(_key)));
     });
 
     // Harm: the key goes out of the agent during the press, the card is kept, and nothing on the page goes on.

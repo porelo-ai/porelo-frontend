@@ -5,11 +5,13 @@ import '../app/host_runs.dart' show HostRuns;
 import 'dialog_scroll.dart';
 import 'tokens.dart';
 
-/// Asks before leaving, naming what carries on without the window.
+/// Asks before leaving, naming what carries on without the window. What runs on the machines of [unread] is not known,
+/// and is said so.
 Future<bool> confirmQuit(
   BuildContext context, {
   required List<String> running,
   required int waiting,
+  List<String> unread = const [],
   List<String> preparing = const [],
   List<String> continuingSetup = const [],
   List<String> keepingIdentities = const [],
@@ -33,7 +35,10 @@ Future<bool> confirmQuit(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: <Widget>[
                       Text(
-                        running.isEmpty
+                        running.isEmpty && unread.isNotEmpty
+                            ? 'What runs on ${_listed(unread)} is not known: ${_notRead(unread)}.'
+                                  '${preparing.isEmpty && keepingIdentities.isEmpty ? ' Closing this changes nothing on any machine.' : ''}'
+                            : running.isEmpty
                             ? preparing.isEmpty && keepingIdentities.isEmpty
                                   ? 'Nothing is running. Closing this changes nothing on any machine.'
                                   : 'No work is running.'
@@ -46,6 +51,11 @@ Future<bool> confirmQuit(
                           Padding(
                             padding: const EdgeInsets.only(left: Space.normal, top: Space.tight),
                             child: Text(task, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
+                          ),
+                        if (unread.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: Space.normal),
+                            child: Text('What else runs on ${_listed(unread)} is not known: ${_notRead(unread)}.'),
                           ),
                       ],
                       if (preparing.isNotEmpty)
@@ -131,6 +141,11 @@ Future<bool> confirmQuit(
       },
     ) ??
     false;
+
+String _notRead(List<String> machines) => machines.length == 1 ? 'it was not read' : 'they were not read';
+
+String _listed(List<String> names) =>
+    names.length < 2 ? names.join() : '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
 
 /// Says a newer build has been installed underneath, and offers to restart into it.
 ///
