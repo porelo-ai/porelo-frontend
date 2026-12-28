@@ -3,9 +3,11 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/app/identity.dart';
 import 'package:porelo_frontend/src/app/machine_setup.dart';
 import 'package:porelo_frontend/src/app/setup_run.dart';
 
+import '../support/persons_card.dart';
 import '../support/tresorit_fixture.dart';
 
 /// A machine whose root answers when told to, so what a run says *while* it waits can be read.
@@ -210,24 +212,20 @@ void main() {
 
   // Harm: a draft must not import an old machine key or persist private identity material.
   test('a person identity is kept only as a public agent reference', () async {
-    final public = File('${home.path}/person.pub')..writeAsStringSync('public fixture');
     Map<String, Object?>? kept;
     final run = SetupRun(
       name: 'build machine',
       workUser: 'agent',
-      setup: MachineSetup(
-        home: home.path,
-        personIdentity: () async => PersonAgentIdentity(
-          publicKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
-          publicFile: public.path,
-        ),
-      ),
+      setup: MachineSetup(home: home.path),
+      card: Identity(run: showingCard(personsCard)).show,
       remember: (draft) async {
         kept = draft;
       },
     );
     await run.useIdentity();
-    expect(kept?['kept'], public.path);
+    final public = '${home.path}/.ssh/porelo-person-${'a' * 16}.pub';
+    expect(kept?['kept'], public);
+    expect(File(public).readAsStringSync(), '${personsCard['key']}\n');
     expect(kept?['personIdentity'], isTrue);
     expect(kept.toString(), isNot(contains('PRIVATE')));
     run.dispose();
@@ -248,6 +246,23 @@ void main() {
     expect(run.step, SetupStep.where, reason: 'a run not prepared went past root logging in');
     expect(run.host, '203.0.113.10');
     expect(run.loggedInTo, isNull);
+  });
+
+  // Harm: a setup stopped after the script ran is continued where root is needed and has not logged in, and never ends.
+  test('a run stopped after the machine was prepared logs root in again too', () {
+    final key = File('${home.path}/porelo-x')..writeAsStringSync('key');
+    final run = SetupRun.fromStored(<String, Object?>{
+      'name': 'x',
+      'workUser': 'agent',
+      'personIdentity': true,
+      'step': 'vault',
+      'kept': key.path,
+      'host': '203.0.113.10',
+      'prepared': true,
+    }, setup: MachineSetup(home: home.path))!;
+
+    expect(run.step, SetupStep.where);
+    expect(run.prepared, isTrue);
   });
 
   test('a kept key that is gone sends the run back to the key', () {

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:porelo_host/porelo_host.dart' show checkedEd25519;
 
 import 'machines.dart';
@@ -9,6 +10,10 @@ import 'owned_process.dart';
 import 'connections.dart';
 
 import 'host_keys.dart';
+import 'identity.dart';
+import 'porelo_setup.dart' show poreloDebRepository;
+import 'product.dart' show windowTakesSnapshots;
+import 'run_porelo.dart' show PoreloNotStarted;
 import 'settings.dart';
 
 import 'package:porelo_frontend/src/app/desk.dart';
@@ -31,7 +36,6 @@ class PersonAgentIdentity {
 class MachineSetup {
   /// Constructor, optionally with what runs or starts a program, whose home `~/.ssh` is in, and the desk.
   MachineSetup({
-    this.personIdentity,
     RunWith? run,
     String? home,
     Desk? on,
@@ -41,32 +45,49 @@ class MachineSetup {
        _desk = on ?? desk,
        _home = home ?? (on ?? desk).home;
 
-  /// The verified person identity boundary, absent until Core supplies it.
-  final Future<PersonAgentIdentity> Function()? personIdentity;
-
-  /// Reads the current identity without generating or importing private keys.
-  Future<PersonAgentIdentity> identityFromAgent() async {
-    final PersonAgentIdentity? identity;
+  /// The person's own key, as [card] names it and their SSH agent holds it, with a file of its public half for ssh to
+  /// choose it in the agent by; no private key is made or read here.
+  Future<PersonAgentIdentity> identityFromAgent(Future<IdentityCard> Function()? card) async {
+    const place = '“My cards & keys”';
+    if (card == null) throw const MachineSetupFailed('This window cannot read your card.');
+    final IdentityCard mine;
     try {
-      identity = await personIdentity?.call();
+      mine = await card();
+    } on NoIdentity {
+      throw const MachineSetupFailed(
+        'You have no card on this computer yet. Make it under $place, then use your identity here.',
+      );
+    } on IdentityRefused catch (refused) {
+      throw MachineSetupFailed('${refused.words} $place shows your card.');
+    } on PoreloNotStarted catch (failed) {
+      throw MachineSetupFailed(failed.words);
     } on Exception {
-      throw const MachineSetupFailed(
-        'The verified person identity could not be read. Unlock your key and refresh Core identity.',
-      );
+      throw const MachineSetupFailed('Your card could not be read. Look at it under $place.');
     }
-    if (identity == null ||
-        !identity.publicFile.startsWith('/') ||
-        RegExp(r'[\r\n\x00]').hasMatch(identity.publicFile)) {
-      throw const MachineSetupFailed(
-        'The verified person identity is not available. Unlock your key and refresh Core identity.',
-      );
-    }
+    if (mine.whyKeyUnusable case final why?) throw MachineSetupFailed('$why $place shows whether your key is ready.');
     try {
-      checkedEd25519(identity.publicKey);
+      checkedEd25519(mine.key);
     } on FormatException {
-      throw const MachineSetupFailed('Core did not supply a valid public identity.');
+      throw const MachineSetupFailed('The key of your card is not one that ssh can use here.');
     }
-    return identity;
+    return PersonAgentIdentity(publicKey: mine.key, publicFile: await _publicFileOf(mine));
+  }
+
+  /// Named after the key, so a later key leaves the machines set up with this one as they are.
+  Future<String> _publicFileOf(IdentityCard card) async {
+    final name = card.fingerprint.replaceFirst('SHA256:', '').replaceAll(RegExp('[^A-Za-z0-9]'), '');
+    final file = File('$sshDirectory/porelo-person-${name.length > 16 ? name.substring(0, 16) : name}.pub');
+    try {
+      if (!file.parent.existsSync()) {
+        file.parent.createSync(recursive: true);
+        await _keepPrivate(file.parent.path, directory: true);
+      }
+      file.writeAsStringSync('${card.key}\n', flush: true);
+      await _keepPrivate(file.path);
+    } on FileSystemException catch (failed) {
+      throw MachineSetupFailed('Your public key could not be written to ${file.path}: ${failed.osError?.message}');
+    }
+    return file.path;
   }
 
   /// How long one command on a machine may run before it is ended, a setup script's installs included.
@@ -95,21 +116,31 @@ class MachineSetup {
     return result;
   }
 
-  /// Where Porelo publishes its setup script, for a machine that has nothing installed yet.
-  static const String setupScript = 'https://fuinorg.jfrog.io/artifactory/porelo-dist-deb/setup/porelo-setup-latest.sh';
-
   /// Fetches Porelo's setup script onto the machine, where every later step runs it from. It lands
-  /// in root's own directory and replaces the old one whole, so nothing but root changes it there,
-  /// and it says the SHA-256 of what it fetched: [prepare] runs it only while it is still that.
-  static String _fetch() =>
+  /// in root's own directory and replaces the old one whole, so nothing but root changes it there.
+  ///
+  /// The script is the one of the version it installs, since another one's checks refuse a good machine: the newest of
+  /// `snapshots` as its index lists it, and for `releases` the one published as the latest.
+  @visibleForTesting
+  static String fetch({required bool snapshots}) =>
       '''set -e
 f=/root/porelo-setup.sh
-t=\$(mktemp /root/porelo-setup.XXXXXX)
-if command -v curl >/dev/null 2>&1; then curl -fsSL -o "\$t" '$setupScript'
-else wget -qO "\$t" '$setupScript'; fi
+get() { if command -v curl >/dev/null 2>&1; then curl -fsSL "\$1"; else wget -qO- "\$1"; fi; }
+${snapshots ? _newestSnapshot : 'v=latest\n'}t=\$(mktemp /root/porelo-setup.XXXXXX)
+get "$poreloDebRepository/setup/porelo-setup-\$v.sh" > "\$t"
 mv -f "\$t" "\$f"
-printf 'The script shown has the SHA-256 %s.\\n' "\$(sha256sum "\$f" | cut -d' ' -f1)"
 ''';
+
+  static const String _newestSnapshot =
+      '''case \$(uname -m) in aarch64) a=arm64 ;; *) a=amd64 ;; esac
+i=\$(get "$poreloDebRepository/dists/snapshots/main/binary-\$a/Packages")
+v=\$(printf '%s\\n' "\$i" | awk '/^Package: /{p=\$2} /^Version: [0-9A-Za-z.~+-]+\$/&&p=="porelo"{print \$2}' | sort -V | tail -n 1)
+[ -n "\$v" ] || { echo 'The package repository names no snapshot of Porelo.' >&2; exit 1; }
+''';
+
+  /// Says the SHA-256 of the script fetched: [prepare] runs it only while it is still that.
+  static const String _sayDigest =
+      '''printf 'The script shown has the SHA-256 %s.\\n' "\$(sha256sum "\$f" | cut -d' ' -f1)"\n''';
 
   /// The SHA-256 [show]'s output says the fetched script has, or null where it says none.
   static String? digestIn(String shown) =>
@@ -120,14 +151,15 @@ printf 'The script shown has the SHA-256 %s.\\n' "\$(sha256sum "\$f" | cut -d' '
 
   /// Fetches the script and asks it what this machine could install, installing nothing: the
   /// machine's own package source is the catalog, never this interface — Porelo's answer,
-  /// since a client that named a repository would name one the machine does not trust.
-  static String listInstallable() => '${_fetch()}bash "\$f" --list --json\n';
+  /// since a client that named a repository would name one the machine does not trust. Its JSON is all there is on
+  /// standard output, as [installableIn] reads it.
+  static String listInstallable() => '${fetch(snapshots: windowTakesSnapshots())}bash "\$f" --list --json$_channel\n';
 
   /// Prints every command the setup script would run for [user] and the chosen [packages],
   /// running none. **What the person reads is the script's own `--show`**, not a summary written
   /// here.
   static String show(String user, Iterable<String> packages) =>
-      '${_fetch()}bash "\$f" ${_arguments(user, packages)} --show\n';
+      '${fetch(snapshots: windowTakesSnapshots())}${_sayDigest}bash "\$f" ${_arguments(user, packages)} --show\n';
 
   /// Runs the setup script fetched by [show]: it creates [user] and installs Porelo and [packages].
   /// **Exactly the bytes shown run**: the script is checked against the SHA-256 [show] said, and
@@ -149,10 +181,14 @@ printf 'The script shown has the SHA-256 %s.\\n' "\$(sha256sum "\$f" | cut -d' '
       if (!isPackageName(each)) throw MachineSetupFailed('"$each" cannot be a package name.');
     }
     return <String>[
-      '--user ${quoteForAShell(user)}',
-      for (final each in packages) '--with ${quoteForAShell(each)}',
-    ].join(' ');
+          '--user ${quoteForAShell(user)}',
+          for (final each in packages) '--with ${quoteForAShell(each)}',
+        ].join(' ') +
+        _channel;
   }
+
+  /// The channel the window itself comes from, for a daemon that speaks what this window speaks.
+  static String get _channel => windowTakesSnapshots() ? ' --distribution snapshots' : '';
 
   /// What `--list --json` answered: one entry per package this machine could have.
   static List<InstallablePackage> installableIn(String json) {
@@ -386,7 +422,7 @@ systemctl reload ssh 2>/dev/null || systemctl reload sshd
         'Host $alias\n'
         '    HostName $host\n'
         '    User $user\n'
-        '    IdentityFile $keyFile\n'
+        '    IdentityFile ${keyFile.contains(' ') ? '"$keyFile"' : keyFile}\n'
         '    IdentitiesOnly yes\n'
         '    ForwardAgent no\n';
     final directory = Directory(sshDirectory);
@@ -423,10 +459,10 @@ systemctl reload ssh 2>/dev/null || systemctl reload sshd
     if (!config.existsSync()) return null;
     final written = RegExp(
       '^Host ${RegExp.escape(alias)}\n    HostName \\S+\n    User \\S+\n'
-      '    IdentityFile (\\S+)\n    IdentitiesOnly yes\n(?:    ForwardAgent no\n)?',
+      '    IdentityFile ("[^"\n]+"|\\S+)\n    IdentitiesOnly yes\n(?:    ForwardAgent no\n)?',
       multiLine: true,
     ).firstMatch(config.readAsStringSync());
-    return written == null ? null : (entry: written.group(0)!, keyFile: written.group(1)!);
+    return written == null ? null : (entry: written.group(0)!, keyFile: written.group(1)!.replaceAll('"', ''));
   }
 
   /// Whether a `Host` entry other than [alias]'s names [keyFile], so deleting it would break that.
@@ -434,7 +470,7 @@ systemctl reload ssh 2>/dev/null || systemctl reload sshd
     final config = File('$sshDirectory/config');
     if (!config.existsSync()) return false;
     final others = config.readAsStringSync().replaceFirst(entryWrittenFor(alias)?.entry ?? '', '');
-    return RegExp('^\\s*IdentityFile\\s+${RegExp.escape(keyFile)}\\s*\$', multiLine: true).hasMatch(others);
+    return RegExp('^\\s*IdentityFile\\s+"?${RegExp.escape(keyFile)}"?\\s*\$', multiLine: true).hasMatch(others);
   }
 
   /// Takes the entry [addHostEntry] wrote for [alias] out of `~/.ssh/config`, and nothing else.

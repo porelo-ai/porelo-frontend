@@ -4,5 +4,5 @@ import '../support/world.dart';
 
 /// Usage: the setup script was shown for {'builder'}
 Future<void> theSetupScriptWasShownFor(WidgetTester tester, String user) async {
-  expect(World.setup.asRootRan.last, contains("--user $user --show"));
+  expect(World.setup.asRootRan.last, contains("--user $user --distribution snapshots --show"));
 }

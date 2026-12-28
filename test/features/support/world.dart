@@ -63,7 +63,7 @@ import 'package:porelo_frontend/src/app/operations.dart';
 import 'package:porelo_frontend/src/app/host_access.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
-import 'package:porelo_frontend/src/app/identity.dart' show IdentityModel;
+import 'package:porelo_frontend/src/app/identity.dart' show IdentityCard, IdentityModel;
 import 'package:porelo_frontend/src/app/run_porelo.dart' show runPorelo;
 import 'package:porelo_frontend/src/ui/porelo_app.dart';
 import 'package:porelo_frontend/src/ui/start_work_view.dart' show StartWorkDialog;
@@ -5812,7 +5812,9 @@ class FakeMachineSetup extends MachineSetup {
   FakeMachineSetup(this.home) : super(home: home.path, run: _atOnce);
 
   @override
-  Future<PersonAgentIdentity> identityFromAgent() async {
+  Future<PersonAgentIdentity> identityFromAgent(Future<IdentityCard> Function()? card) async {
+    // A window that shows a card takes its key as the real one does; the others are about later steps.
+    if (card != null) return super.identityFromAgent(card);
     const key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
     final file = File('${home.path}/.ssh/person.pub');
     file.parent.createSync(recursive: true);

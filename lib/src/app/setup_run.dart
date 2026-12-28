@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import 'connection_trial.dart';
 import 'connections.dart';
 import 'host_keys.dart';
+import 'identity.dart' show IdentityCard;
 import 'machine_setup.dart';
 import 'machines.dart';
 import 'settings.dart';
@@ -67,6 +68,7 @@ class SetupRun extends ChangeNotifier {
     required this.name,
     required this.workUser,
     required this.setup,
+    this.card,
     this.addingAUser = false,
     this.hostKeys,
     this.trying,
@@ -80,6 +82,7 @@ class SetupRun extends ChangeNotifier {
   static SetupRun? fromStored(
     Map<String, Object?> stored, {
     required MachineSetup setup,
+    Future<IdentityCard> Function()? card,
     HostKeys? hostKeys,
     Future<Trial> Function(Machine machine)? trying,
     Future<void> Function(Map<String, Object?>? draft)? remember,
@@ -92,6 +95,7 @@ class SetupRun extends ChangeNotifier {
       name: text('name'),
       workUser: text('workUser'),
       setup: setup,
+      card: card,
       addingAUser: stored['addingAUser'] == true,
       hostKeys: hostKeys,
       trying: trying,
@@ -118,9 +122,9 @@ class SetupRun extends ChangeNotifier {
     if (chosen is List) run.chosen.addAll(chosen.whereType<String>().where(MachineSetup.isPackageName));
     final step = SetupStep.values.where((each) => each.name == text('step')).firstOrNull;
     run.step = run.kept == null ? SetupStep.key : (step ?? SetupStep.key);
-    // Root has to log in again after a pause; that is cheap, and proves the key still works.
-    if (run.step.index > SetupStep.where.index && !run.prepared) run.step = SetupStep.where;
-    if (run.step.index > SetupStep.reach.index) run.step = SetupStep.reach;
+    // Root has to log in again after a pause; that is cheap, proves the key still works, and reaching a machine prepared
+    // already needs it too.
+    if (run.step.index > SetupStep.where.index) run.step = SetupStep.where;
     return run;
   }
 
@@ -135,6 +139,9 @@ class SetupRun extends ChangeNotifier {
 
   /// Makes and checks the key, and runs commands there.
   final MachineSetup setup;
+
+  /// Reads the person's card, whose key logs in everywhere here.
+  final Future<IdentityCard> Function()? card;
 
   /// Confirms the host key before the first login, or null where nothing can.
   final HostKeys? hostKeys;
@@ -326,7 +333,7 @@ class SetupRun extends ChangeNotifier {
 
   /// Uses the person's verified public identity through the local SSH agent.
   Future<void> useIdentity() => _doing('Checking your person identity…', () async {
-    final identity = await setup.identityFromAgent();
+    final identity = await setup.identityFromAgent(card);
     publicKey = identity.publicKey;
     kept = identity.publicFile;
     keyFile = identity.publicFile;
@@ -398,7 +405,7 @@ class SetupRun extends ChangeNotifier {
   /// Reaches the work account using the person's existing agent identity.
   Future<void> reach() => _doing('Setting it up for $workUser and connecting…', () async {
     log.clear();
-    final identity = await setup.identityFromAgent();
+    final identity = await setup.identityFromAgent(card);
     final userKey = identity.publicFile;
     userPublicKey = identity.publicKey;
     final allowed = await setup.asRoot(loggedInTo!, kept!, MachineSetup.authorize(workUser, userPublicKey));

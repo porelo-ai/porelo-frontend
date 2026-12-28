@@ -250,6 +250,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The wizard for *A new machine* goes through to a connected machine again; before, four faults stopped it. It refused every person at its first step, since the window never gave it their card: it now logs in with your card's key, and says whether the card or the key in the SSH agent is missing and where to mend it. It could not read what the server can install, since a line of its own stood before that answer. It installed Porelo from the releases also for a window of the snapshots, and that daemon did not answer the window. And it prepared the server with the last release's script, which refused a server for a program Porelo no longer needs.
+- An unfinished setup of a new machine is continued also once its script has run; before, connecting it then failed.
+- Where the path of your home holds a blank, the entry that wizard writes into your SSH configuration is one ssh can read.
 - *Central forges* lists every forge the machine shown has a credential for, also where an adapter of the same name on another machine serves something else.
 - On Windows and macOS, of two starts of the window at the same moment one takes charge and the other brings it to the front; before, both opened. A window that closes no longer removes the port file of another.
 - Where the path of your `known_hosts` holds a blank, as in `C:/Users/Max Muster/.ssh/known_hosts`, a machine's key is looked up in that file and an accepted one is written to it, no longer to a file named after the part before the blank.

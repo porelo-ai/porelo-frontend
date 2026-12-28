@@ -7,6 +7,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/machine_setup.dart';
+import 'package:porelo_frontend/src/app/product.dart';
 import 'package:porelo_frontend/src/app/setup_run.dart';
 
 /// Against the real `ssh-keygen`: the pair it makes, and the check that two pasted halves belong
@@ -86,19 +87,78 @@ void main() {
   });
 
   // Harm: Core diagnostics must not expose secrets in the setup transcript.
-  test('person identity dependency diagnostics are sanitized', () async {
-    final machine = MachineSetup(personIdentity: () async => throw const FormatException('sensitive-fixture'));
+  test('a card that cannot be read is refused without what was said', () async {
     await expectLater(
-      machine.identityFromAgent(),
-      throwsA(
-        isA<MachineSetupFailed>().having(
-          (error) => error.toString(),
-          'public refusal',
-          isNot(contains('sensitive-fixture')),
-        ),
-      ),
+      setup.identityFromAgent(() async => throw const FormatException('sensitive-fixture')),
+      throwsA(isA<MachineSetupFailed>().having((e) => '$e', 'words', isNot(contains('sensitive-fixture')))),
     );
   });
+
+  group('the setup script fetched', () {
+    late Directory bin;
+
+    // The repository as the machine's curl reads it: an index of two snapshots, and one script for each version.
+    setUp(() {
+      bin = Directory('${home.path}/bin')..createSync();
+      File('${bin.path}/curl').writeAsStringSync(r'''#!/bin/bash
+case "$2" in
+*/dists/snapshots/*/Packages) printf 'Package: %s\nVersion: %s\n\n' porelo '0.5.2~snapshot.9' porelo '0.5.2~snapshot.10' porelo-client 9 ;;
+*/porelo-setup-0.5.2~snapshot.10.sh | */porelo-setup-latest.sh)
+  echo "# ${2##*/}"
+  echo 'case "$*" in *--list*) echo progress >&2; echo "{\"packages\":[{\"name\":\"porelo-agent-pi\"}]}" ;; esac' ;;
+*) exit 22 ;;
+esac
+''');
+      Process.runSync('chmod', <String>['+x', '${bin.path}/curl']);
+    });
+
+    ProcessResult ran(String script) => Process.runSync(
+      'bash',
+      <String>['-c', script.replaceAll('/root', home.path)],
+      environment: <String, String>{'PATH': '${bin.path}:/usr/bin:/bin'},
+    );
+
+    // Harm: a line of the wizard's own before the script's JSON, so what a new machine can install is never read.
+    test('answers its list alone on standard output, and is shown with its digest', () {
+      final listed = ran(MachineSetup.listInstallable());
+      expect(MachineSetup.installableIn('${listed.stdout}').single.name, 'porelo-agent-pi', reason: '${listed.stderr}');
+      expect(MachineSetup.digestIn('${ran(MachineSetup.show('agent', const <String>[])).stdout}'), isNotNull);
+    });
+
+    // Harm: an index that broke off names an older version, whose script does not fit the packages installed.
+    test('is not guessed from an index that broke off', () {
+      final whole = File('${bin.path}/curl').readAsStringSync();
+      File('${bin.path}/curl')
+          .writeAsStringSync(whole.replaceFirst('porelo-client 9 ;;', 'porelo-client 9; exit 18 ;;'));
+      expect(ran(MachineSetup.fetch(snapshots: true)).exitCode, 18);
+      expect(File('${home.path}/porelo-setup.sh').existsSync(), isFalse);
+    });
+
+    // Harm: the last release's script refuses a machine for a program the packages it installs no longer need.
+    test('is the one of the version it installs', () {
+      String fetched({required bool snapshots}) {
+        final result = ran(MachineSetup.fetch(snapshots: snapshots));
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        return File('${home.path}/porelo-setup.sh').readAsLinesSync().first;
+      }
+
+      expect(fetched(snapshots: true), '# porelo-setup-0.5.2~snapshot.10.sh');
+      expect(fetched(snapshots: false), '# porelo-setup-latest.sh');
+    });
+  });
+
+  // Harm: a window of the snapshots sets up the released Porelo, whose daemon does not speak with it.
+  test('every line of the setup script takes Porelo from the channel of the window', () {
+    const none = <String>[];
+    for (final line in <String>[
+      MachineSetup.listInstallable(),
+      MachineSetup.show('agent', none),
+      MachineSetup.prepare('agent', none, digest: 'a' * 64),
+    ]) {
+      expect(line.contains(' --distribution snapshots'), windowTakesSnapshots(), reason: line);
+    }
+  });
+
   group('the Host entry', () {
     Future<String> add({String alias = 'porelo-build', String user = 'agents'}) =>
         setup.addHostEntry(alias: alias, host: '203.0.113.10', user: user, keyFile: '${home.path}/.ssh/porelo-build');
@@ -124,6 +184,16 @@ void main() {
 
       expect(config(), startsWith('Host mine\n    User me\n\nHost porelo-build\n'));
       expect(File('${home.path}/.ssh/config.before-porelo-build').readAsStringSync(), 'Host mine\n    User me\n');
+    });
+
+    // Harm: a home whose path holds a blank gives a line ssh refuses, and with it every other host of that file.
+    test('a key whose path holds a blank is written as ssh reads it', () async {
+      const key = '/home/Max Muster/.ssh/person.pub';
+      await setup.addHostEntry(alias: 'porelo-build', host: '203.0.113.10', user: 'agents', keyFile: key);
+      final read = Process.runSync('ssh', <String>['-G', '-F', '${home.path}/.ssh/config', 'porelo-build']);
+      expect(read.exitCode, 0, reason: '${read.stderr}');
+      expect('${read.stdout}', contains('identityfile $key\n'));
+      expect(setup.entryWrittenFor('porelo-build')?.keyFile, key);
     });
 
     test('adding it twice changes nothing', () async {
@@ -217,13 +287,13 @@ void main() {
     test('the choice is carried into both showing and running, the same way', () {
       expect(
         MachineSetup.show('agents', <String>['porelo-agent-claude']),
-        contains("--user agents --with porelo-agent-claude --show"),
+        contains("--user agents --with porelo-agent-claude --distribution snapshots --show"),
       );
       expect(
         MachineSetup.prepare('agents', <String>[
           'porelo-agent-claude',
         ], digest: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'),
-        endsWith("\nbash /root/porelo-setup.sh --user agents --with porelo-agent-claude\n"),
+        endsWith("\nbash /root/porelo-setup.sh --user agents --with porelo-agent-claude --distribution snapshots\n"),
       );
     });
 

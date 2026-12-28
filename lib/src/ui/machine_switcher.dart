@@ -7,6 +7,7 @@ import '../app/connection_trial.dart';
 import '../app/desk.dart';
 import '../app/fleet_model.dart';
 import '../app/host_keys.dart';
+import '../app/identity.dart' show IdentityCard;
 import '../app/lima.dart';
 import '../app/lima_setup.dart';
 import '../app/machine_setup.dart';
@@ -110,6 +111,7 @@ Future<Machine?> askForAMachine(
   Future<Started> Function(Machine)? starting,
   HostKeys? hostKeys,
   MachineSetup? setup,
+  Future<IdentityCard> Function()? card,
   String workUser = 'agent',
   MachineKind? only,
   String server = '',
@@ -133,6 +135,7 @@ Future<Machine?> askForAMachine(
     starting: starting,
     hostKeys: hostKeys,
     setup: setup,
+    card: card,
     workUser: workUser,
     only: only,
     server: server,
@@ -158,6 +161,7 @@ class _AskForAMachine extends StatefulWidget {
     this.starting,
     this.hostKeys,
     this.setup,
+    this.card,
     this.workUser = 'agent',
     this.only,
     this.server = '',
@@ -202,8 +206,11 @@ class _AskForAMachine extends StatefulWidget {
   /// Confirms the host key of a machine reached for the first time, or null where nothing can.
   final HostKeys? hostKeys;
 
-  /// Makes a new machine's key and logs in to it as root, or null where nothing can.
+  /// Logs in to a new machine as root and prepares it, or null for the real one.
   final MachineSetup? setup;
+
+  /// Reads the person's card, whose key logs in to a new machine; null where nothing can.
+  final Future<IdentityCard> Function()? card;
 
   /// The user a new machine runs work as, offered for the wizard to change.
   final String workUser;
@@ -315,6 +322,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
             : SetupRun.fromStored(
                 from,
                 setup: setup,
+                card: widget.card,
                 hostKeys: widget.hostKeys,
                 trying: widget.trying,
                 remember: widget.remember,
@@ -325,6 +333,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
           workUser: _user.text.trim(),
           addingAUser: _kind == MachineKind.newUser,
           setup: setup,
+          card: widget.card,
           hostKeys: widget.hostKeys,
           trying: widget.trying,
           remember: widget.remember,
@@ -669,8 +678,8 @@ class _AskForAMachineState extends State<_AskForAMachine> {
                     'A new machine',
                     id: Key('machine-new'),
                     means:
-                        'A server you have, not prepared yet. The wizard makes a key, then logs in as root once to '
-                        'prepare it, showing every command before it runs.',
+                        'A server you have, not prepared yet. The wizard uses the key of your card, logs in as root once '
+                        'with it and prepares the server, showing every command before it runs.',
                   ),
                 if (_admin == true)
                   const Choice(

@@ -149,6 +149,7 @@ Future<Machine?> askForAMachineWatchedBy(
   starting: starting,
   hostKeys: services.machines.hostKeys,
   setup: services.machines.setup,
+  card: services.identity?.core.show,
   workUser: services.settings.workUser,
   draft: services.settings.setupDraft,
   remember: services.settings.setSetupDraft,
