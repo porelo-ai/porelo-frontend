@@ -80,7 +80,7 @@ The app runs nothing before you press a button, and shows the commands behind it
 1. In the side bar, under *My machines*, open *this computer*. The page says *This computer has no Porelo*.
 2. Press *Set it up in a Lima VM…*. A guide of five steps opens.
 3. **The VM.** Leave the name `Porelo` or type another one. Leave the memory proposed, half of what your Mac has, or
-   type another number. Press *Make the VM*.
+   type another number; [this table](#how-much-memory-the-vm-needs) helps you choose. Press *Make the VM*.
 4. **Making the VM.** The app downloads Ubuntu and starts the VM, which Lima calls `porelo`. This can take a few
    minutes, and the guide goes on by itself.
 5. **The agents.** Choose at least one, such as *Claude Code*, and press *Install Porelo*.
@@ -102,6 +102,22 @@ To free its memory, press *Stop the VM…* on that page. The dialog names the ta
 free. The VM, its files and its settings stay.
 
 Now go on with the [first steps](index.md#first-steps): your machine is there already.
+
+### How much memory the VM needs
+
+It depends on how many agents work at the same time. The table counts agents that each run a Maven build, with IntelliJ
+open on the Mac beside them.
+
+| Your Mac | Memory for the VM | Agents at the same time | How we know |
+|---|---|---|---|
+| 16 GB | 6 GiB | 1 | measured |
+| 16 GB, without IntelliJ | 8 GiB | 2 | measured |
+| 32 GB | 18 GiB | 4 | extrapolated |
+| 64 GB | 44 GiB | 8 | extrapolated |
+
+An agent with a Maven build takes about 3.7 GB. A large project can need more.
+
+The VM gives memory it has used back to your Mac only when it stops, so count its whole size as taken.
 
 ## Git, when you choose an organization
 
