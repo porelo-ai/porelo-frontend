@@ -183,6 +183,70 @@ void main() {
     });
   });
 
+  // A letter is drawn past the box its text is given: the "j" to the left, the "f" to the right, and any by a smoothed
+  // pixel, by how the system draws letters and where between two pixels the text stands.
+  testWidgets('letters that reach out of their place show nothing beside the block', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(() => binding().hiding = null);
+    final hiding = HiddenValues()..keep(['ja.example', 'aj.example', 'example.af', 'example.fa', one, other]);
+    final typed = TextEditingController();
+    final node = FocusNode();
+    addTearDown(typed.dispose);
+    addTearDown(node.dispose);
+    const style = TextStyle(fontFamily: 'Real', fontSize: 16, color: Colors.black);
+
+    Future<Uint8List> drawn(String name, double shift, {required bool field, required bool hide}) async {
+      binding().hiding = hide ? hiding : null;
+      typed.text = name;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Material(
+            child: Stack(
+              children: [
+                Positioned(
+                  left: 10 + shift,
+                  top: 10,
+                  child: field
+                      ? SizedBox(
+                          width: 300,
+                          child: HidesFields(
+                            child: EditableText(
+                              controller: typed,
+                              focusNode: node,
+                              style: style,
+                              cursorColor: Colors.red,
+                              backgroundCursorColor: Colors.red,
+                            ),
+                          ),
+                        )
+                      : Text('at $name now', style: style),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      return picture(tester);
+    }
+
+    final telling = <String>[];
+    for (final (first, second) in [('ja.example', 'aj.example'), ('example.af', 'example.fa'), (one, other)]) {
+      for (final field in [true, false]) {
+        for (final shift in [0.0, 0.3, 0.5, 0.7]) {
+          Future<bool> alike({required bool hide}) async => same(
+            await drawn(first, shift, field: field, hide: hide),
+            await drawn(second, shift, field: field, hide: hide),
+          );
+          expect(await alike(hide: false), isFalse, reason: 'the two look different while nothing is hidden');
+          if (!await alike(hide: true)) telling.add('$first, ${field ? 'typed' : 'in a sentence'}, moved by $shift');
+        }
+      }
+    }
+    expect(telling, isEmpty);
+  });
+
   testWidgets('what stood before hiding was switched on is hidden in the next frame', (tester) async {
     addTearDown(() => binding().hiding = null);
     final shots = <Uint8List>[];

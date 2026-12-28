@@ -84,7 +84,11 @@ mixin HiddenText on RendererBinding {
       FlutterError.reportError(FlutterErrorDetails(exception: error, stack: stack, library: 'hiding addresses'));
     }
     for (final paragraph in probe.drawn) {
-      _noted[paragraph] = _Blocks(ranges, span.style?.color ?? const Color(0xFF808080));
+      _noted[paragraph] = _Blocks(
+        ranges,
+        span.style?.color ?? const Color(0xFF808080),
+        whole: ranges.any((range) => range.start == 0 && range.end == text.length),
+      );
     }
     if (!_same(_painted[object] ?? const [], ranges)) object.markNeedsPaint();
     _painted[object] = ranges;
@@ -107,10 +111,13 @@ class HidesFields extends SingleChildRenderObjectWidget {
 class _RenderHidesFields extends RenderProxyBox {}
 
 class _Blocks {
-  _Blocks(this.ranges, this.color);
+  _Blocks(this.ranges, this.color, {required this.whole});
 
   final List<TextRange> ranges;
   final Color color;
+
+  /// Whether nothing of the text is shown.
+  final bool whole;
 }
 
 /// The root of the pipeline owners, which runs [_before] once everything is laid out and before anything is painted.
@@ -189,6 +196,9 @@ class _HidingCanvas implements Canvas {
   /// From how many characters on a paragraph nobody noted is hidden whole: a terminal's cells are shorter.
   static const _least = 4;
 
+  /// How far a hidden letter may reach out of its box to the side: its own overhang and the smoothed pixel at its edge.
+  static const _reach = 2.0;
+
   @override
   void drawParagraph(Paragraph paragraph, Offset offset) {
     final noted = _blocksOf(paragraph);
@@ -207,12 +217,19 @@ class _HidingCanvas implements Canvas {
             box.toRect(),
       ];
     }
-    _canvas.save();
-    for (final box in boxes) {
-      _canvas.clipRect(box.shift(offset), clipOp: ClipOp.difference);
+    // What is hidden whole is not drawn at all: a clip lets through what reaches out of the boxes.
+    if (noted != null && !noted.whole) {
+      _canvas.save();
+      for (final box in boxes) {
+        final place = box.shift(offset);
+        _canvas.clipRect(
+          Rect.fromLTRB(place.left - _reach, place.top, place.right + _reach, place.bottom),
+          clipOp: ClipOp.difference,
+        );
+      }
+      _canvas.drawParagraph(paragraph, offset);
+      _canvas.restore();
     }
-    _canvas.drawParagraph(paragraph, offset);
-    _canvas.restore();
     final paint = Paint()..color = noted?.color ?? const Color(0xFF808080);
     for (final box in boxes) {
       _canvas.drawRect(box.shift(offset).deflate(1), paint);
