@@ -229,21 +229,9 @@ class LimaSetup extends PoreloSetup {
   @override
   bool get stopsHere => isDisposed;
 
-  // The key is compared only once gpg ended well, and `fpr` follows its `pub` only once the other records are gone: a
-  // key's revokers stand between them. A second key in the file makes two lines, which are not the one carried.
+  // The line that runs in the VM is the check, and nothing runs there as root that was not shown.
   @override
-  SetupLine get keyCheck => const SetupLine(
-    <String>[
-      'sh',
-      '-c',
-      r'keys=$(gpg --show-keys --with-colons /tmp/porelo.asc) && '
-          r'came=$(printf %s "$keys" | grep -e ^pub: -e ^fpr: | grep -A1 ^pub: | grep ^fpr: | cut -d: -f10) && '
-          'test "\$came" = $poreloKeyFingerprint || '
-          r'{ echo "Not the key of Porelo: $came"; exit 1; }',
-    ],
-    asRoot: true,
-    why: "Stops here unless the key fetched is Porelo's own.",
-  );
+  bool get readsTheKeyItself => false;
 
   @override
   String wrongKey(String? came) =>

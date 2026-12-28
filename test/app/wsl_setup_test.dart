@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/wsl.dart';
@@ -6,6 +9,7 @@ import 'package:porelo_frontend/src/app/wsl_setup.dart';
 import 'package:porelo_frontend/src/ui/this_computer_wizard.dart';
 
 import '../features/support/world.dart';
+import '../support/lima_stand_in.dart' show LimaStandIn, keyOf;
 
 /// The checks before a WSL distribution is connected to, in order, stopping at the first that
 /// fails; and the offer to set Porelo up, shown line by line and run only after a yes, the key checked
@@ -129,6 +133,7 @@ void main() {
 
     final shown = it.setupLines('somebody').map((each) => each.shown).toList();
 
+    expect(shown.removeAt(1), contains(poreloKeyFingerprint), reason: 'the key is checked before it is kept');
     expect(shown, <String>[
       "sudo sh -c 'curl -fsSL $poreloKeyAddress -o /tmp/porelo.asc'",
       'sudo gpg --dearmor --yes -o /usr/share/keyrings/porelo.gpg /tmp/porelo.asc',
@@ -251,9 +256,74 @@ void main() {
     await it.runSetup(it.setupLines('somebody'));
 
     expect(it.stopped, contains('ended with 1'));
-    expect(recorded, hasLength(3));
+    expect(recorded, hasLength(4));
     expect(run.ran.where((each) => each.contains('apt-get')), isEmpty);
   });
+
+  // Harm: a person who runs the lines themselves installs packages signed by somebody else, which the window would refuse.
+  testWidgets('the lines copied for WSL stop a shell at another key, and go on with the carried one', (tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final before = desk;
+    desk = Desk.of('windows', const <String, String>{});
+    addTearDown(() => desk = before);
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map<Object?, Object?>)['text'] as String?;
+      return null;
+    });
+    final home = Directory.systemTemp.createTempSync('porelo-wsl-');
+    addTearDown(() => home.deleteSync(recursive: true));
+    final log = File('${home.path}/log');
+    // Only the check runs; every other line is noted and does nothing.
+    final shell = LimaStandIn(home.path)
+      ..program('sudo', 'case "\$*" in *came=*) exec "\$@";; *) printf "%s\\n" "\$*" >> "${log.path}";; esac')
+      ..program('porelo', 'echo "porelo \$*" >> "${log.path}"');
+    const other = '0000111122223333444455556666777788889999';
+
+    for (final (os, stores) in const <(String, String)>[
+      (ubuntu, 'gpg --dearmor'),
+      ('PRETTY_NAME="Fedora Linux 44"\nID=fedora\nVERSION_ID=44\n', 'install -D'),
+    ]) {
+      final it = distribution(os: os, porelo: false);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WslWizard(key: UniqueKey(), wsl: it.wsl, setupFor: (_) => it.setup, snapshots: true),
+        ),
+      );
+      await World.settle(tester);
+      await World.tapInView(tester, 'wsl-distribution Ubuntu');
+      await World.tapInView(tester, 'setup-use');
+      await World.tapInView(tester, 'setup-agent porelo-agent-claude');
+      await World.tapInView(tester, 'setup-copy');
+      // As pasted: an interactive shell reads the lines, and one more after them.
+      final pasted = File('${home.path}/pasted')..writeAsStringSync('$copied\necho still open\n');
+
+      for (final (fingerprints, ran) in const <(List<String>, int)>[
+        (<String>[poreloKeyFingerprint], 6),
+        (<String>[other], 1),
+        (<String>[poreloKeyFingerprint, other], 1),
+        (<String>[], 1),
+      ]) {
+        if (log.existsSync()) log.deleteSync();
+        shell.program('gpg', "cat <<'KEY'\n${keyOf(fingerprints)}KEY");
+        final result = Process.runSync('/bin/sh', <String>[
+          '-c',
+          'exec /bin/sh +m -i < "\$1"',
+          'sh',
+          pasted.path,
+        ], environment: shell.path);
+        final lines = log.readAsLinesSync();
+        expect(lines, hasLength(ran), reason: '$os with $fingerprints');
+        expect(lines.where((each) => each.startsWith(stores)), hasLength(ran == 1 ? 0 : 1));
+        expect(result.stdout, ran == 1 ? contains('Not the key of Porelo: ') : isNot(contains('Not the key')));
+        if (fingerprints.contains(other)) expect(result.stdout, contains(other));
+        expect(result.stdout, contains('still open'), reason: 'the person\'s own shell stays');
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  }, skip: Platform.isWindows);
 
   test('the Windows build is read from what Dart says the system is', () {
     expect(windowsBuild('"Windows 10 Pro" 10.0 (Build 19045)'), 19045);
