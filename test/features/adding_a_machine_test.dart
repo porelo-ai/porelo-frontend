@@ -578,7 +578,7 @@ void main() {
       await iSetItUpAndConnect(tester);
       await iGoToTheNextStep(tester);
       await iOpenTheTerminalToMakeTheVault(tester);
-      await theTerminalRuns(tester, 'ssh -t porelo-the-build-machine porelo vault init');
+      await theTerminalRuns(tester, 'ssh -o LogLevel=ERROR -t porelo-the-build-machine porelo vault init');
       await theTerminalEndsWith(tester, 0);
       await itSays(tester, 'The vault is there, and it opens with the passphrase typed.');
     });

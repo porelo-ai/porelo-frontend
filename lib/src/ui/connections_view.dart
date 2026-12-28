@@ -8,6 +8,7 @@ import '../app/connections.dart';
 import '../app/vault.dart' show vaultEntries;
 import 'credentials_blocks.dart';
 import 'filtered_list_section.dart';
+import 'hidden_text.dart';
 import 'page_explanation.dart' show counted;
 import 'pick_a_file.dart';
 import 'tokens.dart';
@@ -293,13 +294,15 @@ class _StoringState extends State<_Storing> {
             const SizedBox(height: Space.small),
             // A private key: blanked, and left out of what a walk writes down.
             WalkSecret(
-              child: TextField(
-                key: const Key('store-paste'),
-                controller: _pasted,
-                minLines: 3,
-                maxLines: 6,
-                decoration: const InputDecoration(labelText: 'Or paste the private key'),
-                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+              child: HidesFields(
+                child: TextField(
+                  key: const Key('store-paste'),
+                  controller: _pasted,
+                  minLines: 3,
+                  maxLines: 6,
+                  decoration: const InputDecoration(labelText: 'Or paste the private key'),
+                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                ),
               ),
             ),
             const SizedBox(height: Space.tight),

@@ -167,6 +167,14 @@ List<Command> commandsFor({
         run: () => settings.setRefreshSeconds(seconds),
       ),
     Command(
+      id: 'addresses.hide',
+      label: 'Hide addresses',
+      group: 'Options',
+      home: Home.appBar,
+      checked: settings.hideAddresses,
+      run: () => settings.setHideAddresses(hide: !settings.hideAddresses),
+    ),
+    Command(
       id: 'attention.retention',
       label: 'Keep resolved rows for: ${settings.keepResolvedMinutes} minutes…',
       group: 'Options',

@@ -72,6 +72,16 @@ You want a server of your organization to run Porelo: [A project on a server](se
 
 In detail: [Design](design.md).
 
+### Recording the window
+
+You want to show the window in a video or a talk without giving away your servers. *Hide addresses* under *Options* covers
+the addresses of your servers and every SSH key and fingerprint with plain blocks, and leaves them out of the desktop's
+notifications. What you copy stays the real text. The length stays visible, and while you type an address so does the
+place of its dots: paste it instead.
+
+The built-in terminals are not covered, nor are pictures, other programs, a machine's name, or an address the window does
+not know, such as the number behind a server's name. Look through a recording before you give it away.
+
 ## How it works
 
 A Flutter desktop app that runs no task and decides nothing itself. Everything it shows and does goes

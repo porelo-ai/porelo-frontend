@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../app/connection_trial.dart';
 import '../app/desk.dart';
 import '../app/fleet_model.dart';
+import '../app/hidden_values.dart';
 import '../app/host_keys.dart';
 import '../app/identity.dart' show IdentityCard;
 import '../app/lima.dart';
@@ -16,14 +17,15 @@ import '../app/session.dart';
 import '../app/settings.dart';
 import '../app/setup_run.dart';
 import '../app/tunnel.dart';
+import 'choice_field.dart';
+import 'dialog_scroll.dart';
 import 'field_column.dart';
+import 'hidden_text.dart';
 import 'host_key_dialog.dart';
 import 'lima_machine.dart';
 import 'new_machine.dart';
-import 'choice_field.dart';
 import 'setup_parts.dart';
 import 'tokens.dart';
-import 'dialog_scroll.dart';
 import 'wsl_machine.dart';
 
 /// What one machine says about itself: the kind of way in, and whether it is a second way in to
@@ -381,6 +383,8 @@ class _AskForAMachineState extends State<_AskForAMachine> {
     });
   }
 
+  late final void Function() _letGoOfTheAddress;
+
   @override
   void initState() {
     super.initState();
@@ -389,6 +393,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
     // in, which without a listener is decided once and never again. It was: the button stayed
     // dead however much was typed.
     _kind = widget.only;
+    _letGoOfTheAddress = hiddenValues.follow(() => [_host.text]);
     for (final field in <TextEditingController>[_name, _socket, _host, _remote, _user]) {
       field.addListener(() => setState(() {}));
     }
@@ -724,16 +729,18 @@ class _AskForAMachineState extends State<_AskForAMachine> {
     if (_makesAUser && _run != null)
       NewMachineSteps(run: _run!, onGrew: _showTheEnd, openTerminal: widget.openTerminal),
     if (_raiseIt == true) ...<Widget>[
-      TextField(
-        controller: _host,
-        key: const Key('machine-host'),
-        decoration: const InputDecoration(
-          labelText: 'Where it is',
-          hintText: 'user@build.example.test',
-          helperText:
-              'Given to ssh as it stands, so anything in your ssh config '
-              'works — including a Host alias.',
-          border: OutlineInputBorder(),
+      HidesFields(
+        child: TextField(
+          controller: _host,
+          key: const Key('machine-host'),
+          decoration: const InputDecoration(
+            labelText: 'Where it is',
+            hintText: 'user@build.example.test',
+            helperText:
+                'Given to ssh as it stands, so anything in your ssh config '
+                'works — including a Host alias.',
+            border: OutlineInputBorder(),
+          ),
         ),
       ),
       TextField(
@@ -904,6 +911,8 @@ class _AskForAMachineState extends State<_AskForAMachine> {
 
   /// Starts it, and tries again by itself: a start nobody verified is a claim, not an answer.
   Future<void> _startIt() async {
+    // What it says stays below the fields, also once they name another machine.
+    hiddenValues.keep([_host.text]);
     setState(() {
       _starting = true;
       _startSaid = null;
@@ -958,6 +967,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
   Future<void> _tryIt({bool afterAStart = false}) async {
     final trying = widget.trying!;
     final attempt = ++_attempt;
+    hiddenValues.keep([_host.text]);
     setState(() {
       _trying = true;
       // A try somebody asked for is a fresh question: what an earlier start said goes with it.
@@ -1084,6 +1094,7 @@ class _AskForAMachineState extends State<_AskForAMachine> {
 
   @override
   void dispose() {
+    _letGoOfTheAddress();
     _scroll.dispose();
     _name.dispose();
     _socket.dispose();

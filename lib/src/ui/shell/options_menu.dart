@@ -142,9 +142,12 @@ class _OptionsMenuState extends State<OptionsMenu> {
     final logs = inGroup(logsGroup);
     bool startsWith(Command command, String prefix) => command.id.startsWith(prefix);
 
-    Widget entry(Command command, String label, {bool? mark}) => MenuItemButton(
+    // One of several alternatives keeps the mark's place before its words; one alone has it behind them, as the arrow
+    // of a submenu stands, so that every line of the menu begins at the same place.
+    Widget entry(Command command, String label, {bool? mark, bool on = false}) => MenuItemButton(
       key: Key(command.id),
       leadingIcon: mark == null ? null : Icon(mark ? Icons.check : null),
+      trailingIcon: on ? const Icon(Icons.check) : null,
       onPressed: command.available ? command.run : null,
       child: Text(label),
     );
@@ -186,7 +189,7 @@ class _OptionsMenuState extends State<OptionsMenu> {
             submenu('Appearance', [for (final c in appearance) entry(c, after(c), mark: c.checked ?? false)]),
           if (refresh.isNotEmpty)
             submenu('Refresh automatically', [for (final c in refresh) entry(c, after(c), mark: c.checked ?? false)]),
-          for (final c in others) entry(c, c.label, mark: c.checked),
+          for (final c in others) entry(c, c.label, on: c.checked ?? false),
           if (levels.isNotEmpty)
             submenu('Log level', [
               for (final c in levels)

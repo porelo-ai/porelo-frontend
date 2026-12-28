@@ -24,6 +24,7 @@ abstract final class PressWords {
     'add-connection',
     'add-destination',
     'added',
+    'addresses.hide',
     'after-restart-details',
     'after-restart-open-terminal',
     'agent-artifact',

@@ -447,7 +447,7 @@ Feature: Adding a machine through a wizard that starts from what you have
         And I set it up and connect
         And I go to the next step
         And I open the terminal to make the vault
-        Then the terminal runs {'ssh -t porelo-the-build-machine porelo vault init'}
+        Then the terminal runs {'ssh -o LogLevel=ERROR -t porelo-the-build-machine porelo vault init'}
         When the terminal ends with {0}
         Then it says {'The vault is there, and it opens with the passphrase typed.'}
 

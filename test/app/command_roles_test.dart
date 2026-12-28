@@ -277,6 +277,7 @@ void main() {
     }
     expect(commands.map((command) => command.id).toSet(), <String>{
       'about.show',
+      'addresses.hide',
       'agents.show',
       'appearance.dark',
       'appearance.light',

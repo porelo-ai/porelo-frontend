@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 
 import 'connection_trial.dart';
 import 'connections.dart';
+import 'hidden_values.dart';
 import 'host_keys.dart';
 import 'identity.dart' show IdentityCard;
 import 'machine_setup.dart';
@@ -343,6 +344,7 @@ class SetupRun extends ChangeNotifier {
   /// Logs in as root, asking [confirm] about a host key seen for the first time.
   Future<void> tryRoot(Future<bool> Function(HostKeyCheck check) confirm) => _doing('Logging in as root…', () async {
     final target = host.trim();
+    hiddenValues.keep([target]);
     loggedInTo = null;
     final keys = hostKeys;
     if (keys != null) {
@@ -508,7 +510,16 @@ class SetupRun extends ChangeNotifier {
   }
 
   /// The command the person runs in the terminal: as the work user, so the vault is that user's.
-  List<String> get vaultCommand => <String>[openSsh('ssh'), '-t', alias, inTheLoginShell('porelo vault init')];
+  List<String> get vaultCommand => <String>[
+    openSsh('ssh'),
+    ..._noFarewell,
+    '-t',
+    alias,
+    inTheLoginShell('porelo vault init'),
+  ];
+
+  /// ssh says no more than its errors, so its last line does not name the server's address.
+  static const _noFarewell = ['-o', 'LogLevel=ERROR'];
 
   /// Asks the daemon whether the vault is there now. **Never read out of the terminal**: its exit
   /// says only that the command ran, and `Keyslots` says what is true.
@@ -700,6 +711,7 @@ WantedBy=default.target
       ? throw const FormatException('Enter a plain Tresorit e-mail address with no spaces, quotes or shell characters.')
       : <String>[
           openSsh('ssh'),
+          ..._noFarewell,
           '-t',
           alias,
           inTheLoginShell('$_client login --email ${quoteForAShell(email.trim())} --password-on-stdin'),

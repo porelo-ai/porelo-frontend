@@ -6,8 +6,9 @@ import 'package:porelo_host/porelo_host.dart' show checkedEd25519, isUsableHostA
 
 import '../app/commands.dart';
 import '../app/fleet_model.dart' show FleetModel;
-import '../app/host_progress.dart';
+import '../app/hidden_values.dart';
 import '../app/host_page_token.dart';
+import '../app/host_progress.dart';
 import '../app/host_runs.dart' show HostPreparation;
 import '../app/key_recovery.dart' show BackupScope;
 import '../app/machine_page.dart';
@@ -15,19 +16,20 @@ import '../app/organization_source.dart';
 import '../app/settings.dart';
 import '../app/shell_model.dart' show MachineSection;
 import '../app/tunnel.dart' show Tunnel;
-import 'field_column.dart';
 import 'asking_button.dart';
 import 'command_menu.dart';
+import 'expandable_list_row.dart';
+import 'field_column.dart';
 import 'filtered_list_section.dart';
+import 'hidden_text.dart';
 import 'key_recovery_dialog.dart';
 import 'machine_page.dart';
 import 'machines_page.dart' show HostPreparationMark, hostPreparationWords;
 import 'organization_dialogs.dart';
 import 'organization_token_words.dart';
+import 'page_explanation.dart';
 import 'placing_project_dialog.dart' show GiveHostToken;
 import 'tokens.dart';
-import 'page_explanation.dart';
-import 'expandable_list_row.dart';
 
 /// How often a machine's page says anew how long ago a token being taken was given; null stops it, as a test does.
 @visibleForTesting
@@ -1811,6 +1813,7 @@ class HostAddressDialog extends StatefulWidget {
 
 class _HostAddressDialogState extends State<HostAddressDialog> {
   late final _address = TextEditingController(text: widget.host.address);
+  late final void Function() _letGoOfTheAddress;
   late final _port = TextEditingController(text: '${widget.host.port ?? 22}');
   late final _key = TextEditingController(text: widget.host.hostKey);
   late final _web = TextEditingController(text: widget.host.webPort?.toString() ?? '');
@@ -1818,7 +1821,14 @@ class _HostAddressDialogState extends State<HostAddressDialog> {
   late final _matrix = TextEditingController(text: widget.host.matrixPort?.toString() ?? '');
 
   @override
+  void initState() {
+    super.initState();
+    _letGoOfTheAddress = hiddenValues.follow(() => [_address.text]);
+  }
+
+  @override
   void dispose() {
+    _letGoOfTheAddress();
     _address.dispose();
     _port.dispose();
     _key.dispose();
@@ -1843,6 +1853,8 @@ class _HostAddressDialogState extends State<HostAddressDialog> {
   }
 
   String? _invalid() {
+    // A refusal may name it, also once the field says another.
+    hiddenValues.keep([_address.text]);
     if (!isUsableHostAddress(_address.text.trim())) {
       return 'Give a machine name or IP address that other computers reach this server at.';
     }
@@ -1878,12 +1890,14 @@ class _HostAddressDialogState extends State<HostAddressDialog> {
     body: (context, changed) => FieldColumn(
       mainAxisSize: MainAxisSize.min,
       children: [
-        TextField(
-          key: const Key('organization-host-address'),
-          controller: _address,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'Machine name or IP address'),
-          onChanged: (_) => changed(),
+        HidesFields(
+          child: TextField(
+            key: const Key('organization-host-address'),
+            controller: _address,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'Machine name or IP address'),
+            onChanged: (_) => changed(),
+          ),
         ),
         TextField(
           key: const Key('organization-host-port'),
@@ -1891,14 +1905,16 @@ class _HostAddressDialogState extends State<HostAddressDialog> {
           decoration: const InputDecoration(labelText: 'SSH port'),
           onChanged: (_) => changed(),
         ),
-        TextField(
-          key: const Key('organization-host-key'),
-          controller: _key,
-          decoration: const InputDecoration(
-            labelText: 'SSH key',
-            helperText: "The server's /etc/ssh/ssh_host_ed25519_key.pub, one line.",
+        HidesFields(
+          child: TextField(
+            key: const Key('organization-host-key'),
+            controller: _key,
+            decoration: const InputDecoration(
+              labelText: 'SSH key',
+              helperText: "The server's /etc/ssh/ssh_host_ed25519_key.pub, one line.",
+            ),
+            onChanged: (_) => changed(),
           ),
-          onChanged: (_) => changed(),
         ),
         for (final (key, label, controller) in [
           (const Key('organization-host-web-port'), 'Forge web port, empty with no forge', _web),

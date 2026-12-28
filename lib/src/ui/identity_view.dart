@@ -15,6 +15,7 @@ import '../app/run_porelo.dart';
 import '../app/session.dart';
 import 'dialog_scroll.dart';
 import 'field_column.dart';
+import 'hidden_text.dart';
 import 'pick_a_file.dart';
 import 'tokens.dart';
 import 'unlock_terminal.dart';
@@ -1295,6 +1296,18 @@ class _ProposedCardDialogState extends State<_ProposedCardDialog> {
     _ => '',
   };
 
+  /// The field for a value nothing named; a fingerprint is hidden from its first character.
+  Widget _asked(String field) {
+    final asked = TextField(
+      key: Key('identity-proposal $field'),
+      controller: _fields[field],
+      enabled: !_ran && !widget.model.busy,
+      onChanged: (_) => setState(() {}),
+      decoration: InputDecoration(labelText: _label(field), helperText: _help(field)),
+    );
+    return field == 'key' ? HidesFields(child: asked) : asked;
+  }
+
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.model,
@@ -1320,14 +1333,7 @@ class _ProposedCardDialogState extends State<_ProposedCardDialog> {
                         _found(field, widget.proposal.values[field]),
                   ],
                 ),
-              for (final field in widget.proposal.missing)
-                TextField(
-                  key: Key('identity-proposal $field'),
-                  controller: _fields[field],
-                  enabled: !_ran && !widget.model.busy,
-                  onChanged: (_) => setState(() {}),
-                  decoration: InputDecoration(labelText: _label(field), helperText: _help(field)),
-                ),
+              for (final field in widget.proposal.missing) _asked(field),
               for (final entry in widget.proposal.ambiguous.entries)
                 DropdownButtonFormField<ProposedIdentityValue>(
                   key: Key('identity-proposal ${entry.key}'),

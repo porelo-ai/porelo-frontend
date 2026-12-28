@@ -996,6 +996,28 @@ interfaces, plain types and stand-ins;
   anyway; the row of a place newly opened is unfolded, the nearest place above it standing for one without a row, and a
   folded branch standing selected for what is under it.
 
+## Hidden addresses
+
+*Hide addresses* covers what `HiddenValues` finds in a text: the addresses the window knows, from four characters on, and
+every SSH key and fingerprint by how it is written. An address counts for as long as the window runs, since a page may
+still show that of a machine forgotten since.
+
+- **It happens in the frame that paints**, in the window's binding (`HiddenText`), for every text of every page, dialog and
+  package. After layout and before painting, each text paints once onto a canvas that only notes the engine's paragraph;
+  the real canvas then leaves the hidden characters out and draws blocks. So no frame shows a value first, and copying,
+  the screen reader and what ssh is given keep the real text.
+- **A text nobody noted is hidden whole**, from four characters on, such as one a page paints by hand. The cells of a
+  terminal are shorter and stay.
+- **A field for an address or a key is hidden from its first character** (`HidesFields`): what is half typed is no address
+  yet that could be found. A new field of that kind is wrapped the same way.
+- **What a page learns first is made known first**: whatever holds an address the window did not know tells `hiddenValues`
+  before a page can show it.
+- **Not covered**: the built-in terminals, the one for the first login to an organization's server included; pictures; an
+  address in another spelling or behind a name; a name of the SSH configuration without a dot; the addresses of forges
+  and services; the guided walk's own window; other programs, the clipboard and the logs.
+- To have it before the window starts, `"hideAddresses": true` is written into its settings as described under *The
+  window's log*.
+
 ## The window's log
 
 - **`frontend.log` in `logs` under the window's state folder**, `$XDG_STATE_HOME/porelo/logs` on Linux and

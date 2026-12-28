@@ -1,3 +1,4 @@
+import 'hides_addresses.dart';
 import 'shell_services.dart';
 
 import 'package:flutter/material.dart';
@@ -225,7 +226,11 @@ class PoreloApp extends StatelessWidget {
           zoomIn: settings.zoomIn,
           zoomOut: settings.zoomOut,
           reset: settings.zoomReset,
-          child: walk == null ? zoomed : WalkFrame(walk: walk!, texts: poreloWalkTexts, child: zoomed),
+          child: HidesAddresses(
+            settings: settings,
+            machines: machines,
+            child: walk == null ? zoomed : WalkFrame(walk: walk!, texts: poreloWalkTexts, child: zoomed),
+          ),
         );
       },
       home: ListenableBuilder(

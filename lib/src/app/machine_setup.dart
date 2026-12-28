@@ -465,6 +465,10 @@ systemctl reload ssh 2>/dev/null || systemctl reload sshd
     return written == null ? null : (entry: written.group(0)!, keyFile: written.group(1)!.replaceAll('"', ''));
   }
 
+  /// The address the `Host` entry written here for [alias] leads to, or null where there is none.
+  String? addressWrittenFor(String alias) =>
+      RegExp(r'^    HostName (\S+)$', multiLine: true).firstMatch(entryWrittenFor(alias)?.entry ?? '')?.group(1);
+
   /// Whether a `Host` entry other than [alias]'s names [keyFile], so deleting it would break that.
   bool keyUsedElsewhere(String keyFile, String alias) {
     final config = File('$sshDirectory/config');

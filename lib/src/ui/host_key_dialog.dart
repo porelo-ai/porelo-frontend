@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/material.dart';
 
+import '../app/hidden_values.dart';
 import '../app/host_keys.dart';
 import 'dialog_scroll.dart';
 import 'tokens.dart';
@@ -73,6 +74,7 @@ Future<bool> confirmAnotherKey(
 /// plain button and the trust is a separate, deliberate one, because a key accepted without looking
 /// is the whole of what somebody in the middle needs.
 Future<bool> confirmHostKey(BuildContext context, HostKeyCheck check) async {
+  hiddenValues.keep([check.host]);
   if (check.pinnedByHost) {
     await showDialog<void>(
       context: context,

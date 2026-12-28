@@ -12,6 +12,7 @@ import 'block_panels.dart';
 import 'clearance.dart';
 import 'desk.dart';
 import 'fleet_model.dart';
+import 'hidden_values.dart';
 import 'machines.dart';
 import 'operations.dart';
 import 'settings.dart';
@@ -59,6 +60,10 @@ class Announcement {
 
   /// Which project it belongs to, so it can be turned off per project.
   final String project;
+
+  /// The same, in other words.
+  Announcement saying({required String title, required String body}) =>
+      Announcement(id: id, title: title, body: body, urgency: urgency, project: project);
 }
 
 /// Raises a notification on the desktop.
@@ -354,6 +359,10 @@ class Notifications extends ChangeNotifier {
     if (_announced.contains(note.id)) return;
     if (note.project.isNotEmpty && mutedFor(note.project)) return;
     _announced.add(note.id);
+    if (_settings.hideAddresses) {
+      hiddenValues.gather();
+      note = note.saying(title: hiddenValues.without(note.title), body: hiddenValues.without(note.body));
+    }
     unawaited(_notifier.raise(note, onOpened: onOpened).then((_) => _notify()));
   }
 

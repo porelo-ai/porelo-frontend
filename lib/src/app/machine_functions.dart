@@ -243,6 +243,7 @@ const functionsOfCommands = <String, Set<String>>{
   'remove-credential': {VaultContract.name},
   // This window's own, and what reaches a host, a forge or an organization without the machine's Porelo.
   'about.show': {},
+  'addresses.hide': {},
   'appearance.dark': {},
   'appearance.light': {},
   'appearance.system': {},

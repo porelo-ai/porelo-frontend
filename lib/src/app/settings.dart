@@ -222,6 +222,12 @@ class Settings extends ChangeNotifier {
   /// Chooses an appearance and remembers it for the next run.
   Future<void> setAppearance(Appearance appearance) => _look.setAppearance(appearance);
 
+  /// Whether the window covers the addresses of servers, SSH keys and fingerprints.
+  bool get hideAddresses => _look.hideAddresses;
+
+  /// Chooses whether they are covered and remembers it for the next run.
+  Future<void> setHideAddresses({required bool hide}) => _look.setHideAddresses(hide: hide);
+
   /// The zoom steps a person moves through, in percent, as a browser offers them.
   static const zoomSteps = LookSettings.zoomSteps;
 

@@ -251,6 +251,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - The wizard for *A new machine* goes through to a connected machine again; before, four faults stopped it. It refused every person at its first step, since the window never gave it their card: it now logs in with your card's key, and says whether the card or the key in the SSH agent is missing and where to mend it. It could not read what the server can install, since a line of its own stood before that answer. It installed Porelo from the releases also for a window of the snapshots, and that daemon did not answer the window. And it prepared the server with the last release's script, which refused a server for a program Porelo no longer needs.
+- The terminals in the wizard for *A new machine* no longer end with the server's address.
 - An unfinished setup of a new machine is continued also once its script has run; before, connecting it then failed.
 - Where the path of your home holds a blank, the entry that wizard writes into your SSH configuration is one ssh can read.
 - *Central forges* lists every forge the machine shown has a credential for, also where an adapter of the same name on another machine serves something else.
@@ -414,6 +415,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- *Hide addresses* in the Options menu covers the addresses of your servers and every SSH key and fingerprint with plain blocks, in every page and dialog and while you type them, and leaves them out of the desktop's notifications, so that you can record the window. What you copy stays the real text. The built-in terminals are not covered.
 - *Health* cleans up what earlier projects and tasks left on a machine: *Clean up…* shows first what would go and what stays, and removes it only after your yes.
 - On Windows, the planner's page works for a connected host, over ssh connections of its own. Some connections wait ready for each service, so a press need not wait for a login. *Connections held ready* in the Options menu sets how many wait for each service, from 0 to 4; a change holds at once.
 - On Windows without WSL and on a Mac the window sets up a new server, gives it its token and takes Porelo off it again, over the system's own ssh.

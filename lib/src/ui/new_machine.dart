@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:xterm/xterm.dart' hide Terminal;
 
+import '../app/hidden_values.dart';
 import '../app/machine_setup.dart';
 import '../app/session.dart';
 import '../app/setup_run.dart';
+import 'hidden_text.dart';
 import 'host_key_dialog.dart';
 import 'session_terminal.dart';
-import 'tokens.dart';
 import 'terminal_copy.dart';
 import 'terminal_look.dart';
+import 'tokens.dart';
 
 /// The steps of a new machine, or of a new user on a machine prepared before, drawn from a
 /// [SetupRun]. **The run holds everything**, so this can be rebuilt, left and come back to without
@@ -46,6 +48,7 @@ class _NewMachineStepsState extends State<NewMachineSteps> {
   @override
   void initState() {
     super.initState();
+    _letGoOfTheAddress = hiddenValues.follow(() => [run.host]);
     _host.addListener(() {
       if (run.host == _host.text) return;
       run.host = _host.text;
@@ -53,6 +56,8 @@ class _NewMachineStepsState extends State<NewMachineSteps> {
     });
     run.addListener(_follow);
   }
+
+  late final void Function() _letGoOfTheAddress;
 
   /// Keeps the fields in step with the run, and scrolls when something new was printed.
   void _follow() {
@@ -120,6 +125,7 @@ class _NewMachineStepsState extends State<NewMachineSteps> {
     _driveEmail.dispose();
     _tresor.dispose();
     _selection.dispose();
+    _letGoOfTheAddress();
     run.removeListener(_follow);
     _host.dispose();
     super.dispose();
@@ -208,13 +214,15 @@ class _NewMachineStepsState extends State<NewMachineSteps> {
       'above; nothing is changed on the machine yet.',
     ),
     const SizedBox(height: Space.normal),
-    TextField(
-      key: const Key('new-host'),
-      controller: _host,
-      decoration: const InputDecoration(
-        labelText: 'Server name or IP address',
-        hintText: '203.0.113.10',
-        border: OutlineInputBorder(),
+    HidesFields(
+      child: TextField(
+        key: const Key('new-host'),
+        controller: _host,
+        decoration: const InputDecoration(
+          labelText: 'Server name or IP address',
+          hintText: '203.0.113.10',
+          border: OutlineInputBorder(),
+        ),
       ),
     ),
     const SizedBox(height: Space.normal),

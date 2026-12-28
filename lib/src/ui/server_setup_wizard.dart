@@ -3,13 +3,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:porelo_host/porelo_host.dart' show VmPool, hostFeatures, vmPoolSystems;
 
+import '../app/hidden_values.dart';
 import '../app/host_token_sources.dart';
 import '../app/server_first_login.dart';
 import '../app/server_setup.dart';
 import '../telemetry/press_binding.dart';
-import 'field_column.dart';
 import 'command_to_copy.dart';
+import 'field_column.dart';
 import 'following_output.dart';
+import 'hidden_text.dart';
 import 'host_check_list.dart';
 import 'host_preparation_settings.dart';
 import 'tokens.dart';
@@ -82,10 +84,13 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
   @override
   void initState() {
     super.initState();
+    _letGoOfTheAddress = hiddenValues.follow(() => [_setup.address]);
     _setup.keyChangedSinceCompared.addListener(_keyChanged);
     _setup.addListener(_setupChanged);
     unawaited(_setup.start());
   }
+
+  late final void Function() _letGoOfTheAddress;
 
   void _keyChanged() {
     if (!_setup.keyChangedSinceCompared.value) return;
@@ -120,6 +125,7 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
 
   @override
   void dispose() {
+    _letGoOfTheAddress();
     _setup.removeListener(_setupChanged);
     _setup.keyChangedSinceCompared.removeListener(_keyChanged);
     for (final field in [_address, _login, _pasted]) {
@@ -219,14 +225,16 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
   Widget _where(BuildContext context) => FieldColumn(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      TextField(
-        key: const Key('setup-address'),
-        controller: _address,
-        decoration: const InputDecoration(
-          labelText: 'Server address',
-          helperText: 'The IP address or name your provider shows for the server.',
+      HidesFields(
+        child: TextField(
+          key: const Key('setup-address'),
+          controller: _address,
+          decoration: const InputDecoration(
+            labelText: 'Server address',
+            helperText: 'The IP address or name your provider shows for the server.',
+          ),
+          onChanged: (value) => _setup.address = value,
         ),
-        onChanged: (value) => _setup.address = value,
       ),
       TextField(
         key: const Key('setup-first-login'),
@@ -283,22 +291,24 @@ class _ServerSetupWizardState extends State<ServerSetupWizard> {
             if (_setup.fetching) const Text('Fetching…', key: Key('setup-fetching')),
           ],
         ),
-        TextField(
-          key: const Key('setup-pasted-key'),
-          controller: _pasted,
-          decoration: const InputDecoration(
-            labelText: 'Or paste the key',
-            helperText: "The line of the server's /etc/ssh/ssh_host_ed25519_key.pub, if you have it from elsewhere.",
+        HidesFields(
+          child: TextField(
+            key: const Key('setup-pasted-key'),
+            controller: _pasted,
+            decoration: const InputDecoration(
+              labelText: 'Or paste the key',
+              helperText: "The line of the server's /etc/ssh/ssh_host_ed25519_key.pub, if you have it from elsewhere.",
+            ),
+            onSubmitted: (typed) => onEnter(() => _takePasted(typed)),
+            onChanged: (value) {
+              // Clearing the box takes back a key that came from it, never one fetched and compared.
+              if (value.trim().isEmpty) {
+                _taken = null;
+                if (_setup.pasted) unawaited(_setup.pasteKey(''));
+              }
+              setState(() {});
+            },
           ),
-          onSubmitted: (typed) => onEnter(() => _takePasted(typed)),
-          onChanged: (value) {
-            // Clearing the box takes back a key that came from it, never one fetched and compared.
-            if (value.trim().isEmpty) {
-              _taken = null;
-              if (_setup.pasted) unawaited(_setup.pasteKey(''));
-            }
-            setState(() {});
-          },
         ),
         TextButton(
           key: const Key('setup-take-pasted'),

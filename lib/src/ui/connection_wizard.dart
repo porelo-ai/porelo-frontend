@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:guided_walk/guided_walk.dart';
 import 'package:porelo_frontend/client.dart';
 
-import '../app/this_computer.dart';
 import '../app/connections.dart';
 import '../app/credential_instances.dart' show SignInReadiness, credentialIdFor, signInReadiness;
 import '../app/forge_records.dart' show forgeHostOf;
@@ -12,12 +11,14 @@ import '../app/forge_uses.dart' show servicesWords;
 import '../app/new_connection.dart';
 import '../app/package_install.dart';
 import '../app/shown_address.dart' show saidShown;
+import '../app/this_computer.dart';
 import 'choice_field.dart';
-import 'pick_a_file.dart';
+import 'dialog_scroll.dart';
+import 'hidden_text.dart';
 import 'package_install_dialog.dart';
+import 'pick_a_file.dart';
 import 'setup_parts.dart';
 import 'tokens.dart';
-import 'dialog_scroll.dart';
 
 /// What a value kept outside the vault means, said wherever such a value is chosen or shown.
 const notInTheVault =
@@ -1058,18 +1059,20 @@ class _ConnectionWizardState extends State<_ConnectionWizard> {
       if (way == _Way.ofThisComputer) ...<Widget>[
         // A private key: blanked, and left out of what a walk writes down.
         WalkSecret(
-          child: TextField(
-            key: const Key('connection-private-key'),
-            controller: _key,
-            minLines: 3,
-            maxLines: 6,
-            onChanged: (_) => _choose(() => _keyRefused = null),
-            decoration: InputDecoration(
-              labelText: 'The private key — paste it, or take it from a file below',
-              errorText: _keyRefused,
-              errorMaxLines: 3,
+          child: HidesFields(
+            child: TextField(
+              key: const Key('connection-private-key'),
+              controller: _key,
+              minLines: 3,
+              maxLines: 6,
+              onChanged: (_) => _choose(() => _keyRefused = null),
+              decoration: InputDecoration(
+                labelText: 'The private key — paste it, or take it from a file below',
+                errorText: _keyRefused,
+                errorMaxLines: 3,
+              ),
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
             ),
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
           ),
         ),
         OutlinedButton.icon(

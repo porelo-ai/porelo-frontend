@@ -50,6 +50,18 @@ class LookSettings {
     await _link.write();
   }
 
+  /// Whether the window covers the addresses of servers, SSH keys and fingerprints, as for a recording.
+  bool get hideAddresses => _hideAddresses;
+  bool _hideAddresses = false;
+
+  /// Chooses whether they are covered and remembers it for the next run.
+  Future<void> setHideAddresses({required bool hide}) async {
+    if (hide == _hideAddresses) return;
+    _hideAddresses = hide;
+    _link.notify();
+    await _link.write();
+  }
+
   final _logLevel = ValueNotifier<LogLevel>(LogLevel.info);
 
   /// How much the window's log and its blocks' hold, INFO where none was chosen; a change counts from the next
@@ -168,6 +180,7 @@ class LookSettings {
       (mode) => mode.name == stored['appearance'],
       orElse: () => Appearance.system,
     );
+    _hideAddresses = stored['hideAddresses'] == true;
     // Only a step this window offers; any other stored value leaves the usual size.
     if (stored['zoomPercent'] case final int zoom when zoomSteps.contains(zoom)) _zoomPercent = zoom;
     _logLevel.value = LogLevel.values.where((each) => each.word == stored['logLevel']).firstOrNull ?? LogLevel.info;
@@ -193,6 +206,7 @@ class LookSettings {
   Map<String, Object?> get known => <String, Object?>{
     'shellNavigation': _shellNavigation,
     'appearance': _appearance.name,
+    'hideAddresses': _hideAddresses,
     'zoomPercent': _zoomPercent,
     'logLevel': _logLevel.value.word,
     'traces': _traces.value.word,

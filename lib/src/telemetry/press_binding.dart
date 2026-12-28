@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import 'package:porelo_block/trace.dart';
 
 import '../ui/button_names.dart';
+import '../ui/hidden_text.dart';
 import 'press_words.dart';
 
 /// Opens an action of [Trace] around each press of a person: a pointer that goes down or up, a key that goes down, and
@@ -137,7 +138,7 @@ R onCommand<R>(String id, R Function() body) => switch (WidgetsBinding.instance)
 };
 
 /// The window's binding.
-class WindowBinding extends WidgetsFlutterBinding with PressBinding, ButtonNames {
+class WindowBinding extends WidgetsFlutterBinding with PressBinding, ButtonNames, HiddenText {
   WindowBinding._();
 
   static WindowBinding? _made;

@@ -7,6 +7,7 @@ import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/person_only_relay.dart';
 import 'package:porelo_frontend/src/telemetry/press_binding.dart';
 import 'package:porelo_frontend/src/ui/button_names.dart';
+import 'package:porelo_frontend/src/ui/hidden_text.dart';
 
 import 'support/sent_semantics.dart';
 
@@ -31,7 +32,8 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
 
 /// The tests' binding with the window's own way of telling a press and of naming its buttons, so that both are in a test
 /// as in the window.
-class _TestBinding extends AutomatedTestWidgetsFlutterBinding with PressBinding, SentSemantics, ButtonNames {
+class _TestBinding extends AutomatedTestWidgetsFlutterBinding
+    with PressBinding, SentSemantics, ButtonNames, HiddenText {
   static void make() {
     final binding = _TestBinding();
     // The binding answers every HTTP request with 400. Made here it would do so in a plain test too, which has a real

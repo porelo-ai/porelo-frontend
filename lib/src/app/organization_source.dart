@@ -7,6 +7,7 @@ import 'package:porelo_frontend/client.dart' show Project;
 
 import '../telemetry/apart.dart';
 import 'declared_hand_on.dart';
+import 'hidden_values.dart';
 import 'host_progress.dart';
 
 /// How a person's card stands in the organization.
@@ -1917,7 +1918,12 @@ class Organization extends ChangeNotifier {
   static const answersKeptFor = Duration(minutes: 5);
 
   /// The last state read, or null before any.
-  OrganizationView? view;
+  OrganizationView? get view => _view;
+  OrganizationView? _view;
+  set view(OrganizationView? view) {
+    _view = view;
+    hiddenValues.keep([for (final host in view?.hosts ?? const <OrganizationHost>[]) host.address]);
+  }
 
   /// When the store answered [view]: on a stale read its last answer, null where Porelo does not say.
   DateTime? readAt;
