@@ -209,10 +209,27 @@ abstract class PoreloSetup extends ChangeNotifier with QuietAfterDispose {
       'The key that came is not the one this interface carries. Expected '
       '$poreloKeyFingerprint, and it came as ${came ?? 'no key at all'}. Nothing was written.';
 
-  /// The line that compares the fetched key with the carried one, for whoever runs the lines, or null where [runSetup]
-  /// alone compares them. It prints each fingerprint that came and fails on any but the carried one.
+  /// Whether [runSetup] also reads the fetched key itself, beside the line that checks it for whoever runs the lines.
   @protected
-  SetupLine? get keyCheck => null;
+  bool get readsTheKeyItself => true;
+
+  /// The line that compares the fetched key with the carried one, for whoever runs the lines. It prints each fingerprint
+  /// that came and fails on any but the carried one.
+  // The key is compared only once gpg ended well, and `fpr` follows its `pub` only once the other records are gone: a
+  // key's revokers stand between them. A second key in the file makes two lines, which are not the one carried.
+  @protected
+  SetupLine get keyCheck => const SetupLine(
+    <String>[
+      'sh',
+      '-c',
+      r'keys=$(gpg --show-keys --with-colons /tmp/porelo.asc) && '
+          r'came=$(printf %s "$keys" | grep -e ^pub: -e ^fpr: | grep -A1 ^pub: | grep ^fpr: | cut -d: -f10) && '
+          'test "\$came" = $poreloKeyFingerprint || '
+          r'{ echo "Not the key of Porelo: $came"; exit 1; }',
+    ],
+    asRoot: true,
+    why: "Stops here unless the key fetched is Porelo's own.",
+  );
 
   /// The lines that set Porelo up here, for [user], with the agents chosen. Porelo's own
   /// `getting-started.md` says the same for each package manager.
@@ -229,7 +246,7 @@ abstract class PoreloSetup extends ChangeNotifier with QuietAfterDispose {
         asRoot: true,
         why: "Fetches the key Porelo's packages are signed with.",
       ),
-      ?keyCheck,
+      keyCheck,
       if (apt) ...<SetupLine>[
         const SetupLine(
           <String>['gpg', '--dearmor', '--yes', '-o', '/usr/share/keyrings/porelo.gpg', '/tmp/porelo.asc'],
@@ -342,8 +359,7 @@ abstract class PoreloSetup extends ChangeNotifier with QuietAfterDispose {
         if (!asItCame && answer.said.trim().isNotEmpty) said.add(answer.said.trimRight());
         record?.call(line.shown, answer.said);
         notifyListeners();
-        final check = keyCheck;
-        final checks = check != null && line.shown == check.shown;
+        final checks = line.shown == keyCheck.shown;
         if (answer.code != 0) {
           final came = <String>[
             if (checks)
@@ -356,8 +372,8 @@ abstract class PoreloSetup extends ChangeNotifier with QuietAfterDispose {
           stopped = '"${line.shown}" ended with ${answer.code}. Nothing after it ran.';
           return;
         }
-        if (checks) said.add('The key is $poreloKeyFingerprint, as expected.');
-        if (check == null && line.command.join(' ').contains('-o /tmp/porelo.asc')) {
+        if (checks && !readsTheKeyItself) said.add('The key is $poreloKeyFingerprint, as expected.');
+        if (readsTheKeyItself && line.command.join(' ').contains('-o /tmp/porelo.asc')) {
           final came = await fetchedFingerprint();
           if (came != poreloKeyFingerprint) {
             stopped = wrongKey(came);
