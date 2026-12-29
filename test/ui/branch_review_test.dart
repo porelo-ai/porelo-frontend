@@ -99,7 +99,7 @@ void main() {
     ]);
     await _pick(tester, 128);
     expect(find.text('An agent reviews #128 into main'), findsOneWidget);
-    expect(find.text('Guarded'), findsNothing);
+    expect(find.textContaining('Into the checkout as porelo/<task>'), findsNothing);
     await World.toStartStep(tester, StartPage.task);
     expect(find.byKey(const Key('start-name')), findsNothing);
     expect(tester.widget<Text>(find.byKey(const Key('start-chosen'))).data, 'shop');
@@ -113,7 +113,7 @@ void main() {
     expect(find.text('shop · $_branch'), findsOneWidget);
     await _press(tester, const Key('start-go'));
     expect(World.backend.reviewsStarted, [
-      (checkout: _shop, url: _url(128), agent: 'an-agent', text: 'Look at the payment.'),
+      (checkout: _shop, url: _url(128), agent: 'an-agent', text: 'Look at the payment.', online: false),
     ]);
     expect(World.backend.starts, isEmpty);
     // The machine puts the checkout into Default itself.

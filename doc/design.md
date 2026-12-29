@@ -751,8 +751,17 @@ asked first who the account is; one that is neither root nor in a group that may
 - **The pull requests open from the branch of a chosen checkout stand in a field under it, on *None* at first**, so
   ordinary work is what a start does unless one is picked. While they are read, or could not be, the step goes on; the
   open list alone says so.
-- **One picked takes the place of the work**: the class, the run's name and the way to take part are gone, since a review
-  is always guarded and the machine names it. Another checkout, branch or place goes back to *None*.
+- **One picked takes the place of the work**: the run's name and the way to take part are gone, since the machine names
+  a review. Another checkout, branch or place goes back to *None*.
+- **The person chooses *Guarded* or *Online* for a review too**, in a review's own words; it needs no central forge of the
+  checkout. Another pull request starts at *Guarded* again, and *Check and start* names the class.
+- **A task keeps its class**: where one reviewed the pull request before, both choices are fixed on the class its row
+  records, and a sentence says so. Where the row records none, that is said, and the machine judges the choice.
+- **Once no task keeps the class the form took over, the person's own choice stands again**, *Guarded* where there was
+  none; the picked pull request is always the one of the list read last.
+- **Why a review cannot start in its class stands under the choice, once, and is scrolled to**: what an online one lacks
+  as soon as the machine can be asked, else once the start was refused for it, which opens the form again; and a refused
+  class with the task and the class it has. Such a refusal holds nothing: the next start asks the machine anew.
 - **What a review holds back is counted from the task list alone** and stands under *Needs you* after a commit that waits
   at the gate; it is decided in the IntelliJ plugin, and the row says so.
 

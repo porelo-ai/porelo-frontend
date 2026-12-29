@@ -486,7 +486,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
               ? '$name in ${widget.machine.isEmpty ? 'the machine' : widget.machine}’s place for checkouts'
               : '${saidShown(folder)}/$name',
         ),
-      if (starting.reviewing != null) (asked: 'What waits', answer: BranchReview.agentWaits),
+      if (starting.reviewing != null) (asked: 'Class', answer: BranchReview.classWords(online: starting.online)),
       if (starting.fromACheckout && starting.reviewing == null)
         (asked: 'Class', answer: starting.online ? 'Online, without a review' : 'Guarded, reviewed by you'),
       if (!starting.withoutAGate && starting.reviewing == null)
@@ -566,7 +566,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        if (starting.refusedOnStarting case final refused?) _RefusedOnStarting(starting: starting, words: refused),
+        if (starting.refusedOnStarting case final refused? when starting.reviewRefused == null)
+          _RefusedOnStarting(starting: starting, words: refused),
         if (_sources case final sources? when starting.project != null)
           StartSourcesPanel(
             starting: starting,
@@ -576,9 +577,27 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             onStoreTheMissing: widget.onStoreTheMissing,
             inDefault: _inDefault,
             subtrees: _subtreesView(),
+            underTheReviewsClass: _underTheReviewsClass(),
           ),
       ],
     );
+  }
+
+  /// Why the review cannot start in the class chosen, and what to do about it; null where nothing says so.
+  Widget? _underTheReviewsClass() {
+    final starting = widget.starting;
+    if (starting.reviewRefused case final refused?) {
+      return _ScrolledTo(
+        key: ValueKey<String>('start-refused $refused'),
+        child: _RefusedOnStarting(starting: starting, words: refused),
+      );
+    }
+    return starting.reviewCannotBeOnline
+        ? _ScrolledTo(
+            key: ValueKey<StartOutcome>(starting.readiness!.outcome),
+            child: _NotReady(starting: starting, sources: _sources),
+          )
+        : null;
   }
 
   Widget _subtreesView() => CheckoutSubtreesView(
@@ -641,6 +660,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             !(starting.signIn.served == true && starting.signIn.heldByCanStart) &&
             !starting.readinessIsAboutTheName &&
             !starting.readinessIsAboutTheRepository &&
+            // Said under the choice.
+            !starting.reviewCannotBeOnline &&
             // Said on the first step, on the row of each directory.
             !(_subtrees.rows.isNotEmpty && starting.readiness!.outcome == StartOutcome.sourcesRefused)) ...<Widget>[
           _NotReady(
@@ -1297,6 +1318,30 @@ class _RefusedOnStarting extends StatelessWidget {
   );
 }
 
+/// [child], scrolled to when it appears, so that it is read whole.
+class _ScrolledTo extends StatefulWidget {
+  const _ScrolledTo({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  State<_ScrolledTo> createState() => _ScrolledToState();
+}
+
+class _ScrolledToState extends State<_ScrolledTo> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(Scrollable.ensureVisible(context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// What stands in the way of starting, and what to do about it.
 ///
 /// Coloured by whether the person can act on it here. Unlocking a vault happens at the machine —
@@ -1360,7 +1405,10 @@ class _NotReady extends StatelessWidget {
           if (onTheRepositories)
             SourceProblemsView(key: const Key('not-ready'), starting: starting, sources: sources)
           else
-            Text(answer.whatToDo, key: const Key('not-ready')),
+            Text(
+              answer.whatToDo == answer.detail ? saidShown(answer.detail) : answer.whatToDo,
+              key: const Key('not-ready'),
+            ),
           // The daemon's own words, under ours where we have some. Never parsed, only shown. Those on several agents
           // name an option of its command, and the list of agents says the rest.
           if (!onTheRepositories &&
@@ -1376,7 +1424,11 @@ class _NotReady extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodySmall,
               )
             else
-              Text(answer.detail, key: const Key('not-ready-detail'), style: Theme.of(context).textTheme.bodySmall),
+              Text(
+                saidShown(answer.detail),
+                key: const Key('not-ready-detail'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
           ],
           // A refused key is fixed on the machine; any of the four may be fixed elsewhere, or by waiting. Memory is
           // free again once a task was stopped, which nothing here sees by itself.

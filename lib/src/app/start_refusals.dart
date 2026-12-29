@@ -110,6 +110,14 @@ String startRefusalWords(Object error, {required String machine}) {
     },
     CheckoutRefused(:final reason, :final detail) =>
       'Nothing was started on $machine: ${checkoutRefusedWords(reason, saidShown(detail))}',
+    DaemonRefusal(name: 'ReviewKeepsClass') => switch ((_task(saidShown(text('task'))), text('securityClass'))) {
+      (final task, final has) when has == 'guarded' || has == 'online' =>
+        'No review was started on $machine: $task reviews it and is $has, and a task keeps its class. Choose '
+            '${has == 'online' ? 'Online' : 'Guarded'} to have it review again.',
+      (final task, _) =>
+        'No review was started on $machine: $task reviews it, and whether it is guarded or online cannot be read '
+            'there. Remove that task to have a new review.',
+    },
     DaemonRefusal(name: 'NoSuchTask') => '$machine has no task${text('task').isEmpty ? '' : ' ${text('task')}'}.',
     DaemonRefusal(name: 'RightsChanged') =>
       '$machine refused: a task keeps the workspace, equipment and rights it was started with. Start a new task '
@@ -137,6 +145,17 @@ String startRefusalWords(Object error, {required String machine}) {
     _ => '$said',
   };
 }
+
+/// Why the machine refused a review for the class it was to start in, in words, or null where [error] is another one:
+/// the class its task keeps, or for one that is [online] the key that certifies its task.
+String? reviewClassRefusalWords(Object error, {required bool online}) => switch (error) {
+  DaemonRefusal(name: 'ReviewKeepsClass') => startRefusalWords(error, machine: 'the machine'),
+  // Refused by this computer it is another thing, which the output of the start says.
+  OperationFailed(reason: 'certification_refused', notCertified: false, :final said) when online =>
+    'No review was started, since no key certifies its task: '
+        '${said.isEmpty ? 'add an Ed25519 key to your SSH agent on the machine, then try again.' : saidShown(said)}',
+  _ => null,
+};
 
 /// Why the pull requests of a checkout were not read or none of them is reviewed, in words without a full stop, for the
 /// refusals that carry no words of their own; null for any other.

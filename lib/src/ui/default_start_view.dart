@@ -23,7 +23,13 @@ String defaultPlaceWords(DefaultPlace place, {required String machine, required 
 /// The one repository a start in Default works on: a checkout on the machine, one worked on before, or its address.
 class DefaultStartPanel extends StatefulWidget {
   /// Constructor taking what is chosen and the subtrees of the checkout, shown under it.
-  const DefaultStartPanel({required this.sources, this.subtrees, this.branchesOf, super.key});
+  const DefaultStartPanel({
+    required this.sources,
+    this.subtrees,
+    this.underTheReviewsClass,
+    this.branchesOf,
+    super.key,
+  });
 
   /// The branches of the repository at an address; null where no branch is offered.
   final SearchedRows<BranchListing, BranchRow> Function(String address)? branchesOf;
@@ -33,6 +39,9 @@ class DefaultStartPanel extends StatefulWidget {
 
   /// The subtrees of the checkout the work starts in; null where none are shown.
   final Widget? subtrees;
+
+  /// Why a review cannot start in the class chosen, shown under the choice; null where nothing says so.
+  final Widget? underTheReviewsClass;
 
   @override
   State<DefaultStartPanel> createState() => _DefaultStartPanelState();
@@ -77,9 +86,11 @@ class _DefaultStartPanelState extends State<DefaultStartPanel> {
             DefaultPlace.address => _byAddress(context),
           },
           if (sources.busy) Text('Asking ${sources.machineName}…', key: const Key('default-asking')),
-          if (sources.pullRequest case final chosen? when !sources.busy)
-            _ReviewSaid(chosen: chosen)
-          else if (sources.offersTheClass && !sources.busy)
+          if (sources.pullRequest case final chosen? when !sources.busy) ...<Widget>[
+            _ReviewSaid(chosen: chosen),
+            _ReviewClassChoice(sources: sources, chosen: chosen),
+            ?widget.underTheReviewsClass,
+          ] else if (sources.offersTheClass && !sources.busy)
             _ClassChoice(sources: sources),
           ?widget.subtrees,
         ],
@@ -268,20 +279,68 @@ class _ReviewSaid extends StatelessWidget {
         children: <Widget>[
           Icon(Icons.rate_review_outlined, color: Theme.of(context).colorScheme.primary),
           Expanded(
-            child: Column(
+            child: Text(
+              by == null ? 'An agent reviews $which' : '${saidShown(by)} reviews $which again',
               key: const Key('review-said'),
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  by == null ? 'An agent reviews $which' : '${saidShown(by)} reviews $which again',
-                  style: text.bodyLarge,
-                ),
-                Text(BranchReview.waits, style: text.bodySmall),
-              ],
+              style: text.bodyLarge,
             ),
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Whether what the agent of a review says and changes waits for the person or goes out at once. A task that reviewed the
+/// pull request before keeps its class, which is then shown and not chosen.
+class _ReviewClassChoice extends StatelessWidget {
+  const _ReviewClassChoice({required this.sources, required this.chosen});
+
+  final DefaultSources sources;
+  final OpenPullRequest chosen;
+
+  @override
+  Widget build(BuildContext context) {
+    final kept = sources.reviewersClass;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: Space.small,
+      children: <Widget>[
+        StartCard(
+          padding: const EdgeInsets.symmetric(vertical: Space.small),
+          child: RadioGroup<bool>(
+            groupValue: sources.online,
+            onChanged: (online) => online == null ? null : sources.goOnline(chosen: online),
+            child: Column(
+              children: <Widget>[
+                RadioListTile<bool>(
+                  key: const Key('class-guarded'),
+                  value: false,
+                  enabled: kept == null,
+                  title: const Text('Guarded'),
+                  subtitle: const Text(BranchReview.guarded),
+                ),
+                RadioListTile<bool>(
+                  key: const Key('class-online'),
+                  value: true,
+                  enabled: kept == null,
+                  title: const Text('Online'),
+                  subtitle: const Text(BranchReview.online),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (chosen.reviewedBy case final by?)
+          Text(
+            kept == null
+                ? '${saidShown(by)} reviewed it before, and whether it is guarded or online is not known here. A task '
+                      'keeps its class, so the machine refuses another review by it in the other one.'
+                : '${saidShown(by)} reviewed it before and is $kept. A task keeps its class, so another review by it '
+                      'cannot change that.',
+            key: const Key('review-class-kept'),
+          ),
+      ],
     );
   }
 }

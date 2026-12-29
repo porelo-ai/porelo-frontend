@@ -110,9 +110,11 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
   };
 
   /// Whether approved work goes back into the checkout whole, its subtrees with it, so that none of their repositories
-  /// gets anything and nothing of them holds the start or waits to be confirmed: a guarded start in a checkout.
+  /// gets anything and nothing of them holds the start or waits to be confirmed: a guarded start in a checkout. Nor
+  /// does an online review hand any on, since it changes no code.
   bool get goBackWithIt =>
-      !_starting.online && (_folderHere?.call() != null || (_starting.readiness?.target?.intoACheckout ?? false));
+      (!_starting.online || _starting.reviewing != null) &&
+      (_folderHere?.call() != null || (_starting.readiness?.target?.intoACheckout ?? false));
 
   /// Whether the machine is being asked for the subtrees.
   bool get asking => _now?.asking ?? false;

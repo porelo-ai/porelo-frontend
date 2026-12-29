@@ -339,4 +339,39 @@ void main() {
     expect((await vault.keyslots(const KeyslotsRequest())).slots, hasLength(2));
     expect((await vault.revokeKeyslot(RevokeKeyslotRequest(id: enrolled.slot!.id))).remaining, hasLength(1));
   });
+
+  // Harm: the interface is worked on with a machine that takes every review, and its two refusals are never seen.
+  test('a review keeps the class of its task, and an online one needs a key', () async {
+    await stand();
+    final control = TaskControlClient(transport);
+    const url = 'https://git.example.org/example/shop/pulls/128';
+    Future<StartAnswer> review({bool? online}) async =>
+        (await control.startReviewStream(StartReviewRequest(checkout: '/shop', url: url, online: online)).last).start;
+    Future<CanStartAnswer> asked({String? repository}) =>
+        control.canStart(CanStartRequest(project: 'default', repository: repository, online: true));
+
+    machine.certifies = false;
+    final missing = await review(online: true);
+    expect((missing.exitCode, missing.reason), (65, 'certification_refused'));
+    expect(machine.reviewers, isEmpty);
+    final told = await asked(repository: 'shop');
+    expect((told.outcome, told.addKeyCommand.first), ('SIGNING_KEY_MISSING', 'ssh-add'));
+    expect((await asked()).outcome, 'ONLINE_REFUSED');
+
+    machine.certifies = true;
+    expect((await review(online: true)).exitCode, 0);
+    expect((await review(online: true)).exitCode, 0);
+    await expectLater(
+      review(),
+      throwsA(
+        isA<ContractError>()
+            .having((each) => each.name, 'name', 'ReviewKeepsClass')
+            .having((each) => each.parameters['task'], 'task', 'review-128')
+            .having((each) => each.parameters['securityClass'], 'securityClass', 'online'),
+      ),
+    );
+    machine.reviewers[url] = (task: 'review-128', securityClass: 'guarded');
+    await expectLater(review(online: true), throwsA(refused('ReviewKeepsClass')));
+    expect((await review()).exitCode, 0);
+  });
 }

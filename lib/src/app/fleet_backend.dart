@@ -295,7 +295,8 @@ abstract interface class StartsWork {
   Future<List<ProviderModel>> providerModels(String project, {String? repository});
 
   /// Whether work can start, asked before anything is created; with [noGate] a task without a gate, a repository named
-  /// beside it being refused, and with [online] one whose work goes to the central forge at once.
+  /// beside it being refused, and with [online] one whose work goes to the central forge at once. [reviewOf] is the
+  /// pull request an online review would be of.
   Future<Readiness> canStart({
     String? project,
     String? agent,
@@ -307,6 +308,7 @@ abstract interface class StartsWork {
     bool noGate = false,
     bool online = false,
     String? from,
+    String? reviewOf,
     Future<void>? abandoned,
   });
 
@@ -351,10 +353,16 @@ abstract interface class StartsWork {
     bool allRepositories = false,
   });
 
-  /// Starts the guarded review of the pull request at [url], open from the checkout at [checkout] on the machine, or
-  /// runs the task again that reviewed it before. [text] is told to the agent besides; [agent] may be absent only where
-  /// one is installed. The task's name comes first, as a [StartNamed].
-  Stream<StartEvent> startReview({required String checkout, required String url, String? agent, String? text});
+  /// Starts the review of the pull request at [url], open from the checkout at [checkout] on the machine, or runs the
+  /// task again that reviewed it before, which keeps its class: [online] names it every time. [text] is told to the
+  /// agent besides; [agent] may be absent only where one is installed. The task's name comes first, as a [StartNamed].
+  Stream<StartEvent> startReview({
+    required String checkout,
+    required String url,
+    String? agent,
+    String? text,
+    bool online = false,
+  });
 
   /// Starts a listed task by its project file and its name within the project, and answers what
   /// Start did. Without waiting for a build, which `Tail` reads.
@@ -1159,6 +1167,7 @@ class PoreloBackend
   }) async* {
     // Keep final output too, so a refusal returned without intermediate replies retains its words.
     var exitCode = 0;
+    var printedLast = '';
     String? reason;
     StartAction? action;
     // Said only once the start went through: the machine settles the branch before what can still stop it.
@@ -1184,7 +1193,10 @@ class PoreloBackend
       for (final step in progress.steps) {
         yield step;
       }
-      if (progress.exitCode != null) exitCode = progress.exitCode!;
+      if (progress.exitCode != null) {
+        exitCode = progress.exitCode!;
+        printedLast = progress.output.join('\n');
+      }
       if (progress.reason != null) reason = progress.reason;
       if (progress.action != null) action = progress.action;
       if (progress.baseBranch != null) base = progress;
@@ -1195,7 +1207,14 @@ class PoreloBackend
     // A refusal is an ordinary final reply, and must not read as a start that worked.
     if (action != null && action.isKnown && !action.starts) throw StartRefused(action);
     if (exitCode != 0) {
-      throw OperationFailed(exitCode, notCertified: certifying.refused != null && !certifying.signed, reason: reason);
+      throw OperationFailed(
+        exitCode,
+        notCertified: certifying.refused != null && !certifying.signed,
+        reason: reason,
+        said: printedLast,
+        // Of all starts a review's alone is named by the machine.
+        ofAReview: namesItself,
+      );
     }
     if (base case StartProgress(baseBranch: final branch?) when certifying.refused == null) {
       yield StartLine(
@@ -1256,10 +1275,16 @@ class PoreloBackend
       _opened().remove(task, rescue: rescue, force: force);
 
   @override
-  Stream<StartEvent> startReview({required String checkout, required String url, String? agent, String? text}) {
+  Stream<StartEvent> startReview({
+    required String checkout,
+    required String url,
+    String? agent,
+    String? text,
+    bool online = false,
+  }) {
     String? task;
     Stream<StartProgress> replies() => _opened()
-        .startReview(checkout: checkout, url: url, agent: agent, text: text, certify: asksToCertify)
+        .startReview(checkout: checkout, url: url, agent: agent, text: text, certify: asksToCertify, online: online)
         .map((said) {
           task = said.task;
           return said.progress;
@@ -1549,6 +1574,7 @@ class PoreloBackend
     bool noGate = false,
     bool online = false,
     String? from,
+    String? reviewOf,
     Future<void>? abandoned,
   }) => _opened().canStart(
     project: project,
@@ -1561,6 +1587,7 @@ class PoreloBackend
     noGate: noGate ? true : null,
     online: online ? true : null,
     from: from,
+    reviewOf: reviewOf,
     abandoned: abandoned,
   );
 
@@ -2183,7 +2210,13 @@ class NoSuchDestination implements Exception {
 /// said in the same place a success would have been said.
 class OperationFailed implements Exception {
   /// Constructor taking what the launch returned.
-  const OperationFailed(this.exitCode, {this.notCertified = false, this.reason});
+  const OperationFailed(
+    this.exitCode, {
+    this.notCertified = false,
+    this.reason,
+    this.said = '',
+    this.ofAReview = false,
+  });
 
   /// What the launch returned. Never zero.
   final int exitCode;
@@ -2193,6 +2226,12 @@ class OperationFailed implements Exception {
 
   /// The machine's word for why the start ended without a task, from its final reply; null where it named none.
   final String? reason;
+
+  /// What the machine printed with its final reply, a line each; empty where it printed nothing.
+  final String said;
+
+  /// Whether it was to start the review of a pull request.
+  final bool ofAReview;
 
   /// Whether there is a log worth offering.
   ///
@@ -2217,7 +2256,7 @@ class OperationFailed implements Exception {
   /// What it says to a person, with where the [output] stands on the page that says it.
   String said({String output = 'above'}) => notCertified
       ? 'It was not certified, so no agent ran. What to do is in the output $output.'
-      : switch ((startReasonWords(reason), exitCode)) {
+      : switch ((startReasonWords(reason, ofAReview: ofAReview), exitCode)) {
           (final cause?, _) => '$cause (exit code $exitCode). What it said is in the output $output.',
           (_, final code) => switch (code) {
             // Four bands, not two. Reading every non-zero code as "it failed" throws away the two

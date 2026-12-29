@@ -247,7 +247,8 @@ class PoreloClient {
     String? agent,
     String? text,
     bool certify = false,
-  }) => _tasks.startReview(checkout: checkout, url: url, agent: agent, text: text, certify: certify);
+    bool online = false,
+  }) => _tasks.startReview(checkout: checkout, url: url, agent: agent, text: text, certify: certify, online: online);
 
   /// See [TasksApi.start].
   Stream<StartProgress> start({
@@ -429,6 +430,7 @@ class PoreloClient {
     String? from,
     List<ChosenSource>? sources,
     NewCheckout? checkout,
+    String? reviewOf,
     Future<void>? abandoned,
   }) => _tasks.canStart(
     noGate: noGate,
@@ -444,6 +446,7 @@ class PoreloClient {
     repository: repository,
     credentials: credentials,
     allRepositories: allRepositories,
+    reviewOf: reviewOf,
     abandoned: abandoned,
   );
 

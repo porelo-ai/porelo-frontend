@@ -511,8 +511,13 @@ class _Wedged implements FleetBackend {
   );
 
   @override
-  Stream<StartEvent> startReview({required String checkout, required String url, String? agent, String? text}) =>
-      const Stream<StartEvent>.empty();
+  Stream<StartEvent> startReview({
+    required String checkout,
+    required String url,
+    String? agent,
+    String? text,
+    bool online = false,
+  }) => const Stream<StartEvent>.empty();
 
   @override
   Future<Readiness> canStart({
@@ -526,6 +531,7 @@ class _Wedged implements FleetBackend {
     bool noGate = false,
     bool online = false,
     String? from,
+    String? reviewOf,
     Future<void>? abandoned,
   }) async =>
       const Readiness(ready: true, outcome: StartOutcome.ready, agent: '', provider: '', credential: '', detail: '');
@@ -576,8 +582,13 @@ class _Wedged implements FleetBackend {
 /// it does not list at all.
 class _Machine implements FleetBackend {
   @override
-  Stream<StartEvent> startReview({required String checkout, required String url, String? agent, String? text}) =>
-      const Stream<StartEvent>.empty();
+  Stream<StartEvent> startReview({
+    required String checkout,
+    required String url,
+    String? agent,
+    String? text,
+    bool online = false,
+  }) => const Stream<StartEvent>.empty();
 
   @override
   SourcesApi get sources => throw UnimplementedError();
@@ -1109,6 +1120,7 @@ class _Machine implements FleetBackend {
     bool noGate = false,
     bool online = false,
     String? from,
+    String? reviewOf,
     Future<void>? abandoned,
   }) async =>
       const Readiness(ready: true, outcome: StartOutcome.ready, agent: '', provider: '', credential: '', detail: '');

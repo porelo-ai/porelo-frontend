@@ -300,10 +300,18 @@ The OpenAPI documents carry the detail, a comment per call and per field. The sh
 - `CheckoutPullRequests(checkout, branch, cursor)` gives the pull requests open from a checkout's branch, page after page
   until no `cursor` comes: a page may be empty and still have one, so that none is open is said only at the end. A
   cursor named twice ends the reading as a failure. A reading nobody waits for any more is given up.
-- `StartReview(checkout, url, agent, text, certify)` streams as `Start` does and names the review's `task` on every
-  reply. The machine puts the checkout into `default` itself. `agent` is left out only where one is installed. Before it
-  the window asks `CanStart` with `default` and the agent alone, without a repository, so `NO_REPOSITORY_CHOSEN` there
-  means that nothing else is in the way.
+- `StartReview(checkout, url, agent, text, certify, online)` streams as `Start` does and names the review's `task` on
+  every reply. The machine puts the checkout into `default` itself. `agent` is left out only where one is installed.
+  Before it the window asks `CanStart` with `default` and the agent alone, without a repository, so
+  `NO_REPOSITORY_CHOSEN` there means that nothing else is in the way.
+- `online` is sent as `true` for an online review and left out for a guarded one. A task that reviews again keeps its
+  class, read from its own row (`Task.securityClass`), so for an online one `true` is sent every time. The other class is
+  refused with `ReviewKeepsClass`, said with its `task` and `securityClass`; an empty one cannot be read there.
+- Before an online review `CanStart` is asked with `online`, the checkout's `repository` in `default`, the pull request as
+  `place` and the rights `reply` and `openThreads`. A task that is there is asked about as a new one, so only
+  `SIGNING_KEY_MISSING` is taken from that answer, and the rest from the question above.
+- `CanStart` judges `online` on a repository of `default` alone, so a checkout not in it yet is not asked about as online.
+  A missing key is then told by the start's reason `certification_refused`, with the last reply's `output` as its words.
 - `Start` and `CanStart` leave out an input whose function the machine does not offer where it asks for nothing (`null`,
   `false`, an empty list or map) or is the window's own addition (`certify`, `from`). What a person or an order chose is
   sent, and its refusal shown. `rights` belongs to the core and is always sent as given.

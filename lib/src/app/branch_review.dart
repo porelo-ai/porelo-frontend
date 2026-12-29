@@ -22,11 +22,18 @@ class BranchReview extends ChangeNotifier with QuietAfterDispose {
   })
   _page;
 
-  /// What waits for the person, said before the start.
-  static const waits = 'Its comments wait for your release and its commits for your approval.';
+  /// What a guarded review means, beside the choice.
+  static const guarded = 'Its comments wait for your release and its commits for your approval.';
 
-  /// The same on the last step, where nothing before it names the agent.
-  static const agentWaits = 'The agent’s comments wait for your release and its commits for your approval.';
+  /// What an online review means, beside the choice.
+  static const online =
+      'Comments signed with the task’s key go out at once; an unsigned one waits for you. The agent may change no code.';
+
+  /// The class and what it means on the last step, where nothing before it names the agent.
+  static String classWords({required bool online}) => online
+      ? 'Online: comments signed with the task’s key go out at once, an unsigned one waits, and the agent may change no '
+            'code.'
+      : 'Guarded: the agent’s comments wait for your release and its commits for your approval.';
 
   /// Those found so far, newest first.
   List<OpenPullRequest> rows = const <OpenPullRequest>[];

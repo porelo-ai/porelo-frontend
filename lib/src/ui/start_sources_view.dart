@@ -37,6 +37,7 @@ class StartSourcesPanel extends StatelessWidget {
     required this.machine,
     this.inDefault,
     this.subtrees,
+    this.underTheReviewsClass,
     this.thisComputer = false,
     this.onStoreTheMissing,
     super.key,
@@ -56,6 +57,9 @@ class StartSourcesPanel extends StatelessWidget {
 
   /// The subtrees of the checkout the work starts in; null where none are shown.
   final Widget? subtrees;
+
+  /// Why a review cannot start in the class chosen, shown under the choice; null where nothing says so.
+  final Widget? underTheReviewsClass;
 
   /// Whether the work runs on this computer.
   final bool thisComputer;
@@ -114,6 +118,7 @@ class StartSourcesPanel extends StatelessWidget {
           DefaultStartPanel(
             sources: named,
             subtrees: subtrees,
+            underTheReviewsClass: underTheReviewsClass,
             branchesOf: (address) => sources.branchesOf(BranchesOf.address(address)),
           )
         else if (starting.offeredRepositories.isEmpty && starting.sources.isEmpty) ...<Widget>[

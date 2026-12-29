@@ -65,6 +65,7 @@ void main() {
         'AlreadyStarting': _words('AlreadyStarting', {'task': 'fix'}),
         'MadeWithAnother': _words('MadeWithAnother', {'task': 'fix', 'agent': 'codex', 'model': ''}),
         'NoSuchTask': _words('NoSuchTask', {'task': 'fix'}),
+        'ReviewKeepsClass': _words('ReviewKeepsClass', {'task': 'review-7', 'securityClass': 'online', 'detail': 'x'}),
         'EarlierWorkWaits': _words('EarlierWorkWaits', {'task': 'fix', 'commit': '', 'subject': ''}),
         'UpstreamUnreadable': _words('UpstreamUnreadable', {'cause': 'NOT_FOUND', 'detail': '', 'fix': ''}),
         'NoSuchDestination': _words('NoSuchDestination', {'name': 'extra'}),
@@ -81,8 +82,36 @@ void main() {
       expect(said['AlreadyStarting'], contains('fix is being started on build-host'));
       expect(said['MadeWithAnother'], contains('codex'));
       expect(said['NoSuchTask'], contains('build-host has no task fix'));
+      expect(said['ReviewKeepsClass'], allOf(contains('review-7 reviews it and is online'), contains('Choose Online')));
+      expect(
+        _words('ReviewKeepsClass', {'task': 'review-7', 'securityClass': '', 'detail': 'x'}),
+        allOf(contains('cannot be read'), contains('Remove that task')),
+      );
+      expect(
+        _words('ReviewKeepsClass', {'task': 'review\n${'7' * 400}', 'securityClass': 'online'}),
+        allOf(isNot(contains('\n')), isNot(contains('7' * 301))),
+        reason: 'the name is a machine\'s text',
+      );
       expect(said['EarlierWorkWaits'], contains('still waits at the gate'));
       expect(said['NoSuchDestination'], contains('The credential extra'));
+    });
+
+    // Harm: a start this computer refused to certify, or one of another class, is told to add a key on the machine.
+    test('a missing key is told by its kind, for an online review alone', () {
+      const refused = OperationFailed(65, reason: 'certification_refused');
+      expect(reviewClassRefusalWords(refused, online: true), contains('add an Ed25519 key'));
+      expect(reviewClassRefusalWords(refused, online: false), isNull);
+      expect(
+        reviewClassRefusalWords(
+          const OperationFailed(65, reason: 'certification_refused', notCertified: true),
+          online: true,
+        ),
+        isNull,
+      );
+      expect(
+        reviewClassRefusalWords(const OperationFailed(65, reason: 'x', said: 'certification_refused'), online: true),
+        isNull,
+      );
     });
 
     // Harm: a state path blocks a start, but the person is told neither where it is nor where to learn more.

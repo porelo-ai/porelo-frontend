@@ -84,4 +84,81 @@ void main() {
     exitCode = 64;
     await expectLater(start().drain<void>(), throwsA(isA<OperationFailed>()));
   });
+
+  // Harm: a review the person chose online for starts guarded, or a guarded one names a class the machine then refuses.
+  test('online is sent as chosen, and left out for a guarded review', () async {
+    final asked = <Map<String, dynamic>>[];
+    daemon.stream('StartReview', (parameters) async* {
+      asked.add(parameters);
+      yield const contract.StartReviewAnswer(task: 'review-128', start: contract.StartAnswer(exitCode: 0)).toJson();
+    }, isFinal: (reply) => contract.StartReviewAnswer.fromJson(reply).start.exitCode != null);
+    await backend.open();
+    const url = 'https://git.example.org/example/shop/pulls/128';
+    await backend.startReview(checkout: '/shop', url: url, online: true).drain<void>();
+    await backend.startReview(checkout: '/shop', url: url).drain<void>();
+    expect([for (final each in asked) each['online']], [true, null]);
+  });
+
+  test('whether an online review can start is asked at its pull request, with the rights of its class', () async {
+    final asked = <contract.CanStartRequest>[];
+    daemon.method('CanStart', (parameters) {
+      asked.add(contract.CanStartRequest.fromJson(parameters));
+      throw const MockRefusal('Failed', <String, dynamic>{'message': 'heard'});
+    });
+    await backend.open();
+    const url = 'https://git.example.org/example/shop/pulls/128';
+    await expectLater(
+      backend.canStart(project: 'default', repository: 'shop', online: true, reviewOf: url),
+      throwsA(isA<DaemonRefusal>()),
+    );
+    await expectLater(backend.canStart(project: 'default'), throwsA(isA<DaemonRefusal>()));
+    final [review, work] = asked;
+    expect((review.repository, review.online, review.place?.pullRequest), ('shop', true, url));
+    expect(review.rights, ['reply', 'openThreads']);
+    expect((work.online, work.place, work.rights), (null, null, null));
+  });
+
+  test('what the machine printed with its refusal stays with the failure', () async {
+    daemon.stream('StartReview', (_) async* {
+      yield const contract.StartReviewAnswer(
+        task: 'review-128',
+        start: contract.StartAnswer(
+          exitCode: 65,
+          reason: 'certification_refused',
+          action: 'CREATE',
+          output: ['no key certifies it', 'run ssh-add'],
+        ),
+      ).toJson();
+    }, isFinal: (reply) => contract.StartReviewAnswer.fromJson(reply).start.exitCode != null);
+    await backend.open();
+    await expectLater(
+      backend.startReview(checkout: '/shop', url: 'https://git.example.org/pulls/128', online: true).drain<void>(),
+      throwsA(
+        isA<OperationFailed>()
+            .having((each) => each.reason, 'reason', 'certification_refused')
+            .having((each) => each.said, 'said', 'no key certifies it\nrun ssh-add'),
+      ),
+    );
+  });
+
+  // Harm: the person is told of parts and a place they never gave, and not that the reviewing task is another one now.
+  test('a reviewing task removed, replaced or changed in between is said as that', () async {
+    daemon.stream('StartReview', (_) async* {
+      yield const contract.StartReviewAnswer(
+        task: 'review-128',
+        start: contract.StartAnswer(exitCode: 69, reason: 'rights_changed', action: 'CREATE'),
+      ).toJson();
+    }, isFinal: (reply) => contract.StartReviewAnswer.fromJson(reply).start.exitCode != null);
+    await backend.open();
+    await expectLater(
+      backend.startReview(checkout: '/shop', url: 'https://git.example.org/pulls/128').drain<void>(),
+      throwsA(
+        isA<OperationFailed>().having(
+          (each) => '$each',
+          'words',
+          allOf(contains('removed, replaced or changed'), contains('No review was started'), contains('69')),
+        ),
+      ),
+    );
+  });
 }

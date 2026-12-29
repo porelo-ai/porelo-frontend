@@ -115,8 +115,13 @@ const startReasonSentences = <String, String>{
 
 /// The cause a start's final reply named, as one sentence; null where it named none. A word this window does not know
 /// is shown by itself on one line, never dropped and never read as another word's sentence.
-String? startReasonWords(String? reason) {
+///
+/// [ofAReview] says that a review was to start, which gives neither parts nor a place of its own.
+String? startReasonWords(String? reason, {bool ofAReview = false}) {
   if (reason == null || reason.isEmpty) return null;
+  if (ofAReview && reason == 'rights_changed') {
+    return 'No review was started: the task that reviews it was removed, replaced or changed in between.';
+  }
   return startReasonSentences[reason] ?? 'The machine named the cause "${oneLineShown(reason, most: 60)}".';
 }
 

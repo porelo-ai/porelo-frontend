@@ -569,12 +569,18 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
   void endWatch() => _changes.add(_watchEnded);
 
   /// Every review started, as it was asked for.
-  final List<({String checkout, String url, String? agent, String? text})> reviewsStarted =
-      <({String checkout, String url, String? agent, String? text})>[];
+  final List<({String checkout, String url, String? agent, String? text, bool online})> reviewsStarted =
+      <({String checkout, String url, String? agent, String? text, bool online})>[];
 
   @override
-  Stream<StartEvent> startReview({required String checkout, required String url, String? agent, String? text}) {
-    reviewsStarted.add((checkout: checkout, url: url, agent: agent, text: text));
+  Stream<StartEvent> startReview({
+    required String checkout,
+    required String url,
+    String? agent,
+    String? text,
+    bool online = false,
+  }) {
+    reviewsStarted.add((checkout: checkout, url: url, agent: agent, text: text, online: online));
     launch = StreamController<Object>();
     return launch.stream.map(
       (event) => switch (event) {
@@ -1727,6 +1733,15 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
   /// How often whether work can start was asked.
   int canStartAsked = 0;
 
+  /// The pull request each question whether work can start was about, null for work.
+  final List<String?> askedReviewOf = <String?>[];
+
+  /// Whether no key certifies an online task here.
+  bool noKeyCertifies = false;
+
+  /// What this machine answers of online work on a repository; null for what it says of any other.
+  Readiness? ofOnlineWork;
+
   /// Runs while the machine is asked whether work can start, before it answers.
   Future<void> Function()? whileAskedToStart;
 
@@ -1936,6 +1951,7 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
     bool noGate = false,
     bool online = false,
     String? from,
+    String? reviewOf,
     Future<void>? abandoned,
   }) async {
     if ((sources == null) != (newCheckout == null)) throw StateError('sources and their checkout go together');
@@ -1946,8 +1962,32 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
     askedFrom.add(from);
     askedAboutSources.add(sources == null ? null : (sources: sources, checkout: newCheckout!));
     unawaited(abandoned?.then((_) => checksEnded++));
+    askedReviewOf.add(reviewOf);
     await heldReadiness?.future;
     if (readinessFails case final failure?) throw failure;
+    if (online && repository == null) {
+      // As Porelo answers it: the choice is judged on a repository of Default alone.
+      return const Readiness(
+        ready: false,
+        outcome: StartOutcome.onlineRefused,
+        agent: '',
+        provider: '',
+        credential: '',
+        detail: 'an online start names the repository its work is for',
+      );
+    }
+    if (online && noKeyCertifies) {
+      return const Readiness(
+        ready: false,
+        outcome: StartOutcome.signingKeyMissing,
+        agent: '',
+        provider: '',
+        credential: '',
+        detail: 'your SSH agent holds none; run ssh-add /home/rowan/.ssh/id_ed25519',
+        addKeyCommand: <String>['ssh-add', '/home/rowan/.ssh/id_ed25519'],
+      );
+    }
+    if (ofOnlineWork case final answer? when online) return answer;
     final answer = await _canStartInOne(
       project: project,
       agent: agent,

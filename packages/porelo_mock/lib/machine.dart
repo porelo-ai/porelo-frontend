@@ -65,6 +65,11 @@ class MockMachine {
         _ => false,
       },
     );
+    daemon.stream(
+      'StartReview',
+      (parameters) => _startReview(_asked(StartReviewRequest.fromJson, parameters)).map((each) => each.toJson()),
+      isFinal: (reply) => StartReviewAnswer.fromJson(reply).start.exitCode != null,
+    );
     _answers('Stop', StopRequest.fromJson, (asked) => _stop(asked).toJson());
     // The demo's finite output ends on its last chunk, without repeating that chunk as a final reply.
     daemon.stream('Tail', (parameters) => _tail(_asked(TailRequest.fromJson, parameters)).map((each) => each.toJson()));
@@ -1571,6 +1576,12 @@ class MockMachine {
     if (situation == 'upstream-unreadable') {
       return _readiness('UPSTREAM_KEY_REFUSED', agent: agent, detail: '$_refusedKey Run: $_keyFix');
     }
+    if (asked.online == true) {
+      if (asked.repository == null) {
+        return _readiness('ONLINE_REFUSED', detail: 'an online start names the repository its work is for');
+      }
+      if (!certifies) return _readiness('SIGNING_KEY_MISSING', detail: _noKey, addKeyCommand: _addKey);
+    }
     if (agent == 'other-agent') {
       return _readiness(
         'NO_PROVIDER_CHOSEN',
@@ -1602,6 +1613,7 @@ class MockMachine {
     String detail = '',
     String agentSource = '',
     String agentFoundIn = '',
+    List<String> addKeyCommand = const [],
   }) => CanStartAnswer(
     ready: ready,
     missing: const [],
@@ -1623,7 +1635,7 @@ class MockMachine {
     file: '',
     commit: '',
     sources: const [],
-    addKeyCommand: const [],
+    addKeyCommand: addKeyCommand,
   );
 
   /// Removes what Porelo built for a project, or says what it would remove.
@@ -2775,6 +2787,52 @@ class MockMachine {
   /// The two are different lengths of call, which is the whole point of the change that added
   /// `prompt`: without one this ends when the container is up, with one it lasts as long as the
   /// run and the agent's own output arrives as it is produced.
+  /// The task that reviews each pull request, by its address, with the class it keeps: guarded, online or, where it
+  /// cannot be read, empty.
+  final Map<String, ({String task, String securityClass})> reviewers = {};
+
+  /// Whether a key here certifies an online task.
+  bool certifies = true;
+
+  static const _addKey = ['ssh-add', '/home/person/.ssh/id_ed25519'];
+  static final _noKey = 'your SSH agent holds no Ed25519 key; run ${_addKey.join(' ')} and start again';
+
+  /// Refused before anything is made, as the daemon does: first for the class a task keeps, then for a missing key.
+  Stream<StartReviewAnswer> _startReview(StartReviewRequest asked) async* {
+    final securityClass = asked.online == true ? 'online' : 'guarded';
+    final there = reviewers[asked.url];
+    if (there != null && there.securityClass != securityClass) {
+      throw MockRefusal('ReviewKeepsClass', <String, dynamic>{
+        'task': there.task,
+        'securityClass': there.securityClass,
+        'detail': '${there.task} reviews it, and a task keeps its class',
+      });
+    }
+    final task = there?.task ?? 'review-${asked.url.split('/').last}';
+    if (asked.online == true && !certifies) {
+      yield StartReviewAnswer(
+        task: task,
+        start: StartAnswer(
+          container: '',
+          exitCode: 65,
+          reason: 'certification_refused',
+          action: 'CREATE',
+          output: [_noKey],
+        ),
+      );
+      return;
+    }
+    reviewers[asked.url] = (task: task, securityClass: securityClass);
+    yield StartReviewAnswer(
+      task: task,
+      start: const StartAnswer(line: 'Fetching the pull request'),
+    );
+    yield StartReviewAnswer(
+      task: task,
+      start: StartAnswer(container: 'porelo-default-$task', exitCode: 0),
+    );
+  }
+
   Stream<StartAnswer> _launch(StartRequest asked) async* {
     final saysSteps = asked.steps == true;
     if (situation == 'start-waits') {

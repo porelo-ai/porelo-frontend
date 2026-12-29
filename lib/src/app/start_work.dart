@@ -7,7 +7,7 @@ import 'agent_sign_in.dart';
 import 'fleet_backend.dart';
 import 'quiet_after_dispose.dart';
 import 'shown_address.dart';
-import 'start_refusals.dart' show SignInNeeded, checkoutRefusedWords, startRefusalWords;
+import 'start_refusals.dart' show SignInNeeded, checkoutRefusedWords, reviewClassRefusalWords, startRefusalWords;
 import 'task_names.dart';
 import '../wire/limit_factors.dart';
 import 'lost_contact.dart';
@@ -224,6 +224,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     way = StartWay.oneRepository;
     sources = const <ChosenSource>[];
     online = false;
+    _classIsTheReviewers = false;
     checkoutFolder = null;
     checkoutName = '';
     _checkoutNamed = false;
@@ -265,12 +266,22 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
         return !onARow && listEquals(sources, choices._sources)
             ? startRefusalWords(refusal.error, machine: 'the machine')
             : null;
+      case final error when choices._refusedForItsClass(error) != null:
+        return reviewRefused;
       default:
         return !inANewCheckout && choices._newCheckout == null && repository == choices._repository
             ? startRefusalWords(refusal.error, machine: 'the machine')
             : null;
     }
   }
+
+  /// Why the machine refused the review on screen for its class when it was started, or null where it did not.
+  String? get reviewRefused => switch (_refusal) {
+    _Refusal(:final error, :final choices)
+        when reviewing?.url == choices._review?.pullRequest.url && online == choices._online =>
+      choices._refusedForItsClass(error),
+    _ => null,
+  };
 
   /// Lets the same choices be started once more, after what was refused was put right elsewhere.
   void tryAgainAsItIs() {
@@ -313,7 +324,11 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     }
     _forgetReadiness();
     _refusal = refusal == null ? null : _Refusal(refusal, choices);
-    if (choices._online) {
+    if (_review != null) {
+      online = choices._online;
+      _classIsTheReviewers = choices._classIsTheReviewers;
+      _chosenOnline = choices._chosenOnline;
+    } else if (choices._online) {
       final opening = _opening;
       busy = true;
       notifyListeners();
@@ -569,7 +584,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   CheckoutHere? checkout;
 
   /// Whether the person chose that the work of this one start from a checkout goes to the central forge at once,
-  /// without a review. **Only the person sets it**, and another checkout, way, project or machine takes it back.
+  /// without a review, or that a review is online. **Only the person sets it**, or the task that reviews again, and
+  /// another checkout, pull request, way, project or machine takes it back.
   bool online = false;
 
   /// Whether this one start goes out from a checkout in Default, whose class the person chooses.
@@ -597,9 +613,50 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Chooses the review of [pullRequest], open from the checkout [of], in place of work; work with null.
   void review(OpenPullRequest? pullRequest, {CheckoutHere? of}) {
+    final before = _review?.pullRequest;
     _review = pullRequest == null || of == null ? null : (pullRequest: pullRequest, checkout: of);
+    final now = _review?.pullRequest;
+    if (now?.url != before?.url) {
+      online = false;
+      _classIsTheReviewers = false;
+    }
+    _keepTheReviewersClass();
     notifyListeners();
   }
+
+  /// The class of the task that reviews the pull request again, guarded or online; null where a new one does, or where
+  /// the machine's list says none of it.
+  String? get reviewersClass {
+    final by = reviewing?.reviewedBy;
+    if (by == null) return null;
+    final its = _listed.where((each) => each.project == defaultProject && each.task == by).firstOrNull?.securityClass;
+    return its == 'guarded' || its == 'online' ? its : null;
+  }
+
+  /// Whether [online] is the class of the task that reviews again, and not what the person chose.
+  bool _classIsTheReviewers = false;
+
+  /// What the person had chosen before [online] became the class of such a task.
+  bool _chosenOnline = false;
+
+  /// Takes over the class of the task that reviews again, and gives the person's own choice back once none keeps it.
+  void _keepTheReviewersClass() {
+    if (reviewing == null) return;
+    if (reviewersClass case final its?) {
+      if (!_classIsTheReviewers) _chosenOnline = online;
+      _classIsTheReviewers = true;
+      online = its == 'online';
+    } else if (_classIsTheReviewers) {
+      _classIsTheReviewers = false;
+      online = _chosenOnline;
+    }
+  }
+
+  /// Whether the review on screen cannot be online, by the machine's answer to whether it can start.
+  bool get reviewCannotBeOnline => reviewing != null && online && _heldBeforeTheAgent;
+
+  /// Said on the steps after the one that holds the choice, which says why.
+  static const changeTheClass = 'The review cannot be online as things are; go back to Repositories to see why.';
 
   /// The pull request to be reviewed, while the start is one a review can be: from a checkout, in Default.
   OpenPullRequest? get reviewing => inANewCheckout || startsIn != defaultProject ? null : _review?.pullRequest;
@@ -952,7 +1009,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       ? _sourcesProblem ?? _refusedSources ?? refusedOnStarting
       : needsARepository && repository == null && reviewing == null
       ? 'Choose which repository the work starts in.'
-      : subtreesProblem?.call() ?? refusedOnStarting;
+      // A review refused for its class is asked anew by its next start: once told, that holds nothing.
+      : subtreesProblem?.call() ?? (reviewRefused == null ? refusedOnStarting : null);
 
   /// Why what is said of the task holds the start, or null when nothing does: first what is still to give, then what
   /// the machine answers.
@@ -983,6 +1041,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       if (agents.isEmpty) return 'No agent is known on this machine to run it.';
       return _signInProblem ??
           (_canStartFailed ? 'The machine did not say whether work can start. Ask it again.' : null) ??
+          (reviewCannotBeOnline ? changeTheClass : null) ??
           (refusedForADestination ? readiness!.whatToDo : null);
     }
     if (inANewCheckout && _sourcesProblem == null && (readiness == null || _canStartFailed)) {
@@ -1286,6 +1345,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     repository = null;
     checkout = null;
     _theRepositoriesChanged();
+    // What an online review needs is said beside the choice, not only before the start.
+    if ((reviewing, _machine) case (_?, final machine?) when online) unawaited(_askWhetherItCanStart(machine));
   }
 
   /// Whether the form is on screen, with nothing chosen yet too.
@@ -1496,11 +1557,13 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     if ((reviewing, _review) case (_?, (:final pullRequest, :final checkout))) {
       final added = this.prompt.trim();
       final agent = this.agent;
+      final online = this.online;
       return () => backend.startReview(
         checkout: checkout.path,
         url: pullRequest.url,
         agent: agent,
         text: added.isEmpty ? null : added,
+        online: online,
       );
     }
     final task = name.isEmpty ? null : name;
@@ -1684,20 +1747,30 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     final about = name.isEmpty || _localNameProblem != null || reviewing != null ? null : name;
     _questionsOut++;
     try {
-      final answer = await backend.canStart(
+      final review = _sendsOnline ? reviewing : null;
+      final entry = review == null ? null : await _entryOfTheReviewed(backend);
+      if (asking != _asked) return _Asked.superseded;
+      Future<Readiness> ask(String? entry) => backend.canStart(
         project: startsIn,
         agent: agent,
         task: about,
-        repository: repository,
+        repository: entry ?? repository,
         // A review is given none of what was chosen for work.
         credentials: reviewing == null ? credentials : const <String, String>{},
         sources: inANewCheckout ? sources : null,
         newCheckout: newCheckout,
         noGate: withoutAGate,
-        online: _sendsOnline,
+        online: reviewing == null ? _sendsOnline : entry != null,
         from: reviewing == null ? checkoutBranch : null,
+        reviewOf: entry == null ? null : review?.url,
         abandoned: left.future,
       );
+      var answer = await ask(entry);
+      // A task that is there is asked about as a new one: of that answer only the missing key holds for it too.
+      if (entry != null && review?.reviewedBy != null && answer.outcome != StartOutcome.signingKeyMissing) {
+        if (asking != _asked) return _Asked.superseded;
+        answer = await ask(null);
+      }
       // It is over, so there is nothing to end.
       if (identical(_left, left)) _left = null;
       // Typing moves faster than a machine answers.
@@ -1760,6 +1833,17 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       _questionsOut--;
       notifyListeners();
     }
+  }
+
+  /// The name in Default of the checkout whose pull request is reviewed, or null where Default does not hold it. **The
+  /// machine judges online on a repository of Default alone**, and enters the checkout only as the review starts, so
+  /// until then what an online one lacks is said by its refused start.
+  Future<String?> _entryOfTheReviewed(FleetBackend backend) async {
+    final at = reviewedCheckout?.path;
+    return (await backend.defaultRepositories())
+        .where((each) => each.checkout == at || each.source == 'CHECKOUT' && each.upstream == at)
+        .firstOrNull
+        ?.name;
   }
 
   /// Says that the machine gave no answer to whether work can start, for [why].
@@ -1867,6 +1951,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
         if (opening != _opening) return;
         _listed = const <Task>[];
       }
+      _keepTheReviewersClass();
       _readTheNamesTaken();
       _suggestAName();
       await _readingWhatCanBeGiven(backend, opening);
@@ -1964,6 +2049,10 @@ class StartPress {
 
   /// Sends the `Start`, to [on].
   final Stream<StartEvent> Function() send;
+
+  /// Whether [error] is one the choices have to be changed for, or what it names put right, before they start.
+  bool isRefusedBy(Object error) =>
+      error is SourcesRefused || error is CheckoutRefused || choices._refusedForItsClass(error) != null;
 }
 
 /// What a form held when its start was pressed, kept while the start runs: the form itself closes with the press.
@@ -1972,6 +2061,8 @@ class StartChoices {
     : project = form.project!,
       _checkout = form.checkout,
       _online = form.online,
+      _classIsTheReviewers = form._classIsTheReviewers,
+      _chosenOnline = form._chosenOnline,
       _review = form.reviewing == null ? null : form._review,
       _way = form.way,
       _sources = form.sources,
@@ -1992,6 +2083,8 @@ class StartChoices {
 
   final CheckoutHere? _checkout;
   final bool _online;
+  final bool _classIsTheReviewers;
+  final bool _chosenOnline;
   final ({OpenPullRequest pullRequest, CheckoutHere checkout})? _review;
   final StartWay _way;
   final List<ChosenSource> _sources;
@@ -2006,6 +2099,8 @@ class StartChoices {
   final bool _modelChosen;
   final String _modelFor;
   final Map<String, String> _credentials;
+
+  String? _refusedForItsClass(Object error) => _review == null ? null : reviewClassRefusalWords(error, online: _online);
 }
 
 /// What the machine refused of [choices] while it started them.

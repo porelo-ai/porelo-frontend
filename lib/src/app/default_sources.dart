@@ -268,15 +268,23 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
   String? get centralNotRead => place == DefaultPlace.before ? _heldNotRead[startsFrom] : null;
 
   /// The pull requests open from the branch of the checkout on screen.
-  late final BranchReview pullRequests = BranchReview(_machine.sources.openPullRequests);
+  late final BranchReview pullRequests = BranchReview(_machine.sources.openPullRequests)..addListener(_followThePicked);
+
+  /// Takes the picked one as the list has it now: another task may review it again, or none.
+  void _followThePicked() {
+    final picked = pullRequest;
+    final now = pullRequests.rows.where((each) => each.url == picked?.url).firstOrNull;
+    if (picked == null || now == null || identical(now, picked)) return;
+    final before = online;
+    _starting.review(now, of: _starting.reviewedCheckout);
+    if (online != before || now.reviewedBy != picked.reviewedBy) _starting.dropTheRepository();
+  }
 
   /// The one picked of [pullRequests], which is reviewed in place of work on its branch; null for that work.
   OpenPullRequest? get pullRequest => _starting.reviewing;
 
   /// Picks the pull request to be reviewed, or work on the branch with null.
   void pickPullRequest(OpenPullRequest? picked) => _change(() {
-    // A review is a guarded one, and the step shows no class for it.
-    if (picked != null) _starting.online = false;
     _starting.review(picked, of: checkout);
     // Named to the machine for work alone, and again once that is chosen.
     _settled = null;
@@ -293,12 +301,18 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
     });
   }
 
-  /// Whether the work goes to the central forge at once, without a review.
+  /// Whether the work goes to the central forge at once, without a review, or the review is an online one.
   bool get online => _starting.online;
 
-  /// Chooses whether the work goes to the central forge at once; the machine is asked anew what that takes.
+  /// The class the task that reviews [pullRequest] again keeps, guarded or online; null where none does or it is not
+  /// known.
+  String? get reviewersClass => _starting.reviewersClass;
+
+  /// Chooses whether the work goes to the central forge at once, or the review is online; the machine is asked anew
+  /// what that takes. A review needs no central forge, and one by a task that is there keeps its class.
   void goOnline({required bool chosen}) {
-    if (busy || chosen == online || chosen && (central ?? '').isEmpty) return;
+    if (busy || chosen == online || reviewersClass != null) return;
+    if (pullRequest == null && chosen && (central ?? '').isEmpty) return;
     _change(() {
       _starting.online = chosen;
       _settled = null;
@@ -480,6 +494,8 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
     if (choice == null || busy || _left) return false;
     if (pullRequest != null) {
       if (_ours != null) await _asking(_takeBack);
+      // What was missing may be there by now.
+      if (_starting.reviewCannotBeOnline) await _asking(_starting.askAgain);
       return !_left;
     }
     final path = choice.checkout?.path;

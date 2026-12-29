@@ -1,6 +1,7 @@
 @Tags(<String>['live'])
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -13,7 +14,8 @@ import 'package:porelo_frontend/src/app/fleet_backend.dart';
 ///
 /// It needs a daemon (`PORELO_SOCKET`), a checkout `PORELO_BRANCH_CHECKOUT` on it whose branch `PORELO_BRANCH` has two
 /// open pull requests or more, and an agent `PORELO_BRANCH_AGENT` that works for some seconds, told `PORELO_BRANCH_TEXT`
-/// where that is set.
+/// where that is set. With `PORELO_BRANCH_ONLINE=1` the review is an online one, which needs a key that certifies its
+/// task on the daemon's machine.
 void main() {
   final environment = Platform.environment;
   final socket = environment['PORELO_SOCKET'] ?? '';
@@ -21,6 +23,7 @@ void main() {
   final branch = environment['PORELO_BRANCH'] ?? '';
   final agent = environment['PORELO_BRANCH_AGENT'] ?? '';
   final text = environment['PORELO_BRANCH_TEXT'];
+  final online = environment['PORELO_BRANCH_ONLINE'] == '1';
 
   test(
     'the open pull requests of a branch are found, and the review of one starts once',
@@ -45,9 +48,30 @@ void main() {
       expect(before.length, greaterThanOrEqualTo(2));
       final chosen = before.firstWhere((each) => each.reviewedBy == null);
 
-      final said = await backend.startReview(checkout: checkout, url: chosen.url, agent: agent, text: text).toList();
-      final named = said.whereType<StartNamed>().first.task;
-      final made = (await backend.tasks()).singleWhere((each) => each.name == named || each.task == named);
+      // The machine tells of a start until its agent has ended, so it is read beside what follows.
+      final naming = Completer<String>();
+      final started = backend
+          .startReview(checkout: checkout, url: chosen.url, agent: agent, text: text, online: online)
+          .listen(
+            (event) {
+              if (event is StartNamed && !naming.isCompleted) naming.complete(event.task);
+            },
+            onError: (Object failed) {
+              if (!naming.isCompleted) naming.completeError(failed);
+            },
+            onDone: () {
+              if (!naming.isCompleted) naming.completeError(StateError('the start named no task'));
+            },
+          );
+      addTearDown(started.cancel);
+      final named = await naming.future;
+      Future<OpenPullRequest> chosenNow() async => (await found()).singleWhere((each) => each.url == chosen.url);
+      Future<Task?> listed() async =>
+          (await backend.tasks()).where((each) => each.name == named || each.task == named).firstOrNull;
+      for (var i = 0; i < 60 && !(await listed() != null && (await chosenNow()).beingReviewed); i++) {
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
+      final made = (await listed())!;
       addTearDown(() async {
         await backend.stopTask(made.name);
         final removed = await backend.removeTask(made.name, force: true);
@@ -56,14 +80,28 @@ void main() {
         expect([for (final each in await backend.tasks()) each.name], isNot(contains(made.name)));
       });
 
-      final during = (await found()).singleWhere((each) => each.url == chosen.url);
+      expect(made.securityClass, online ? 'online' : 'guarded');
+
+      final during = await chosenNow();
       expect(during.reviewedBy, isNotNull);
       expect(during.beingReviewed, isTrue);
       expect((await found()).where((each) => each.url != chosen.url).every((each) => !each.beingReviewed), isTrue);
 
       await expectLater(
-        backend.startReview(checkout: checkout, url: chosen.url, agent: agent, text: text).drain<void>(),
+        backend
+            .startReview(checkout: checkout, url: chosen.url, agent: agent, text: text, online: online)
+            .drain<void>(),
         throwsA(isA<DaemonRefusal>().having((refusal) => refusal.name, 'name', 'ReviewWorking')),
+      );
+      await expectLater(
+        backend
+            .startReview(checkout: checkout, url: chosen.url, agent: agent, text: text, online: !online)
+            .drain<void>(),
+        throwsA(
+          isA<DaemonRefusal>()
+              .having((refusal) => refusal.name, 'name', 'ReviewKeepsClass')
+              .having((refusal) => refusal.parameters['securityClass'], 'class', made.securityClass),
+        ),
       );
     },
     timeout: const Timeout(Duration(minutes: 20)),

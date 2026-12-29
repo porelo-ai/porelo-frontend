@@ -134,7 +134,7 @@ class StartRun {
             return event;
           })
           .handleError((Object error, StackTrace stack) {
-            final refused = error is SourcesRefused || error is CheckoutRefused;
+            final refused = pressed.isRefusedBy(error);
             failedStarts[operation.id] = (machine: machine, pressed: pressed, refusal: refused ? error : null);
             if (refused) {
               // After the operation itself ended with it.

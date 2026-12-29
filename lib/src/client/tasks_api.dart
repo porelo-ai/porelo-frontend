@@ -303,14 +303,16 @@ class TasksApi {
         .map(StartProgress.from);
   }
 
-  /// Starts the guarded review of the pull request at [url], open from the checkout at [checkout], streaming as [start]
-  /// does; each reply comes with the review's task.
+  /// Starts the review of the pull request at [url], open from the checkout at [checkout], streaming as [start] does;
+  /// each reply comes with the review's task. It is guarded unless [online], also where the task that reviews it again
+  /// is online, which the machine then refuses.
   Stream<({String task, StartProgress progress})> startReview({
     required String checkout,
     required String url,
     String? agent,
     String? text,
     bool certify = false,
+    bool online = false,
   }) => _session
       .stream(
         (transport) => contract.TaskControlClient(transport).startReviewStream(
@@ -320,6 +322,7 @@ class TasksApi {
             agent: agent,
             text: text,
             certify: certify ? true : null,
+            online: online ? true : null,
           ),
         ),
       )
@@ -521,6 +524,8 @@ class TasksApi {
   /// asked rather than assembled, and `credential` names **the key that was actually looked
   /// for**: a vault written before the provider-keyed change answers under the agent's own name,
   /// and naming the other would report a key missing from a vault that has it.
+  ///
+  /// [reviewOf] is the pull request an online review would be of, asked as for a new one: with the rights of its class.
   Future<Readiness> canStart({
     String? project,
     String? agent,
@@ -535,6 +540,7 @@ class TasksApi {
     String? from,
     List<ChosenSource>? sources,
     NewCheckout? checkout,
+    String? reviewOf,
     Future<void>? abandoned,
   }) async {
     _onlyWholeSources(sources, checkout, repository);
@@ -554,6 +560,8 @@ class TasksApi {
         credentials: credentials == null || credentials.isEmpty ? null : credentials,
         sources: sources?.map((each) => each.toWire()).toList(),
         checkout: checkout?.toWire(),
+        place: reviewOf == null ? null : contract.Place(pullRequest: reviewOf),
+        rights: reviewOf == null ? null : const <String>[contract.Right.reply, contract.Right.openThreads],
       ).toJson(),
       contract.CanStartRequest.fromJson,
     );
@@ -561,8 +569,8 @@ class TasksApi {
       await _session.call(
         (transport) => contract.TaskControlClient(transport).canStart(request),
         abandoned: abandoned,
-        // Each source is asked at its forge before the machine answers.
-        within: sources == null ? null : SourcesApi.asksOutside,
+        // Each source, and the pull request, is asked at its forge before the machine answers.
+        within: sources == null && reviewOf == null ? null : SourcesApi.asksOutside,
       ),
     );
   }
