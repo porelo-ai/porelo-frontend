@@ -6,6 +6,7 @@ import 'package:porelo_frontend/client.dart';
 import '../app/branch_review.dart';
 import '../app/default_sources.dart';
 import '../app/shown_address.dart';
+import '../app/shown_text.dart';
 import '../app/start_sources.dart';
 import 'field_column.dart';
 import 'pull_request_field.dart';
@@ -114,7 +115,8 @@ class _DefaultStartPanelState extends State<DefaultStartPanel> {
         onChoose: sources.busy ? null : () => unawaited(sources.pickACheckout()),
         branch: _branch(),
       ),
-      for (final (at, note) in sources.notes.indexed) SelectableText(note, key: ValueKey<String>('default-note $at')),
+      for (final (at, note) in sources.notes.indexed)
+        SelectableText(lineWhole(withoutAddressSecrets(note)), key: ValueKey<String>('default-note $at')),
       if (folder != null && !sources.busy) ...<Widget>[
         // A machine that refuses the name git gives it leaves a person here no other way on.
         if (sources.problem != null || sources.name.isNotEmpty) _itsName(),

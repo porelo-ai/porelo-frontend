@@ -116,7 +116,8 @@ confirmed branch and cannot name that ref. For a task on several repositories ea
 
 Decided in Porelo, being built. `CanStart` answers `SETTINGS_NOT_ALLOWED` with `settingsToAllow` and `settingsHash`,
 or `SETTINGS_UNSIGNED` with `file` and `commit`; `AllowSettings(repository, hash)` answers `ALLOWED` or `CHANGED`;
-`FirstStart` names the file it writes in `fileName`. A repository added by its address has no first start: `FirstStart`
+`FirstStart` names the file it writes in `fileName`, the kinds of project it recognized in `kinds`, each tool with its
+version or its `failure` in `tools`, and what else went wrong in `failures`. A repository added by its address has no first start: `FirstStart`
 reads a checkout here. The interface reads them already, and against a machine without `FirstStart` starts with
 Porelo's own settings; `ImageSettings` and `Egress` list what a repository removed in `removed` (`key`, `by`), read
 already too.

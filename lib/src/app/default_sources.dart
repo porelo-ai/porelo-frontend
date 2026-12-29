@@ -518,7 +518,7 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
     final first = await _machine.firstStart(folder);
     if (_left) return;
     // A question shows them itself.
-    if (!first.asks) notes = first.notes;
+    if (!first.asks) notes = [...first.problems, ...first.notes];
     if (first.asks) {
       if (await _ask(first) == true && !_left) {
         await _machine.confirmFirstStart(folder, first.hash);

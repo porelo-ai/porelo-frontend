@@ -2084,6 +2084,14 @@ class MockMachine {
       project: name,
       hash: known ? '' : 'mock-hash',
       notes: const [],
+      kinds: known ? const [] : const [ProjectKind(key: 'java', name: 'Java')],
+      tools: known
+          ? const []
+          : const [
+              FirstStartTool(key: 'java', name: 'Java', asks: []),
+              FirstStartTool(key: 'maven', name: 'Maven', asks: []),
+            ],
+      failures: const [],
     );
   }
 

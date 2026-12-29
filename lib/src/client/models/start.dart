@@ -399,6 +399,66 @@ class StartParts {
   final List<String> readLanded;
 }
 
+/// A kind of project recognized by the machine.
+class ProjectKind {
+  /// Constructor retaining the machine's identity and name.
+  const ProjectKind({required this.key, required this.name});
+
+  /// Its open contract key.
+  final String key;
+
+  /// Its name for a person.
+  final String name;
+
+  /// Reads one from a reply.
+  factory ProjectKind.from(contract.ProjectKind said) => ProjectKind(key: said.key, name: said.name);
+}
+
+/// One source's request for a tool version.
+class FirstStartAsk {
+  /// Constructor retaining the request, including an empty version.
+  const FirstStartAsk({required this.value, required this.source});
+
+  /// The version or range requested; empty when none is requested.
+  final String value;
+
+  /// Where it was requested.
+  final String source;
+
+  /// Reads one from a reply.
+  factory FirstStartAsk.from(contract.FirstStartAsk said) => FirstStartAsk(value: said.value, source: said.source);
+}
+
+/// A tool and whether the machine can meet what the project asks of it.
+class FirstStartTool {
+  /// Constructor retaining every part of the machine's answer.
+  const FirstStartTool({required this.key, required this.name, this.version, this.failure, required this.asks});
+
+  /// Its open contract key.
+  final String key;
+
+  /// Its name for a person.
+  final String name;
+
+  /// The version the task gets, or null when none is known.
+  final String? version;
+
+  /// Why the request may not be met; null alone means success.
+  final String? failure;
+
+  /// What each source requests.
+  final List<FirstStartAsk> asks;
+
+  /// Reads one from a reply.
+  factory FirstStartTool.from(contract.FirstStartTool said) => FirstStartTool(
+    key: said.key,
+    name: said.name,
+    version: said.version,
+    failure: said.failure,
+    asks: said.asks.map(FirstStartAsk.from).toList(),
+  );
+}
+
 /// What a first start in a checkout on this computer is to do. Asking changes nothing.
 class FirstStart {
   /// Nothing is configured and something was recognized: [file] would be written.
@@ -410,9 +470,17 @@ class FirstStart {
   /// One of the words above, or `NO_PLUGIN` or `NOTHING_RECOGNIZED`.
   final String outcome;
 
-  /// What the plugins say of this checkout, in any outcome: one that failed or was refused, or a lookup that did not
-  /// answer. Changes nothing a yes writes.
+  /// Remarks about this checkout; they change nothing a yes writes.
   final List<String> notes;
+
+  /// The kinds of project recognized, in the machine's order.
+  final List<ProjectKind> kinds;
+
+  /// The tools requested, including those whose requests could not be met.
+  final List<FirstStartTool> tools;
+
+  /// Problems that belong to no tool.
+  final List<String> failures;
 
   /// What was found, for a person to read before a yes.
   final List<Finding> found;
@@ -443,6 +511,9 @@ class FirstStart {
   const FirstStart({
     required this.outcome,
     this.notes = const <String>[],
+    this.kinds = const <ProjectKind>[],
+    this.tools = const <FirstStartTool>[],
+    this.failures = const <String>[],
     this.found = const <Finding>[],
     this.hosts = const <String>[],
     this.marked = const <String>[],
@@ -452,6 +523,17 @@ class FirstStart {
     this.hash = '',
   });
 
+  /// Everything that went wrong, for a person: what each tool says of itself, by its name, then the rest.
+  List<String> get problems => [
+    for (final tool in tools)
+      if (tool.failure case final failure?)
+        if (failure.isEmpty)
+          '${tool.name.isEmpty ? tool.key : tool.name} could not be set up, and the machine gave no reason.'
+        else
+          tool.name.isEmpty || '$failure '.startsWith('${tool.name} ') ? failure : '${tool.name}: $failure',
+    ...failures,
+  ];
+
   /// Whether it asks a person.
   bool get asks => outcome == askNew;
 
@@ -459,6 +541,9 @@ class FirstStart {
   factory FirstStart.from(contract.FirstStartAnswer said) => FirstStart(
     outcome: said.outcome,
     notes: said.notes,
+    kinds: said.kinds.map(ProjectKind.from).toList(),
+    tools: said.tools.map(FirstStartTool.from).toList(),
+    failures: said.failures,
     found: said.found.map(Finding.from).toList(),
     hosts: said.hosts,
     marked: said.marked,

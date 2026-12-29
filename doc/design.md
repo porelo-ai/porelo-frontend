@@ -678,6 +678,10 @@ asked first who the account is; one that is neither root nor in a group that may
 - **Who chooses *Default* stays in *Default***: a checkout whose repository a project names starts there too, with
   Porelo's own settings, and nothing is asked about its `project.yml`. Only whether a new `porelo.yml` is written is
   asked, since its yes stays in *Default*. The window does not say that a project names such a repository.
+- **The question before a first start is told in short parts** (`told_parts.dart`): an icon, a title and plain words,
+  taken from the fields of the machine's answer and never read out of its raw text. What must be seen before an answer, an address
+  only the checkout names or a tool that could not be set up, stands in the red warning at the top, never in a part that
+  opens. With such an address *No* is highlighted and has the focus. The findings and the whole file open below.
 - *The task* sums up the repositories in a card; they are changed on *Repositories* alone. *More options* lists no
   credential before *Add a credential* is pressed. The window keeps nothing of a start to start it again by.
 - A start refused once the machine fetched its repositories (`SourcesRefused`, `CheckoutRefused`) opens the form again
