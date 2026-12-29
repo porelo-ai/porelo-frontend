@@ -257,6 +257,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A message the filter refused or held stays under *Needs you*, and is counted there, until you decide on it or it no longer waits on its machine. Opening it, or *Leave it for now*, no longer moves it to *Recently resolved*.
 - *Installation* says of gVisor what it does for a task and that it is chosen in the project, and names its limit to projects of the class offline as one.
 - A terminal of *Add a machine* that ended without making the vault stays with its last words, such as why a passphrase was not taken, until you press *Check again* or *Open it again*.
 - While Porelo is taken off a machine, the window lets go of it and no longer calls it *Not answering* or counts it under *Needs you*. Should that stop, it connects again at once.

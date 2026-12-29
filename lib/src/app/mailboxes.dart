@@ -30,6 +30,11 @@ class Mailboxes extends ChangeNotifier {
   /// rather than shown as an empty list.
   bool supported = true;
 
+  /// Whether what is held is known on this connection: listed since [watch], or a machine without messages. Until
+  /// then an empty list says nothing.
+  bool get known => _known;
+  bool _known = false;
+
   final List<TalkEvent> _events = <TalkEvent>[];
 
   /// What happened to messages since this interface connected, oldest first. `Talk` replays
@@ -71,9 +76,11 @@ class Mailboxes extends ChangeNotifier {
       supported = false;
       problem = null;
       _held = const <HeldMessage>[];
+      _known = true;
       return _notify();
     }
     _backend = backend;
+    _known = false;
     unawaited(refresh());
     _listen(backend);
   }
@@ -115,6 +122,7 @@ class Mailboxes extends ChangeNotifier {
         _held = await backend.messagesHeld();
         supported = true;
         problem = null;
+        _known = true;
       } while (_askAgain && !_disposed);
     } on FeatureNotSupported {
       supported = false;

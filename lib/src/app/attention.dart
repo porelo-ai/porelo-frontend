@@ -400,7 +400,9 @@ class Attention extends ChangeNotifier {
   List<AttentionRow> _openRows = [];
   final Map<String, AttentionRow> _lastRows = {};
   final Map<String, ResolvedAttention> _resolved = {};
-  final Set<String> _readMessages = {};
+
+  /// The full text of each message a person read, for its row once it is resolved.
+  final Map<String, HeldMessageRead> _readMessages = {};
   Timer? _expiry;
 
   /// Rows that still need a person, in display order.
@@ -412,15 +414,17 @@ class Attention extends ChangeNotifier {
     return _resolved.values.toList()..sort((a, b) => b.at.compareTo(a.at));
   }
 
-  /// Remembers a message only after its full text was successfully opened by a person.
+  /// Keeps the text of a message a person opened; its row stays, since reading decides nothing.
   void messageRead(Machine machine, HeldMessage message, HeldMessageRead read) {
     if (!read.found) return;
     final id = _messageId(machine, message);
-    final row = _lastRows.remove(id);
-    if (row == null) return;
-    _readMessages.add(id);
-    _resolve(AttentionRow(row.kind, row.id, row.machine, row.value, read: read));
-    _changed();
+    // Decided elsewhere while it was being read: the text belongs to the row as it ended.
+    if (_resolved[id] case final ended?) {
+      final row = ended.row;
+      _resolved[id] = ResolvedAttention(AttentionRow(row.kind, row.id, row.machine, row.value, read: read), ended.at);
+      return notifyListeners();
+    }
+    _readMessages[id] = read;
   }
 
   static String _messageId(Machine machine, HeldMessage message) =>
@@ -628,8 +632,12 @@ class Attention extends ChangeNotifier {
     ];
   }
 
-  /// [row] as it ended: a pull request with how the machine confirmed it ended, where it did.
+  /// [row] as it ended: a message with its text where a person read it, a pull request with how the machine confirmed
+  /// it ended, where it did.
   AttentionRow _asItEnded(AttentionRow row, Machine? machine) {
+    if (_readMessages[row.id] case final read?) {
+      return AttentionRow(row.kind, row.id, row.machine, row.value, read: read);
+    }
     if (row.kind != AttentionKind.pullRequest || machine == null) return row;
     final value = row.value as PullRequestRow;
     final ended = _fleet(machine)?.pullRequests.endedAs(value.project.name, value.request.key);
@@ -652,11 +660,9 @@ class Attention extends ChangeNotifier {
   void _rememberRows() {
     _noteRanOut();
     final rows = _rows().toList();
-    final ids = rows.map((row) => row.id).toSet();
     final placed = _withPanels(rows);
-    _readMessages.removeWhere((id) => !ids.contains(id));
     final wasOpen = {for (final row in _openRows) row.id};
-    _openRows = placed.where((row) => !_readMessages.contains(row.id) && !_quietVm(row.machine)).toList();
+    _openRows = placed.where((row) => !_quietVm(row.machine)).toList();
     final open = {for (final row in _openRows) row.id: row};
     // A wait that ends became its question or went on, a question that ran out has its own row, and an end a block
     // reports has the block's: none of them is resolved, so none is said to be.
@@ -681,7 +687,7 @@ class Attention extends ChangeNotifier {
               // A held host whose holds went unanswered is not known to be released.
               (row.kind != AttentionKind.hostRestarted || fleet.startsHeld != null) &&
               (fleet.reachability == Reachability.connected &&
-                      (row.kind != AttentionKind.message || fleet.mailboxes.problem == null) ||
+                      (row.kind != AttentionKind.message || fleet.mailboxes.known && fleet.mailboxes.problem == null) ||
                   row.kind == AttentionKind.silent && _seenMarks.contains(row.machine)));
       if (resolved) _resolve(_asItEnded(row, machine));
     }
@@ -697,6 +703,7 @@ class Attention extends ChangeNotifier {
               machineNamed(row.machine) == null,
     );
     _lastRows.addAll(open);
+    _readMessages.removeWhere((id, _) => !_lastRows.containsKey(id));
     for (final id in open.keys) {
       _resolved.remove(id);
     }

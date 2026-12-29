@@ -2779,6 +2779,9 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
   /// Every decision sent with `Release`, in order.
   final List<({String task, String id, bool refuse})> released = <({String task, String id, bool refuse})>[];
 
+  /// Holds the answer to `Held` back until it completes, or null.
+  Completer<void>? heldAnswers;
+
   /// Set to be a daemon older than `Held`.
   bool withoutHeld = false;
 
@@ -2789,6 +2792,7 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
   Future<List<HeldMessage>> messagesHeld({String? task}) async {
     _mustOffer(PoreloFunction.messaging, 'Held');
     if (withoutHeld) throw const FeatureNotSupported('Held');
+    await heldAnswers?.future;
     return <HeldMessage>[
       for (final each in heldForAPerson)
         if (task == null || each.task == task) each,

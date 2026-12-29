@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_contracts_daemon/messaging.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/attention.dart';
+import 'package:porelo_frontend/src/app/fleet_model.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/ui/attention_view.dart';
@@ -240,8 +243,8 @@ void main() {
     }
   });
 
-  // Harm: a message read by a person must leave a readable trace without offering its decision twice.
-  testWidgets('an explicit read moves a message to recently resolved and keeps its text openable', (tester) async {
+  // Harm: a message nobody decided on is taken for settled, and its sender waits for ever.
+  testWidgets('a message that was read waits until it is decided, then keeps its text openable', (tester) async {
     final state = await prepare(tester, locked: false);
     try {
       final machine = state.machines.current;
@@ -279,13 +282,22 @@ void main() {
       );
       await tester.tap(find.byKey(const Key('held-message-close')));
       await World.settle(tester);
+      expect(find.text('Recently resolved'), findsNothing, reason: 'reading it and leaving it for now decides nothing');
+      expect(find.descendant(of: find.byKey(const Key('open-attention')), matching: read), findsOneWidget);
+      await state.machines.of(machine).mailboxes.refresh();
+      await World.settle(tester);
+      expect(find.text('Recently resolved'), findsNothing, reason: 'the machine still lists it as waiting');
+      // Decided, here or elsewhere, it no longer waits on the machine.
+      backend.heldForAPerson.clear();
+      await state.machines.of(machine).mailboxes.refresh();
+      await World.settle(tester);
       await expandListRows(tester, within: find.byKey(const Key('recently-resolved')));
       final resolved = find.byKey(const Key('recently-resolved'));
-      expect(resolved, findsOneWidget, reason: 'an explicitly read message must remain available in the resolved list');
+      expect(resolved, findsOneWidget, reason: 'a decided message must remain available in the resolved list');
       expect(
         find.descendant(of: find.byKey(const Key('open-attention')), matching: read),
         findsNothing,
-        reason: 'a read message must not remain an open decision',
+        reason: 'a decided message must not remain an open decision',
       );
       expect(
         tester.widget<OutlinedButton>(find.descendant(of: resolved, matching: read)).onPressed,
@@ -293,6 +305,8 @@ void main() {
         reason: 'retained message actions must not decide the message again',
       );
       expect(tester.namelessButtons, isEmpty, reason: 'a screen reader says which message the row opens');
+      // The machine no longer answers for it, so only what the window kept can be shown.
+      backend.readable.clear();
       final row = find.descendant(
         of: resolved,
         matching: find.byKey(ValueKey('held-message ${machine.name}/alpha/held.json')),
@@ -316,6 +330,87 @@ void main() {
         reason: 'a retained read must not offer another refusal',
       );
       expect(backend.released, isEmpty, reason: 'reading retained text must never deliver the message');
+    } finally {
+      await state.dispose();
+    }
+  });
+
+  /// A message of the machine *other*, which can be disconnected.
+  HeldMessage waitingOnOther(FakeBackend backend) {
+    final message = HeldMessage.from(
+      said(contract.HeldMessage.fromJson, {
+        'task': 'alpha',
+        'message': 'held.json',
+        'standing': 'held',
+        'direction': 'out',
+      }),
+    );
+    backend.heldForAPerson.add(message);
+    return message;
+  }
+
+  // Harm: a message nobody decided on is said to be settled, since its machine was not asked yet after connecting anew.
+  testWidgets('a message is not settled by a new connection that has not listed the messages', (tester) async {
+    final state = await prepare(tester, locked: false);
+    try {
+      final machine = state.machines.all.last;
+      final backend = state.backends[machine.name]!;
+      final message = waitingOnOther(backend);
+      await state.machines.of(machine).mailboxes.refresh();
+      await World.settle(tester);
+      final id = 'message ${machine.name}/alpha/${message.handle}';
+      Iterable<String> open() => state.attention.openRows.map((row) => row.id);
+      Iterable<String> resolved() => state.attention.recentlyResolved.map((each) => each.row.id);
+      expect(open(), contains(id));
+
+      await state.machines.disconnect(machine);
+      await World.settle(tester);
+      expect(resolved(), isNot(contains(id)), reason: 'a machine disconnected here decides nothing');
+
+      final answer = backend.heldAnswers = Completer<void>();
+      await state.machines.reconnect(state.machines.all.last);
+      await state.machines.of(state.machines.all.last).untilAsked();
+      await World.settle(tester);
+      expect(state.machines.of(state.machines.all.last).reachability, Reachability.connected);
+      expect(resolved(), isNot(contains(id)), reason: 'the machine has not said yet what waits');
+
+      answer.complete();
+      await World.settle(tester);
+      expect(open(), contains(id), reason: 'the machine still lists it as waiting');
+      expect(resolved(), isNot(contains(id)));
+    } finally {
+      await state.dispose();
+    }
+  });
+
+  // Harm: the text a person has just read is gone, since somebody else decided while it was being read.
+  testWidgets('a text that arrives after the message was decided stays with its row', (tester) async {
+    final state = await prepare(tester, locked: false);
+    try {
+      final machine = state.machines.current;
+      final backend = state.backends[machine.name]!;
+      final message = waitingOnOther(backend);
+      await state.machines.of(machine).mailboxes.refresh();
+      await World.settle(tester);
+      backend.heldForAPerson.clear();
+      await state.machines.of(machine).mailboxes.refresh();
+      await World.settle(tester);
+
+      state.attention.messageRead(
+        machine,
+        message,
+        HeldMessageRead.from(
+          said(contract.ReadHeldAnswer.fromJson, {
+            'outcome': 'FOUND',
+            'message': message.handle,
+            'standing': 'held',
+            'text': ['Please review this work.'],
+          }),
+        ),
+      );
+      final row = state.attention.recentlyResolved.single.row;
+      expect(row.id, 'message ${machine.name}/alpha/${message.handle}');
+      expect(row.read?.text, ['Please review this work.']);
     } finally {
       await state.dispose();
     }

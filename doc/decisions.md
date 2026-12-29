@@ -313,10 +313,11 @@ not in it**: it is under *Work*, where the same tile carries the same menu.
 a list of every tile is fifty tiles of which two need anybody, and a filter added later to fix that
 would hide something without saying what. Nothing is hidden this way; it is placed.
 
-**An answered question, a resolved row, or a read message moves into *Recently resolved*** below the open rows,
+**An answered question or a resolved row moves into *Recently resolved*** below the open rows,
 newest first, kept in memory with its buttons disabled until a set time passes (one hour by default, or removed at once
 with 0); it does not survive a restart, and keeps the confirmation of an answer from vanishing with the click that gave
-it. **A question that ran out is a row of its own and counts until a person presses *Seen***, across a restart too: the
+it. **A held message stays an open row until a person decides on it or it no longer waits on the machine**: reading it
+decides nothing. **A question that ran out is a row of its own and counts until a person presses *Seen***, across a restart too: the
 window cannot tell whether anybody looked when it ran out. The settings file keeps it with the address it asked to
 reach, in plain words, and keeps up to fifty seen ones for a week, so a machine sending the same one again does not
 bring it back.
