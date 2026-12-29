@@ -386,6 +386,9 @@ abstract final class Sizes {
   /// and the bound only gives a panel that is a scroll list of its own a height to scroll in.
   static const blockPanelHeightFraction = 0.9;
 
+  /// The share of a start's page its output takes once it is shown: it scrolls by itself, the rest is for the steps.
+  static const startOutputHeightFraction = 0.5;
+
   /// The tallest an element of a building block may stand on a task's row or page.
   static const blockLine = 160.0;
 

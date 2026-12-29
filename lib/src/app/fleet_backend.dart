@@ -2214,11 +2214,11 @@ class OperationFailed implements Exception {
   /// outcome vocabulary, which is the gap this band is standing in for.
   bool get nothingRan => exitCode == 69;
 
-  @override
-  String toString() => notCertified
-      ? 'It was not certified, so no agent ran. What to do is in the output above.'
+  /// What it says to a person, with where the [output] stands on the page that says it.
+  String said({String output = 'above'}) => notCertified
+      ? 'It was not certified, so no agent ran. What to do is in the output $output.'
       : switch ((startReasonWords(reason), exitCode)) {
-          (final cause?, _) => '$cause (exit code $exitCode). What it said is in the output above.',
+          (final cause?, _) => '$cause (exit code $exitCode). What it said is in the output $output.',
           (_, final code) => switch (code) {
             // Four bands, not two. Reading every non-zero code as "it failed" throws away the two
             // that are not failures of the work at all.
@@ -2229,10 +2229,13 @@ class OperationFailed implements Exception {
             // which. Naming one of them here would be wrong exactly when it was believed.
             69 =>
               'Nothing ran, and nothing was created. It was refused before it began; '
-                  'what was refused is in the output above.',
-            _ => 'It ended with code $exitCode. What it said is in the output above.',
+                  'what was refused is in the output $output.',
+            _ => 'It ended with code $exitCode. What it said is in the output $output.',
           },
         };
+
+  @override
+  String toString() => said();
 }
 
 /// What one start has done about being certified.

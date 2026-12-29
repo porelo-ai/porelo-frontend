@@ -623,6 +623,15 @@ asked first who the account is; one that is neither root nor in a group that may
   only once the run is over, so it is an operation and its run's page is shown. More to do is written to its agent
   before. A list says `RUNNING` of a run that has ended while its container is up, though `Start` runs its agent again:
   `whyNotStart` reads that case from the mode and the activity.
+- **The page of a start shows how far it is** (`Operation.startsWork`, set by whoever starts a task and kept in the
+  operation's record): one line for each step the machine reported with its mark, then *Starting the task* with the step
+  that runs now over a bar, then the state of an unattended run, then *Show the output*, folded. An unattended start
+  answers only once its agent's run is over, so the bar goes away as soon as the agent runs.
+- **A step's mark never says more than is known**: a step left open by a start that ended is *not known*, and a state the
+  window does not know stands beside the step by its name. A wait on `podman build` is the building of the image, so it
+  is at work and not waiting.
+- The output of a start opens at its newest line, in the lower half of the page, and scrolls by itself; it is open from
+  the start where the start failed. Every other operation, a dry run among them, shows its output at once.
 - **A step is gone to by its mark in the head**: back always, forward only where every answer before it holds, asked as
   *Next* asks it, its outside check included. The review has no *Change* of its own and names several repositories by
   their number alone, so that it stays whole on the screen; other wizards keep their *Change*.

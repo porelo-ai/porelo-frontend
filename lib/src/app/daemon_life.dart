@@ -378,6 +378,7 @@ class DaemonLife {
     final operation = operations.run(
       title: 'Recreate ${task.shown}',
       machine: machine.name,
+      startsWork: true,
       // The same name and the same agent, mode, prompt and model: recreating changes the environment.
       output: fleet.backend.startTask(
         task: task.task,

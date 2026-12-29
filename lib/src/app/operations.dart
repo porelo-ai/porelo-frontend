@@ -31,7 +31,13 @@ enum OperationState {
 /// not mean having missed it.
 class Operation {
   /// Constructor taking what it is and when it began.
-  Operation({required this.id, required this.title, required this.startedAt, this.machine = ''});
+  Operation({
+    required this.id,
+    required this.title,
+    required this.startedAt,
+    this.machine = '',
+    this.startsWork = false,
+  });
 
   /// Identifies it for the life of the session.
   final String id;
@@ -44,6 +50,9 @@ class Operation {
 
   /// The machine it ran on, by name.
   final String machine;
+
+  /// Whether it starts a task, so that its page shows how far the start is.
+  final bool startsWork;
 
   /// When it stopped, or null while it is still going.
   DateTime? finishedAt;
@@ -275,7 +284,7 @@ class Operation {
 
   /// A copy that shows what this shows now, for a row that must not change under a reader.
   Operation copy() {
-    final other = Operation(id: id, title: title, startedAt: startedAt, machine: machine)
+    final other = Operation(id: id, title: title, startedAt: startedAt, machine: machine, startsWork: startsWork)
       ..finishedAt = finishedAt
       ..state = state
       ..summary = summary
@@ -305,6 +314,7 @@ class Operation {
     'id': id,
     'title': title,
     'machine': machine,
+    'startsWork': startsWork,
     'startedAt': startedAt.toUtc().toIso8601String(),
     'finishedAt': finishedAt?.toUtc().toIso8601String(),
     'state': state.name,
@@ -326,7 +336,13 @@ class Operation {
     final machine = stored['machine'];
     final summary = stored['summary'];
     final steps = stored['steps'];
-    return Operation(id: id, title: title, startedAt: started.toLocal(), machine: machine is String ? machine : '')
+    return Operation(
+        id: id,
+        title: title,
+        startedAt: started.toLocal(),
+        machine: machine is String ? machine : '',
+        startsWork: stored['startsWork'] == true,
+      )
       ..state = state
       ..finishedAt = DateTime.tryParse('${stored['finishedAt']}')?.toLocal()
       ..summary = summary is String ? summary : ''
@@ -934,17 +950,19 @@ class Operations extends ChangeNotifier {
     return null;
   }
 
-  /// Starts one, recording strings or [StartEvent]s from [output] until it ends.
+  /// Starts one, recording strings or [StartEvent]s from [output] until it ends; [startsWork] says that it starts a
+  /// task.
   ///
   /// The stream completing is success and the stream erroring is failure — which is how a
   /// non-zero exit reaches here, because the thing that knows what an exit code means is the
   /// caller and not this.
-  Operation run({required String title, required Stream<Object> output, String machine = ''}) {
+  Operation run({required String title, required Stream<Object> output, String machine = '', bool startsWork = false}) {
     final operation = Operation(
       id: 'operation-${++_counted}',
       title: title,
       startedAt: DateTime.now(),
       machine: machine,
+      startsWork: startsWork,
     );
     _all.add(operation);
     windowLog.info('Started: $title.', machine: machine, sent: 'An operation started.');
@@ -974,6 +992,8 @@ class Operations extends ChangeNotifier {
         // Failure is reported as failure and in words, never as a silent stop nor as the wire's type name.
         error is OperationFailed && error.exitCode == 69 && error.reason == null && operation.steps.isNotEmpty
             ? ''
+            : startsWork && error is OperationFailed
+            ? error.said(output: 'below')
             : startRefusalWords(error, machine: machine.isEmpty ? 'the machine' : machine),
       ),
       onDone: () {

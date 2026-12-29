@@ -434,6 +434,7 @@ void main() {
       await iAskItTo(tester, 'Fix the rounding and add a test');
       await iStartIt(tester);
       await theOperationPrints(tester, 'agent: reading lib/money.dart');
+      await iPress(tester, 'Show the output');
       await theOperationShows(tester, 'agent: reading lib/money.dart');
     });
     testWidgets('''an agent that could not be read is named rather than left out''', (tester) async {

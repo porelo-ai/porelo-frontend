@@ -24,6 +24,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The page after *Start work* shows how far the start is: each step in one line with its mark, what happens now with a bar under it, and what was printed folded behind *Show the output*. A failed start shows the failed step with its reason and its output open. *Recreate* and *Start again* show the same.
 - Without an organization the button reads *Choose a Porelo organization…*, and the page and its dialogs speak of their own buttons and lists instead of terminal commands.
 - Setting Porelo up in WSL says what comes next, and the name of a WSL distribution on this computer is hinted at as one.
 - The dialog that gives a machine a forge token names the organization owner's token where only that one can be given.
@@ -251,6 +252,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- New lines of something that still runs no longer pull the page to its end while older lines are read.
 - The wizard for *A new machine* goes through to a connected machine again; before, four faults stopped it. It refused every person at its first step, since the window never gave it their card: it now logs in with your card's key, and says whether the card or the key in the SSH agent is missing and where to mend it. It could not read what the server can install, since a line of its own stood before that answer. It installed Porelo from the releases also for a window of the snapshots, and that daemon did not answer the window. And it prepared the server with the last release's script, which refused a server for a program Porelo no longer needs.
 - The wizard for *A new machine* says at each step what it changes on the server, above all that *See what it can install* already installs base packages and sets up Porelo's package source; before, it said that nothing changes until you run the script.
 - The terminals in the wizard for *A new machine* no longer end with the server's address.

@@ -164,7 +164,7 @@ class ShortWait extends StatelessWidget {
   );
 }
 
-/// How a check ended, as its mark shows it.
+/// How a check ended or how far a step is, as its mark shows it.
 enum CheckMark {
   /// It passed.
   passed,
@@ -176,7 +176,13 @@ enum CheckMark {
   unknown,
 
   /// What it asks for is made by the next step.
-  toCome;
+  toCome,
+
+  /// It is worked on now.
+  atWork,
+
+  /// It waits on something outside.
+  waiting;
 
   /// The mark of a check that [passed], failed, or for null is not known.
   static CheckMark of({required bool? passed}) => switch (passed) {
@@ -215,7 +221,7 @@ class SetUpButton extends StatelessWidget {
   );
 }
 
-/// One check of a setup: its mark and its words.
+/// One check of a setup or one step of a start: its mark and its words.
 class CheckLine extends StatelessWidget {
   /// Constructor taking the mark, the words and their key.
   const CheckLine({required this.mark, required this.words, required this.wordsKey, super.key});
@@ -237,13 +243,21 @@ class CheckLine extends StatelessWidget {
       CheckMark.failed => (Icons.error_outline, scheme.error),
       CheckMark.unknown => (Icons.help_outline, scheme.onSurfaceVariant),
       CheckMark.toCome => (Icons.radio_button_unchecked, scheme.onSurfaceVariant),
+      CheckMark.atWork => (null, scheme.primary),
+      CheckMark.waiting => (Icons.hourglass_empty, scheme.onSurfaceVariant),
     };
     return Padding(
       padding: const EdgeInsets.only(bottom: Space.tight),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Icon(icon, size: Sizes.rowIcon, color: color),
+          if (icon == null)
+            SizedBox.square(
+              dimension: Sizes.rowIcon,
+              child: CircularProgressIndicator(strokeWidth: Sizes.spinnerStroke, color: color),
+            )
+          else
+            Icon(icon, size: Sizes.rowIcon, color: color),
           const SizedBox(width: Space.small),
           Expanded(child: SelectableText(words, key: wordsKey)),
         ],

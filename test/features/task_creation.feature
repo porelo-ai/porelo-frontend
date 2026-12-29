@@ -259,6 +259,7 @@ Feature: Starting work with an agent, a mode and a credential
         And I ask it to {'Fix the rounding and add a test'}
         And I start it
         And the operation prints {'agent: reading lib/money.dart'}
+        And I press {'Show the output'}
         Then the operation shows {'agent: reading lib/money.dart'}
 
     Scenario: an agent that could not be read is named rather than left out

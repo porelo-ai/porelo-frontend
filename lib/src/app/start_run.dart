@@ -126,6 +126,7 @@ class StartRun {
     operation = operations.run(
       title: pressed.title,
       machine: machine.name,
+      startsWork: true,
       output: pressed
           .send()
           .map((event) {
@@ -177,6 +178,7 @@ class StartRun {
     final operation = operations.run(
       title: 'Start ${task.shown} again',
       machine: machine.name,
+      startsWork: true,
       output: fleet.backend.startTask(
         project: project,
         task: task.task,

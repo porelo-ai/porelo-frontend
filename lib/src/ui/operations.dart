@@ -10,6 +10,8 @@ import '../client/models.dart';
 import 'how_long.dart';
 import 'panes.dart';
 import 'selection_list.dart';
+import 'setup_parts.dart';
+import 'terminal_look.dart';
 import 'tokens.dart';
 
 /// What this session has run, in the order it ran.
@@ -167,13 +169,15 @@ class OperationOutputView extends StatefulWidget {
 }
 
 class _OperationOutputViewState extends State<OperationOutputView> {
-  final _scroll = ScrollController();
+  late final _scroll = ScrollController(onAttach: _opensAtTheEnd);
   final _newer = GlobalKey();
   final _view = GlobalKey();
   bool _openedAtEnd = false;
   bool _reading = false;
   int _lastSeen = 0;
-  bool _startEnded = false;
+
+  /// Whether the reader is at the newest line, so that new ones are followed.
+  bool _atTheEnd = true;
   Timer? _age;
 
   @override
@@ -181,9 +185,37 @@ class _OperationOutputViewState extends State<OperationOutputView> {
     super.initState();
     widget.run?.addListener(_changed);
     widget.run?.follow();
-    _scroll.addListener(_wantsMore);
+    _scroll.addListener(_scrolled);
     if (widget.operation.recordOf != null) unawaited(_open(rebuild: false));
     if (widget.run != null) _age = Timer.periodic(const Duration(minutes: 1), (_) => _changed());
+  }
+
+  void _scrolled() {
+    final position = _scroll.position;
+    if (position.hasContentDimensions) _atTheEnd = position.maxScrollExtent - position.pixels < 1;
+    _wantsMore();
+  }
+
+  void _jumpToTheEnd() {
+    _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    // How far the lines reach is an estimate until they are laid out, so the place alone does not say it.
+    _atTheEnd = true;
+  }
+
+  /// Shows a start's newest line as its output is unfolded: what was printed while it was folded nobody followed.
+  void _opensAtTheEnd(ScrollPosition position) {
+    final operation = widget.operation;
+    if (!operation.startsWork) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      if (operation.recordOf != null && operation.hasNewer && !operation.opening) {
+        // The newest lines were let go of while older ones were read.
+        unawaited(_open());
+        return;
+      }
+      _jumpToTheEnd();
+      _wantsMore();
+    });
   }
 
   /// The line on screen nearest the top, and where its top is in the view, for [_keepPlace].
@@ -377,48 +409,90 @@ class _OperationOutputViewState extends State<OperationOutputView> {
             key: const Key('lines-lost'),
             text: '${operation.linesLost} lines it printed could not be kept in its record.',
           ),
-        Expanded(
-          child: operation.recordOf != null && !operation.opened
-              ? Center(
-                  child: Text(
-                    'Reading what it printed…',
-                    key: const Key('record-opening'),
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                )
-              : operation.output.isEmpty && steps.isEmpty && (run == null || operation.running || operation.failed)
-              ? Center(
-                  child: Text(
-                    operation.running
-                        ? 'Nothing printed yet.'
-                        : operation.readProblem != null
-                        ? 'What it printed could not be read.'
-                        : operation.linesMissing
-                        ? 'What it printed is not there to be read.'
-                        : operation.fromBefore && operation.linesPrinted == null
-                        ? 'The record does not say whether it printed anything.'
-                        : 'It printed nothing at all.',
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                )
-              : Scrollbar(controller: _scroll, child: _lines(operation, steps, run)),
-        ),
+        Expanded(child: operation.startsWork ? _start(operation, steps) : _output(operation, steps)),
       ],
+    );
+  }
+
+  /// How far a start is, in the steps its machine reported, with what it printed folded below.
+  Widget _start(Operation operation, List<StartStep> steps) {
+    final run = widget.run;
+    final now = steps.where((step) => step.state == 'STARTED' || step.state == 'WAITING').lastOrNull;
+    // The start of an unattended task goes on until its agent's run is over: the task is up before that.
+    final agentRuns = operation.steps['AGENT']?.state == 'STARTED';
+    return LayoutBuilder(
+      builder: (context, room) => SingleChildScrollView(
+        padding: const EdgeInsets.all(Space.normal),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            for (final step in steps) _StartStepLine(step: step, running: operation.running),
+            if (operation.running && !agentRuns)
+              LongWork(
+                title: 'Starting the task',
+                now: now == null ? null : '${now.text}…',
+                nowKey: const Key('start-now'),
+              ),
+            if (run != null && !operation.running && !operation.failed) _RunState(run: run, restart: widget.restart),
+            Folded(
+              what: 'the output',
+              foldKey: const Key('start-show-output'),
+              opens: operation.failed,
+              child: Container(
+                width: double.infinity,
+                height: room.maxHeight * Sizes.startOutputHeightFraction,
+                color: TerminalLook.background,
+                child: _output(operation, const <StartStep>[], ink: TerminalLook.foreground),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// What it printed below its [steps], or why there is nothing to show, in [ink] where it stands on a ground of its
+  /// own.
+  Widget _output(Operation operation, List<StartStep> steps, {Color? ink}) {
+    final words = Theme.of(context).textTheme.bodyMedium?.copyWith(color: ink);
+    if (operation.recordOf != null && !operation.opened) {
+      return Center(
+        child: Text('Reading what it printed…', key: const Key('record-opening'), style: words),
+      );
+    }
+    if (operation.output.isEmpty && steps.isEmpty) {
+      return Center(
+        child: Text(
+          operation.running
+              ? 'Nothing printed yet.'
+              : operation.readProblem != null
+              ? 'What it printed could not be read.'
+              : operation.linesMissing
+              ? 'What it printed is not there to be read.'
+              : operation.fromBefore && operation.linesPrinted == null
+              ? 'The record does not say whether it printed anything.'
+              : 'It printed nothing at all.',
+          style: words,
+        ),
+      );
+    }
+    return Scrollbar(
+      controller: _scroll,
+      child: _lines(operation, steps, ink: ink),
     );
   }
 
   /// The lines, growing up from where the record was opened and down from it, so that reading older lines
   /// never moves what is on screen.
-  Widget _lines(Operation operation, List<StartStep> steps, UnattendedRun? run) {
+  Widget _lines(Operation operation, List<StartStep> steps, {Color? ink}) {
     final before = operation.anchor;
     final after = operation.output.length - before;
     final starts = !operation.hasOlder;
     // Nothing that was read from the file lies above where the lines begin, so the steps start the lines below.
     final stepsBelow = operation.source == null || (starts && before == 0);
     final upward = before + (stepsBelow ? 0 : (starts ? steps.length + 1 : 1));
-    final runState = run != null && !operation.running && !operation.failed && !operation.hasNewer;
     const padding = EdgeInsets.symmetric(horizontal: Space.normal);
-    const style = TextStyle(fontFamily: 'monospace', fontSize: 12);
+    final style = TextStyle(fontFamily: 'monospace', fontSize: 12, color: ink);
     return CustomScrollView(
       key: _view,
       controller: _scroll,
@@ -439,7 +513,7 @@ class _OperationOutputViewState extends State<OperationOutputView> {
                 : Text(
                     starts ? 'This is where it began.' : 'Older lines are read from the file as you scroll up.',
                     key: starts ? const Key('record-start') : const Key('older-lines'),
-                    style: Theme.of(context).textTheme.bodySmall,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(color: ink),
                   ),
           ),
         ),
@@ -447,11 +521,10 @@ class _OperationOutputViewState extends State<OperationOutputView> {
           key: _newer,
           padding: padding.copyWith(bottom: Space.small),
           sliver: SliverList.builder(
-            itemCount: (stepsBelow ? steps.length : 0) + after + (runState ? 1 : 0),
+            itemCount: (stepsBelow ? steps.length : 0) + after,
             itemBuilder: (context, index) {
               final at = index - (stepsBelow ? steps.length : 0);
               if (at < 0) return _StartStepView(step: steps[index]);
-              if (at == after) return _RunState(run: run!, restart: widget.restart);
               return _Line(before + at, operation.output[before + at], style);
             },
           ),
@@ -460,33 +533,28 @@ class _OperationOutputViewState extends State<OperationOutputView> {
     );
   }
 
-  /// Keeps the newest line in view while it is still being written to.
-  ///
-  /// The start's end is followed once so the task state is visible; later updates keep the reader's place.
+  /// Keeps the newest line in view while it is still being written to and the reader is there.
   void _followTheEnd(int lines) {
-    final justEnded = widget.run != null && !widget.operation.running && !widget.operation.failed && !_startEnded;
     if (!_openedAtEnd && widget.operation.source != null && widget.operation.opened && !widget.operation.opening) {
       // A record read back opens at its end, where what happened last is.
       _openedAtEnd = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!_scroll.hasClients) return;
-        _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        _jumpToTheEnd();
         _wantsMore();
       });
     }
-    if (!justEnded && (!widget.operation.running || lines == _lastSeen)) return;
-    if (justEnded) _startEnded = true;
+    if (!widget.operation.running || lines == _lastSeen) return;
     _lastSeen = lines;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!_scroll.hasClients) return;
-      _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      if (_scroll.hasClients && _atTheEnd) _jumpToTheEnd();
     });
   }
 
   @override
   void dispose() {
     _age?.cancel();
-    _scroll.removeListener(_wantsMore);
+    _scroll.removeListener(_scrolled);
     widget.run?.removeListener(_changed);
     widget.run?.unfollow();
     _scroll.dispose();
@@ -575,6 +643,38 @@ class _RunState extends StatelessWidget {
             if (restart?.unavailable case final why?) Text(why, key: const Key('restart-run-why')),
         ],
       ),
+    );
+  }
+}
+
+/// One step of a start in one line, in the machine's words.
+class _StartStepLine extends StatelessWidget {
+  const _StartStepLine({required this.step, required this.running});
+
+  final StartStep step;
+
+  /// Whether the start still goes on: a step left open by one that ended is neither at work nor waiting.
+  final bool running;
+
+  @override
+  Widget build(BuildContext context) {
+    // The machine reports the building of the image as a wait on the program that builds it.
+    final waits = step.state == 'WAITING' && running && step.waitingOn != 'podman build';
+    return CheckLine(
+      mark: switch (step.state) {
+        'DONE' => CheckMark.passed,
+        'FAILED' => CheckMark.failed,
+        'WAITING' when waits => CheckMark.waiting,
+        'STARTED' || 'WAITING' when running => CheckMark.atWork,
+        _ => CheckMark.unknown,
+      },
+      words: switch (step.state) {
+        'WAITING' when waits && step.waitingOn.isNotEmpty => '${step.text}: waits on ${step.waitingOn}',
+        'FAILED' when step.cause.isNotEmpty => '${step.text}: ${step.cause}',
+        'STARTED' || 'WAITING' || 'DONE' || 'FAILED' => step.text,
+        final other => '${step.text}: $other',
+      },
+      wordsKey: Key('start-step ${step.identity}'),
     );
   }
 }

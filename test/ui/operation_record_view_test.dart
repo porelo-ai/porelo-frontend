@@ -10,13 +10,14 @@ import 'package:porelo_frontend/src/ui/operations.dart';
 void main() {
   const total = Operation.windowLines + Operation.pageLines * 2 + 30;
 
-  Future<Operation> reopened(WidgetTester tester, {int lines = total}) async {
+  Future<Operation> reopened(WidgetTester tester, {int lines = total, bool startsWork = false}) async {
     final store = MemoryOperationsStore();
     await store.write(<Object?>[
       <String, Object?>{
         'id': 'operation-1',
         'title': 'Build the environment',
         'machine': 'this machine',
+        'startsWork': startsWork,
         'startedAt': DateTime.now().toUtc().toIso8601String(),
         'state': 'succeeded',
         'summary': 'Finished.',
@@ -67,6 +68,76 @@ void main() {
     expect(operation.hasOlder, isFalse, reason: 'the start of the record was reached');
     expect(find.text('line 1'), findsOneWidget);
     expect(operation.output.first, 'line 1');
+  });
+
+  // Harm: the person folds the output away while reading older lines, unfolds it to see how it ended, and is shown the
+  // middle as if it were the end.
+  testWidgets('the output of a start unfolded again shows its newest line', (tester) async {
+    final operation = await reopened(tester, startsWork: true);
+    final fold = find.byKey(const Key('start-show-output'));
+    await tester.tap(fold);
+    await tester.pumpAndSettle();
+    for (var swipe = 0; swipe < 400 && !operation.hasNewer; swipe++) {
+      await tester.fling(find.byType(CustomScrollView), const Offset(0, 200), 30000);
+      await tester.pumpAndSettle();
+    }
+    expect(operation.hasNewer, isTrue, reason: 'the newest lines were let go of');
+
+    await tester.tap(fold);
+    await tester.pumpAndSettle();
+    await tester.tap(fold);
+    await tester.pumpAndSettle();
+    expect(find.text('line $total').hitTestable(), findsOneWidget);
+  });
+
+  // Harm: a person reading older lines of what still runs is thrown to the end by every line it prints.
+  testWidgets('new lines are followed at the end alone', (tester) async {
+    final operations = Operations(store: MemoryOperationsStore(), saveDelay: Duration.zero);
+    addTearDown(operations.dispose);
+    final printed = StreamController<Object>();
+    addTearDown(printed.close);
+    final operation = operations.run(title: 'Build', output: printed.stream);
+    tester.view.physicalSize = const Size(390, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ListenableBuilder(
+            listenable: operations,
+            builder: (context, _) => OperationOutputView(operation: operation, onBack: () {}, onClose: () {}),
+          ),
+        ),
+      ),
+    );
+    // What still runs turns its mark without end.
+    Future<void> settle() async {
+      for (var frame = 0; frame < 8; frame++) {
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+    }
+
+    Future<void> prints(int from, int to) async {
+      for (var line = from; line <= to; line++) {
+        printed.add('line $line');
+      }
+      await settle();
+    }
+
+    await prints(1, 200);
+    expect(find.text('line 200').hitTestable(), findsOneWidget);
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 1000));
+    await settle();
+    final read = tester.widgetList<SelectableText>(find.byType(SelectableText).hitTestable()).last.data!;
+    final place = tester.getTopLeft(find.text(read));
+    await prints(201, 210);
+    expect(tester.getTopLeft(find.text(read)), place, reason: 'the line being read stays where it is');
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -3000));
+    await settle();
+    await prints(211, 220);
+    expect(find.text('line 220').hitTestable(), findsOneWidget, reason: 'at the end it is followed again');
   });
 
   // Harm: a record with nothing older is shown with a promise of older lines, or its short end is hidden.
