@@ -11,12 +11,6 @@ import './step/the_interface_says_what_the_test_machine_needs_to_run_work.dart';
 import './step/the_test_machine_is_answering.dart';
 import './step/the_test_machine_is_being_watched.dart';
 import './step/every_reply_it_gives_can_be_read.dart';
-import './step/i_try_the_test_machine_from_the_dialog.dart';
-import './step/the_trial_says.dart';
-import './step/no_forward_raised_for_the_trial_is_left.dart';
-import './step/i_put_the_dialog_away.dart';
-import './step/i_try_the_test_machine_from_the_dialog_with_a_socket_beside_its_own_that_nobody_serves.dart';
-import './step/i_try_the_test_machine_from_the_dialog_with_the_socket.dart';
 import './step/i_check_a_token_for_in_the_wizard_and_leave_it.dart';
 import './step/the_wizards_check_was_answered_by_the_machine.dart';
 import './step/the_machine_no_longer_lists_the_connection.dart';
@@ -95,30 +89,6 @@ void main() {
       await bddSetUp(tester);
       await theTestMachineIsBeingWatched(tester);
       await everyReplyItGivesCanBeRead(tester);
-    });
-    testWidgets('''a machine is tried from the dialog before it is watched''', (tester) async {
-      await bddSetUp(tester);
-      await iTryTheTestMachineFromTheDialog(tester);
-      await theTrialSays(tester, 'Reached Porelo');
-      await noForwardRaisedForTheTrialIsLeft(tester);
-      await iPutTheDialogAway(tester);
-    });
-    testWidgets('''a socket nobody serves on the test machine is found by trying it''', (tester) async {
-      await bddSetUp(tester);
-      await iTryTheTestMachineFromTheDialogWithASocketBesideItsOwnThatNobodyServes(tester);
-      await theTrialSays(tester, 'nothing answers at');
-      await theTrialSays(tester, 'none.sock on that machine');
-      await noForwardRaisedForTheTrialIsLeft(tester);
-      await iPutTheDialogAway(tester);
-    });
-    testWidgets('''a socket in another user's runtime directory on the test machine is named as that''', (
-      tester,
-    ) async {
-      await bddSetUp(tester);
-      await iTryTheTestMachineFromTheDialogWithTheSocket(tester, '/run/user/0/porelo/none.sock');
-      await theTrialSays(tester, 'runtime directory (uid 0)');
-      await noForwardRaisedForTheTrialIsLeft(tester);
-      await iPutTheDialogAway(tester);
     });
     testWidgets('''a token is checked by the real machine, and leaving writes nothing''', (tester) async {
       await bddSetUp(tester);

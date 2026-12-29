@@ -114,39 +114,17 @@ class DaemonLife {
       ? machine.vm
       : machine.host;
 
-  /// A start asked for in the dialog, recorded as one from the menu is. The dialog shows what came back; the record
-  /// is what keeps a failure once the dialog is closed.
-  Future<Started> startAskedInTheDialog(Machine machine) async {
-    final started = await machines.startPoreloOn(machine);
-    operations.run(
-      title: 'Start Porelo on ${machine.host}',
-      machine: machine.name,
-      output: _saidByAStart(machine, started),
-    );
-    return started;
-  }
-
-  Stream<String> _saidByAStart(Machine machine, Started started) async* {
-    yield Tunnels.startCommandFor(machine).join(' ');
-    yield started.words;
-    if (!started.went) throw FailedSaying(started.words);
-  }
-
-  /// Adds the machine [ask] gives, once the person named one, starts watching it, and goes there. [ask] is given what
-  /// to call where the wizard's last step goes on to the machine's connections. A machine the wizard set up goes on
-  /// to its connections, by [showConnections] once [stillHere] says the window is there; any other is checked by
-  /// [checkWhenShown] when it is the one shown. A machine this window cannot keep, since the saved list is of another
+  /// Adds the machine [ask] gives, once the person named one, starts watching it, and goes there while [stillHere] says the
+  /// window is there. It is checked by [checkWhenShown] when it is the one shown. A machine this window cannot keep, since the saved list is of another
   /// version, is said so on it by [say].
   Future<void> addAMachine({
-    required Future<Machine?> Function(void Function() thenConnections) ask,
+    required Future<Machine?> Function() ask,
     required bool Function() stillHere,
     required void Function(Machine machine) checkWhenShown,
     required void Function(Machine machine) openMachine,
-    required Future<void> Function() showConnections,
     required void Function(Machine machine, String words) say,
   }) async {
-    var thenConnections = false;
-    final machine = await ask(() => thenConnections = true);
+    final machine = await ask();
     if (machine == null) return;
     await machines.add(machine);
     // A machine the list turned away, as one of a name already there, was not added: nothing is said of keeping it.
@@ -155,8 +133,7 @@ class DaemonLife {
     }
     // What the machine says about itself, read once it answers and is the one shown: a machine that
     // cannot run a task is said so before the first start.
-    // A machine the wizard set up was asked by its own last step, and goes on to its connections.
-    if (!thenConnections) checkWhenShown(machine);
+    checkWhenShown(machine);
     if (!stillHere()) return;
     // One the list has already, under another name, is that entry: a VM or a distribution is one machine.
     final listed = machines.all
@@ -170,8 +147,6 @@ class DaemonLife {
     if (listed == null) return;
     machines.select(listed);
     openMachine(listed);
-    // The wizard's last step: how it connects out, now that its daemon can be asked.
-    if (thenConnections) await showConnections();
   }
 
   /// Checks [machine] the first time it is the one shown and answers, once: of the fleet watching it then, which a

@@ -9,7 +9,7 @@ Future<void> iOpenTheMachineDialog(WidgetTester tester) async {
   if (button.evaluate().isEmpty) {
     await tester.tap(find.byKey(const Key('bar-overflow')));
     await World.settle(tester);
-    await tester.tap(find.text('Watch another machine…'));
+    await tester.tap(find.text('Add a machine…'));
   } else {
     await tester.tap(button);
   }

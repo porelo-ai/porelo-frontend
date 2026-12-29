@@ -273,7 +273,7 @@ void main() {
         )
         .evaluate()
         .map((element) => (element.widget.key! as ValueKey<String>).value);
-    expect(dangers, ['machine.panic', 'machine.clear', 'machine.forget']);
+    expect(dangers, ['machine.panic', 'machine.clear', 'machine.forget', 'machine.takeDown']);
   });
 
   // Harm: forgetting a leaf removes the selected machine rather than the machine being managed.

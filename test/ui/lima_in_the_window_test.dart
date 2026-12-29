@@ -7,23 +7,13 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart' show Disconnected, NotNow;
-import 'package:porelo_frontend/src/app/connections.dart' show onTheMachine;
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart' show Reachability;
 import 'package:porelo_frontend/src/app/lima.dart' show Lima;
-import 'package:porelo_frontend/src/app/machines.dart';
-import 'package:porelo_frontend/src/app/shell_model.dart';
 
 import '../features/support/world.dart';
 import '../support/lima.dart';
 import '../support/lima_stand_in.dart';
-
-Future<void> _choose(WidgetTester tester, String field, String words) async {
-  await tester.tap(find.byKey(Key(field)));
-  await World.settle(tester);
-  await tester.tap(find.text(words).last);
-  await World.settle(tester);
-}
 
 void main() {
   late FakeLima mac;
@@ -36,82 +26,6 @@ void main() {
       ..withPorelo = {'default', 'work'};
     World.lima = mac.lima;
     addTearDown(() => World.lima = null);
-  });
-
-  // Harm: a stopped VM, or one chosen after the checks of another, is listed as a machine nobody checked, or under
-  // the host key of the other one.
-  testWidgets('only a VM that passed every check can be watched, and it is kept with its key', (tester) async {
-    await World.startBackend(World.work);
-    await World.startApp(tester);
-    World.shell.goTo(Section.machines);
-    await World.settle(tester);
-    await tester.tap(find.byTooltip('Watch another machine…').first);
-    await World.settle(tester);
-    await tester.enterText(find.byKey(const Key('machine-name')), 'my VM');
-    await World.settle(tester);
-    await _choose(tester, 'machine-admin', 'Yes: I may run commands as root there');
-    await _choose(tester, 'machine-kind-choice', 'A Lima VM on this Mac');
-    await tester.tap(find.byKey(const Key('wizard-next')));
-    await World.settle(tester);
-    final watch = find.widgetWithText(FilledButton, 'Watch it');
-    bool offered() => watch.evaluate().isNotEmpty;
-
-    await _choose(tester, 'lima-vm', 'work — running');
-    expect(offered(), isFalse, reason: 'chosen, not checked');
-    await World.tapInView(tester, 'lima-check');
-    expect(offered(), isTrue);
-    await _choose(tester, 'lima-vm', 'lab — stopped');
-    expect(offered(), isFalse, reason: 'the checks were those of another VM');
-    await World.tapInView(tester, 'lima-check');
-    expect(offered(), isFalse, reason: 'a stopped VM');
-
-    await _choose(tester, 'lima-vm', 'work — running');
-    await World.tapInView(tester, 'lima-check');
-    await tester.tap(watch);
-    await World.settle(tester);
-    expect(World.machines.all.last, Machine.lima(name: 'my VM', vm: 'work', hostKey: FakeLima.key));
-    // Harm: the machine just added is nowhere to be seen.
-    expect(World.shell.place.machine, World.machines.all.last);
-  });
-
-  // Harm: the window has no connection for the passphrase and refuses every setup at its last line, or it goes over one
-  // that checks no host key.
-  testWidgets('porelo setup is asked in a terminal over the checked connection of the window', (tester) async {
-    final home = Directory.systemTemp.createTempSync('porelo-lima-');
-    addTearDown(() => home.deleteSync(recursive: true));
-    final standIn = LimaStandIn(home.path)
-      ..status['work'] = 'Running'
-      ..porelo = true;
-    World.lima = standIn.lima;
-    await World.startBackend([]);
-    await World.startApp(tester);
-    World.shell.goTo(Section.machines);
-    await World.settle(tester);
-    await tester.tap(find.byTooltip('Watch another machine…').first);
-    await World.settle(tester);
-    await tester.enterText(find.byKey(const Key('machine-name')), 'my VM');
-    await World.settle(tester);
-    await _choose(tester, 'machine-admin', 'Yes: I may run commands as root there');
-    await _choose(tester, 'machine-kind-choice', 'A Lima VM on this Mac');
-    await tester.tap(find.byKey(const Key('wizard-next')));
-    await World.settle(tester);
-    await _choose(tester, 'lima-vm', 'work — running');
-    World.backend.absent = const Disconnected('Nothing answers.');
-    await World.tapInView(tester, 'lima-check');
-    // A VM without a Porelo is the wizard's, which goes on in that very VM.
-    await World.tapInView(tester, 'setup-open-wizard');
-    await World.tapInView(tester, 'setup-agent porelo-agent-claude');
-    await World.tapInView(tester, 'setup-install');
-    expect(World.trialForwards.last, 'setup work');
-    final line = World.terminals.last.command;
-    final machine = Machine.lima(name: 'setup work', vm: 'work', hostKey: FakeLima.key);
-    expect(line, onTheMachine(machine, const ['porelo', 'setup'], terminal: true));
-    World.backend.absent = null;
-    World.terminals.last.endsWith(0);
-    await World.settle(tester);
-    await tester.tap(find.byKey(const Key('unlock-done')));
-    await World.settle(tester);
-    expect(find.byKey(const Key('setup-open')), findsOneWidget);
   });
 
   /// The page of the VM that is this computer, whose daemon went away after [change].
@@ -201,16 +115,14 @@ void main() {
     expect(before.first.vm, 'default');
     await tester.tap(find.text('Set it up in a Lima VM…'));
     await World.settle(tester);
-    await World.tapInView(tester, 'setup-agent porelo-agent-claude');
-    await World.tapInView(tester, 'setup-install');
-    expect(World.trialForwards.last, 'setup default');
+    expect(find.byKey(const Key('setup-agent porelo-agent-claude')), findsOneWidget, reason: 'it goes on in that VM');
+    // The person set Porelo up in it meanwhile, so it is only taken.
+    standIn.porelo = standIn.isSetUp = true;
     World.backend.absent = null;
     World.daemonIsMissing = false;
-    World.terminals.last.endsWith(0);
-    await World.settle(tester);
-    await tester.tap(find.byKey(const Key('unlock-done')));
-    await World.settle(tester);
-    await World.tapInView(tester, 'setup-open');
+    await World.tapInView(tester, 'wizard-back');
+    await World.tapInView(tester, 'wizard-next');
+    await World.tapInView(tester, 'wizard-add');
     expect(find.byType(AlertDialog), findsNothing);
     expect(World.machines.all, before);
     expect(World.machines.watching(before.first)!.reachability, Reachability.connected);

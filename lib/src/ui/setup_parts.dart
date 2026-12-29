@@ -65,7 +65,14 @@ class CopiedLines extends StatelessWidget {
 /// Something long behind one line that opens it. It opens by itself once [opens] turns true, as where a step failed.
 class Folded extends StatefulWidget {
   /// Constructor taking what it is called after *Show* and *Hide*, and what is folded.
-  const Folded({required this.what, required this.foldKey, required this.child, this.opens = false, super.key});
+  const Folded({
+    required this.what,
+    required this.foldKey,
+    required this.child,
+    this.opens = false,
+    this.onOpened,
+    super.key,
+  });
 
   /// What is folded, in words.
   final String what;
@@ -75,6 +82,9 @@ class Folded extends StatefulWidget {
 
   /// Whether it is to be read now.
   final bool opens;
+
+  /// Told when a person opens it, such as to ask for what stands in it.
+  final VoidCallback? onOpened;
 
   /// What is folded.
   final Widget child;
@@ -103,7 +113,10 @@ class _FoldedState extends State<Folded> {
         key: widget.foldKey,
         // Its words begin where the lines around it do.
         style: TextButton.styleFrom(padding: EdgeInsets.zero),
-        onPressed: () => setState(() => _open = !_open),
+        onPressed: () {
+          setState(() => _open = !_open);
+          if (_open) widget.onOpened?.call();
+        },
         icon: Icon(_open ? Icons.expand_less : Icons.expand_more, size: Sizes.rowIcon),
         label: Text('${_open ? 'Hide' : 'Show'} ${widget.what}'),
       ),
@@ -191,9 +204,6 @@ enum CheckMark {
     null => CheckMark.unknown,
   };
 }
-
-/// What the check of a task's network is called.
-const taskNetworkCheck = "Whether a task's network is shut off";
 
 /// What a check says: its [title] with what was found, or, where it failed, only what is wrong.
 String checkWords(String title, String words, {required bool? passed}) => words.isEmpty

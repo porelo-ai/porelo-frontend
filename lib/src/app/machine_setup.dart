@@ -2,8 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
-import 'package:porelo_host/porelo_host.dart' show checkedEd25519;
+import 'package:porelo_host/porelo_host.dart' show checkedEd25519, pinnedHostSshPolicy;
 
 import 'machines.dart';
 import 'owned_process.dart';
@@ -11,10 +10,7 @@ import 'connections.dart';
 
 import 'host_keys.dart';
 import 'identity.dart';
-import 'porelo_setup.dart' show poreloDebRepository;
-import 'product.dart' show windowTakesSnapshots;
 import 'run_porelo.dart' show PoreloNotStarted;
-import 'settings.dart';
 
 import 'package:porelo_frontend/src/app/desk.dart';
 
@@ -31,6 +27,9 @@ class PersonAgentIdentity {
   /// The public identity reference used to select the key in the agent.
   final String publicFile;
 }
+
+/// Where a machine is reached, and the only host keys it is trusted with.
+typedef HostPin = ({String address, List<String> keys});
 
 /// Prepares a machine over SSH with the current person’s identity selected through their agent.
 class MachineSetup {
@@ -116,131 +115,8 @@ class MachineSetup {
     return result;
   }
 
-  /// Fetches Porelo's setup script onto the machine, where every later step runs it from. It lands
-  /// in root's own directory and replaces the old one whole, so nothing but root changes it there.
-  ///
-  /// The script is the one of the version it installs, since another one's checks refuse a good machine: the newest of
-  /// `snapshots` as its index lists it, and for `releases` the one published as the latest.
-  @visibleForTesting
-  static String fetch({required bool snapshots}) =>
-      '''set -e
-f=/root/porelo-setup.sh
-get() { if command -v curl >/dev/null 2>&1; then curl -fsSL "\$1"; else wget -qO- "\$1"; fi; }
-${snapshots ? _newestSnapshot : 'v=latest\n'}t=\$(mktemp /root/porelo-setup.XXXXXX)
-get "$poreloDebRepository/setup/porelo-setup-\$v.sh" > "\$t"
-mv -f "\$t" "\$f"
-''';
-
-  static const String _newestSnapshot =
-      '''case \$(uname -m) in aarch64) a=arm64 ;; *) a=amd64 ;; esac
-i=\$(get "$poreloDebRepository/dists/snapshots/main/binary-\$a/Packages")
-v=\$(printf '%s\\n' "\$i" | awk '/^Package: /{p=\$2} /^Version: [0-9A-Za-z.~+-]+\$/&&p=="porelo"{print \$2}' | sort -V | tail -n 1)
-[ -n "\$v" ] || { echo 'The package repository names no snapshot of Porelo.' >&2; exit 1; }
-''';
-
-  /// Says the SHA-256 of the script fetched: [prepare] runs it only while it is still that.
-  static const String _sayDigest =
-      '''printf 'The script shown has the SHA-256 %s.\\n' "\$(sha256sum "\$f" | cut -d' ' -f1)"\n''';
-
-  /// The SHA-256 [show]'s output says the fetched script has, or null where it says none.
-  static String? digestIn(String shown) =>
-      RegExp(r'The script shown has the SHA-256 ([0-9a-f]{64})\.').firstMatch(shown)?.group(1);
-
-  /// What [prepare] ends with when the script on the machine is no longer the one shown.
-  static const int notTheScriptShown = 97;
-
-  /// Fetches the script and asks it what this machine could install, installing nothing: the
-  /// machine's own package source is the catalog, never this interface — Porelo's answer,
-  /// since a client that named a repository would name one the machine does not trust. Its JSON is all there is on
-  /// standard output, as [installableIn] reads it.
-  static String listInstallable() => '${fetch(snapshots: windowTakesSnapshots())}bash "\$f" --list --json$_channel\n';
-
-  /// Prints every command the setup script would run for [user] and the chosen [packages],
-  /// running none. **What the person reads is the script's own `--show`**, not a summary written
-  /// here.
-  static String show(String user, Iterable<String> packages) =>
-      '${fetch(snapshots: windowTakesSnapshots())}${_sayDigest}bash "\$f" ${_arguments(user, packages)} --show\n';
-
-  /// Runs the setup script fetched by [show]: it creates [user] and installs Porelo and [packages].
-  /// **Exactly the bytes shown run**: the script is checked against the SHA-256 [show] said, and
-  /// nothing runs where it differs.
-  static String prepare(String user, Iterable<String> packages, {required String digest}) {
-    if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(digest)) {
-      throw const MachineSetupFailed('What the setup script would do has to be shown first.');
-    }
-    return "printf '%s  %s\\n' '$digest' /root/porelo-setup.sh | sha256sum -c --status"
-        " || { echo 'The setup script on the machine is not the one shown.' >&2; exit $notTheScriptShown; }\n"
-        'bash /root/porelo-setup.sh ${_arguments(user, packages)}\n';
-  }
-
-  /// The script's arguments, each checked and quoted for a shell, so nothing but a user and package
-  /// names reaches root's command line, whatever a kept draft held.
-  static String _arguments(String user, Iterable<String> packages) {
-    if (!Settings.isUserName(user)) throw MachineSetupFailed('"$user" cannot be a user name.');
-    for (final each in packages) {
-      if (!isPackageName(each)) throw MachineSetupFailed('"$each" cannot be a package name.');
-    }
-    return <String>[
-          '--user ${quoteForAShell(user)}',
-          for (final each in packages) '--with ${quoteForAShell(each)}',
-        ].join(' ') +
-        _channel;
-  }
-
-  /// The channel the window itself comes from, for a daemon that speaks what this window speaks.
-  static String get _channel => windowTakesSnapshots() ? ' --distribution snapshots' : '';
-
-  /// What `--list --json` answered: one entry per package this machine could have.
-  static List<InstallablePackage> installableIn(String json) {
-    final decoded = jsonDecode(json);
-    final packages = decoded is Map ? decoded['packages'] : null;
-    if (packages is! List) {
-      throw const MachineSetupFailed('The setup script answered its list in a shape this build does not read.');
-    }
-    return <InstallablePackage>[
-      for (final each in packages)
-        if (each is Map && each['name'] is String && isPackageName(each['name'] as String))
-          InstallablePackage(
-            name: each['name'] as String,
-            kind: each['kind'] is String ? each['kind'] as String : '',
-            description: each['description'] is String ? each['description'] as String : '',
-            installed: each['installed'] == true,
-            version: each['version'] is String ? each['version'] as String : '',
-          ),
-    ];
-  }
-
   /// Whether [name] can be a package name, so nothing else reaches a root command line.
   static bool isPackageName(String name) => RegExp(r'^[a-z0-9][a-z0-9+.-]*$').hasMatch(name);
-
-  /// Lets the current person’s [publicKey] log in as [user], once and
-  /// owner-only, and lets [user] log in with a key and nothing else: its password stays locked, and
-  /// sshd is told so for that user alone. The rule ends with `Match all`, so it cannot reach into
-  /// the rest of sshd's configuration, and sshd checks it before it is loaded: a rule it refuses is
-  /// taken out again rather than left to lock anybody out.
-  static String authorize(String user, String publicKey) =>
-      '''set -e
-user=${quoteForAShell(user)}
-key=${quoteForAShell(publicKey)}
-home=\$(getent passwd "\$user" | cut -d: -f6)
-install -d -m 700 -o "\$user" -g "\$user" "\$home/.ssh"
-touch "\$home/.ssh/authorized_keys"
-chown "\$user:\$user" "\$home/.ssh/authorized_keys"
-chmod 600 "\$home/.ssh/authorized_keys"
-grep -qxF "\$key" "\$home/.ssh/authorized_keys" || printf '%s\\n' "\$key" >> "\$home/.ssh/authorized_keys"
-passwd -l "\$user" >/dev/null
-mkdir -p /etc/ssh/sshd_config.d
-rule="/etc/ssh/sshd_config.d/20-porelo-\$user.conf"
-printf 'Match User %s\\n    AuthenticationMethods publickey\\n    PasswordAuthentication no\\n    KbdInteractiveAuthentication no\\nMatch all\\n' "\$user" > "\$rule"
-if ! sshd -t; then rm -f "\$rule"; echo "sshd refused the rule for \$user, so it was taken out again" >&2; exit 1; fi
-systemctl reload ssh 2>/dev/null || systemctl reload sshd
-''';
-
-  /// Turns off logging in as root and with a password, once the work user has logged in.
-  static const String harden = '''set -e
-printf 'PermitRootLogin no\\nPasswordAuthentication no\\n' > /etc/ssh/sshd_config.d/10-porelo.conf
-systemctl reload ssh 2>/dev/null || systemctl reload sshd
-''';
 
   /// What each exit of the setup script means, as Porelo promises them.
   static String whatTheScriptSaid(int exitCode) => switch (exitCode) {
@@ -250,67 +126,8 @@ systemctl reload ssh 2>/dev/null || systemctl reload sshd
     4 => 'The setup script did not run as root.',
     5 => 'A check failed and the machine is not usable yet; what it said is above.',
     124 => 'The machine gave no answer in time and the setup script was ended; what it said is above.',
-    notTheScriptShown =>
-      'The setup script on the machine changed after it was shown, so nothing ran. '
-          'Show it again.',
     _ => 'The setup script ended with $exitCode.',
   };
-
-  /// Runs [script] as root on [host] with the key at [keyFile], on standard input: nothing of it
-  /// is in a command line, and it is exactly the text that was shown.
-  Future<ProcessResult> asRoot(String host, String keyFile, String script) => _run(<String>[
-    openSsh('ssh', on: _desk),
-    '-i',
-    keyFile,
-    '-o',
-    'IdentitiesOnly=yes',
-    '-o',
-    'ForwardAgent=no',
-    '-o',
-    'BatchMode=yes',
-    '-o',
-    'ForwardAgent=no',
-    '-o',
-    'ConnectTimeout=${machineSeconds(10)}',
-    'root@$host',
-    'bash',
-    '-s',
-  ], input: script);
-
-  /// [asRoot], with every line handed to [onLine] as it arrives, so a person watching a script that
-  /// takes minutes sees it working rather than a window that looks stuck.
-  Future<ProcessResult> asRootLive(
-    String host,
-    String keyFile,
-    String script,
-    void Function(String line) onLine,
-  ) async {
-    final process = await _start(openSsh('ssh', on: _desk), <String>[
-      '-i',
-      keyFile,
-      '-o',
-      'IdentitiesOnly=yes',
-      '-o',
-      'ForwardAgent=no',
-      '-o',
-      'BatchMode=yes',
-      '-o',
-      'ForwardAgent=no',
-      '-o',
-      'ConnectTimeout=${machineSeconds(10)}',
-      'root@$host',
-      'bash',
-      '-s',
-    ]);
-    final result = _resultOf(process, onLine: onLine);
-    try {
-      process.stdin.write(script);
-      await process.stdin.close();
-    } on SocketException {
-      // ssh ended before it took the script, as on a refused login; its exit and its words say why.
-    }
-    return result;
-  }
 
   static Future<ProcessResult> _resultOf(Process process, {void Function(String)? onLine}) async {
     final out = StringBuffer();
@@ -412,11 +229,15 @@ systemctl reload ssh 2>/dev/null || systemctl reload sshd
   ///
   /// Appended, after a copy of the file is kept; an entry of that name that already says the same
   /// is left alone, and one that says something else is never overwritten.
+  ///
+  /// With [hostKeys] the machine is trusted with those alone. Such an entry stands first in the file: ssh takes the
+  /// first value it finds, so nothing the file says of other hosts loosens it.
   Future<String> addHostEntry({
     required String alias,
     required String host,
     required String user,
     required String keyFile,
+    List<String>? hostKeys,
   }) async {
     final entry =
         'Host $alias\n'
@@ -424,7 +245,8 @@ systemctl reload ssh 2>/dev/null || systemctl reload sshd
         '    User $user\n'
         '    IdentityFile ${keyFile.contains(' ') ? '"$keyFile"' : keyFile}\n'
         '    IdentitiesOnly yes\n'
-        '    ForwardAgent no\n';
+        '    ForwardAgent no\n'
+        '${hostKeys == null ? '' : _pinnedPart(alias, host)}';
     final directory = Directory(sshDirectory);
     if (!directory.existsSync()) {
       directory.createSync(recursive: true);
@@ -432,12 +254,17 @@ systemctl reload ssh 2>/dev/null || systemctl reload sshd
     }
     final config = File('${directory.path}/config');
     final before = config.existsSync() ? config.readAsStringSync() : '';
-    if (before.contains(entry)) return '~/.ssh/config already has $alias.';
-    if (RegExp('^Host\\s+${RegExp.escape(alias)}\\s*\$', multiLine: true).hasMatch(before)) {
+    final isThere = before.contains(entry);
+    if (!isThere && RegExp('^Host\\s+${RegExp.escape(alias)}\\s*\$', multiLine: true).hasMatch(before)) {
       throw MachineSetupFailed(
         '~/.ssh/config already has a Host $alias that says something else, so nothing was written.',
       );
     }
+    if (hostKeys != null) {
+      final known = File(_pinFile(alias))..writeAsStringSync([for (final key in hostKeys) '$host $key\n'].join());
+      await _keepPrivate(known.path);
+    }
+    if (isThere) return '~/.ssh/config already has $alias.';
     if (before.isNotEmpty) {
       final kept = '${config.path}.before-$alias';
       File(kept).writeAsStringSync(before);
@@ -446,9 +273,50 @@ systemctl reload ssh 2>/dev/null || systemctl reload sshd
       config.createSync();
     }
     await _keepPrivate(config.path);
+    if (hostKeys != null) {
+      // What stood before the first Host line holds for every host, and still does under one that names them all.
+      final first = before
+          .split('\n')
+          .where((line) => line.trim().isNotEmpty && !line.trim().startsWith('#'))
+          .firstOrNull;
+      final forAll = first != null && !RegExp(r'^\s*(host|match)[\s=]', caseSensitive: false).hasMatch(first);
+      config.writeAsStringSync('$entry${before.isEmpty ? '' : '\n'}${forAll ? 'Host *\n' : ''}$before', flush: true);
+      return 'Added Host $alias to ~/.ssh/config.';
+    }
     final separator = before.isEmpty || before.endsWith('\n\n') ? '' : (before.endsWith('\n') ? '\n' : '\n\n');
     config.writeAsStringSync('$separator$entry', mode: FileMode.append, flush: true);
     return 'Added Host $alias to ~/.ssh/config.';
+  }
+
+  /// The file naming the only host keys [alias] is trusted with.
+  String _pinFile(String alias) => '$sshDirectory/$alias.known_hosts';
+
+  /// What an entry says beyond the others where it trusts the keys in [_pinFile] alone. A command chooses for itself
+  /// whether it may ask, so that is not said here.
+  String _pinnedPart(String alias, String host) => [
+    ('Port', '22'),
+    ('HostKeyAlias', host),
+    for (final MapEntry(:key, :value) in pinnedHostSshPolicy(
+      _pinFile(alias).replaceAll(r'\', '/').replaceAll('%', '%%'),
+    ).entries)
+      if (!const {'BatchMode', 'IdentitiesOnly', 'ForwardAgent'}.contains(key)) (key, value),
+  ].map((each) => '    ${each.$1} ${each.$2}\n').join();
+
+  /// Where the machine of the entry written here for [alias] is and the keys it is pinned to; null where it is not
+  /// pinned. Where the file of the keys is gone, there are none, and nothing is trusted.
+  HostPin? pinWrittenFor(String alias) {
+    final entry = entryWrittenFor(alias)?.entry;
+    final address = addressWrittenFor(alias);
+    if (entry == null || address == null || !entry.endsWith(_pinnedPart(alias, address))) return null;
+    final known = File(_pinFile(alias));
+    return (
+      address: address,
+      keys: [
+        if (known.existsSync())
+          for (final line in known.readAsLinesSync())
+            if (line.startsWith('$address ')) line.substring(address.length + 1),
+      ],
+    );
   }
 
   /// The `Host` entry this interface wrote for [alias], and the key it names — or null when
@@ -457,12 +325,18 @@ systemctl reload ssh 2>/dev/null || systemctl reload sshd
   ({String entry, String keyFile})? entryWrittenFor(String alias) {
     final config = File('$sshDirectory/config');
     if (!config.existsSync()) return null;
+    final text = config.readAsStringSync();
     final written = RegExp(
-      '^Host ${RegExp.escape(alias)}\n    HostName \\S+\n    User \\S+\n'
+      '^Host ${RegExp.escape(alias)}\n    HostName (\\S+)\n    User \\S+\n'
       '    IdentityFile ("[^"\n]+"|\\S+)\n    IdentitiesOnly yes\n(?:    ForwardAgent no\n)?',
       multiLine: true,
-    ).firstMatch(config.readAsStringSync());
-    return written == null ? null : (entry: written.group(0)!, keyFile: written.group(1)!.replaceAll('"', ''));
+    ).firstMatch(text);
+    if (written == null) return null;
+    final pinned = _pinnedPart(alias, written.group(1)!);
+    return (
+      entry: '${written.group(0)}${text.startsWith(pinned, written.end) ? pinned : ''}',
+      keyFile: written.group(2)!.replaceAll('"', ''),
+    );
   }
 
   /// The address the `Host` entry written here for [alias] leads to, or null where there is none.
@@ -491,6 +365,8 @@ systemctl reload ssh 2>/dev/null || systemctl reload sshd
     final after = before.replaceFirst(written.entry, '').replaceAll(RegExp('\n{3,}'), '\n\n');
     config.writeAsStringSync(after.trim().isEmpty ? '' : after, flush: true);
     await _keepPrivate(config.path);
+    final known = File(_pinFile(alias));
+    if (known.existsSync()) known.deleteSync();
     return 'Removed Host $alias from ~/.ssh/config; the file as it was is kept as ${kept.split('/').last}.';
   }
 
@@ -517,30 +393,6 @@ systemctl reload ssh 2>/dev/null || systemctl reload sshd
     final said = '${result.stderr}'.trim().split('\n').last.trim();
     return (code: result.exitCode, said: said);
   }
-
-  /// Why logging in as root on [host] with the key at [keyFile] failed, or null when it worked.
-  Future<String?> loginAsRoot(String host, String keyFile) async {
-    final login = await _run(<String>[
-      openSsh('ssh', on: _desk),
-      '-i',
-      keyFile,
-      '-o',
-      'IdentitiesOnly=yes',
-      '-o',
-      'ForwardAgent=no',
-      '-o',
-      'BatchMode=yes',
-      '-o',
-      'ForwardAgent=no',
-      '-o',
-      'ConnectTimeout=${machineSeconds(10)}',
-      'root@$host',
-      'true',
-    ]);
-    if (login.exitCode == 0) return null;
-    final said = '${login.stderr}'.trim();
-    return said.isEmpty ? 'ssh ended with ${login.exitCode} and said nothing.' : said;
-  }
 }
 
 /// A step of preparing a machine failed, in words that say which.
@@ -553,31 +405,4 @@ class MachineSetupFailed implements Exception {
 
   @override
   String toString() => message;
-}
-
-/// A package a machine could have, as its setup script lists it.
-class InstallablePackage {
-  /// Constructor taking what the list says.
-  const InstallablePackage({
-    required this.name,
-    required this.kind,
-    required this.description,
-    required this.installed,
-    required this.version,
-  });
-
-  /// The real package name, never a virtual one.
-  final String name;
-
-  /// `agent` or `transport`, or whatever a newer script names.
-  final String kind;
-
-  /// One line saying what it is.
-  final String description;
-
-  /// Whether the machine has it already.
-  final bool installed;
-
-  /// The version the index offers, or empty.
-  final String version;
 }

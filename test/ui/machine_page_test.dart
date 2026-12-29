@@ -12,7 +12,10 @@ import 'package:porelo_frontend/src/app/shell_model.dart';
 import '../features/step/i_choose_the_command.dart';
 import '../features/support/tiles.dart';
 import '../features/support/world.dart';
+import '../support/entry_process.dart';
+import '../support/kept_host.dart';
 import '../support/said.dart' as answers;
+import '../support/take_off_answers.dart';
 
 /// A machine reached over ssh, the one kind Porelo is stopped on from here.
 const _overSsh = Machine(
@@ -237,22 +240,87 @@ void main() {
     expect(World.backend.clears.every((each) => each.dryRun), isTrue);
   });
 
-  // Harm: a user is added to another machine than the one whose page asked for it, or its address is asked again.
-  testWidgets("adding a user from a machine's page starts with that machine's address", (tester) async {
+  // Harm: a machine this window only watched keeps Porelo for good: nothing here says how it comes off again.
+  testWidgets('a machine that was only watched until now offers to take Porelo off it', (tester) async {
     await World.startBackend(World.work);
     await World.startApp(tester);
-    await World.machines.add(const Machine(name: 'bench', socketPath: '/unused', host: 'porelo@bench.example'));
+    await World.machines.add(_overSsh);
     await World.settle(tester);
-    await toTheMachinesPage(tester, 'bench');
-    await World.tapInView(tester, 'machine-menu');
-    await tester.tap(find.text('Add a user…'));
+    await _page(tester, machine: _overSsh.name);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('machine-dangers')),
+        matching: find.text('Take Porelo off this machine'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.widget<OutlinedButton>(find.byKey(const Key('machine.takeDown'))).onPressed, isNotNull);
+  });
+
+  // Harm: the way back for a lost server goes with Porelo, and only a machine that has one says so.
+  testWidgets('only a server set up here says what becomes of its identity', (tester) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    await World.settings.rememberHostUp('orchard', signedSetup);
+    const server = Machine(
+      name: 'orchard',
+      kind: 'host',
+      hostProject: 'orchard',
+      host: 'anna@203.0.113.7',
+      remoteSocket: '/run/user/1000/porelo/porelod.sock',
+      socketPath: '/unused/o.sock',
+    );
+    World.startAsRoot = (command) async => EntryProcess(command)
+      ..rawLine(settledAnswer)
+      ..end(0);
+    for (final (machine, names) in [(server, findsOneWidget), (_overSsh, findsNothing)]) {
+      await World.machines.add(machine);
+      await World.settle(tester);
+      await _page(tester, machine: machine.name);
+      await World.tapInView(tester, 'machine.takeDown');
+      // The way to a server writes files, which the test's own clock does not wait for.
+      for (var tries = 0; tries < 50 && find.text('This is lost for good').evaluate().isEmpty; tries++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await World.settle(tester);
+      }
+      expect(find.text('This is lost for good'), findsOneWidget);
+      expect(find.textContaining('The server’s identity'), names);
+      await World.tapInView(tester, 'take-off-close');
+    }
+  });
+
+  // Harm: the row of another account stays on the list of a machine Porelo is off, and complains for good.
+  testWidgets('taking Porelo off a machine takes the rows of its other accounts too, and names them', (tester) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    const rowan = Machine(
+      name: 'elsewhere as rowan',
+      socketPath: '/unused/rowan.sock',
+      host: 'rowan@elsewhere.example.org',
+      remoteSocket: '/run/user/1001/porelo/porelod.sock',
+    );
+    const another = Machine(
+      name: 'another',
+      socketPath: '/unused/another.sock',
+      host: 'runner@another.example.org',
+      remoteSocket: '/run/user/1000/porelo/porelod.sock',
+    );
+    for (final machine in [_overSsh, rowan, another]) {
+      await World.machines.add(machine);
+    }
+    World.startAsRoot = (command) async => EntryProcess(command)
+      ..rawLine(settledAnswer)
+      ..end(0);
     await World.settle(tester);
-    await tester.enterText(find.byKey(const Key('machine-name')), 'bench as other');
-    await World.settle(tester);
-    await World.tapInView(tester, 'wizard-next');
-    await World.tapInView(tester, 'use-person-identity');
-    await World.tapInView(tester, 'setup-next');
-    expect(tester.widget<TextField>(find.byKey(const Key('new-host'))).controller!.text, 'bench.example');
+    await _page(tester, machine: _overSsh.name);
+    await World.tapInView(tester, 'machine.takeDown');
+    expect(find.text('•  This machine’s entry for the account rowan, in this window’s list'), findsOneWidget);
+    expect(find.textContaining('This machine’s entry for the account'), findsOneWidget);
+    await World.tapInView(tester, 'take-off-go');
+    expect(find.byKey(const Key('take-off-done')), findsOneWidget);
+    final names = [for (final each in World.machines.all) each.name];
+    expect(names, isNot(anyElement(startsWith('elsewhere'))));
+    expect(names, contains('another'));
   });
 
   // Harm: the page says twice that a machine that went away is not known, once in a sentence about a restart.

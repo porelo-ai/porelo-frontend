@@ -395,6 +395,9 @@ abstract final class Sizes {
   /// The widest a building block's element at the end of a task's row may be.
   static const blockTrailing = 160.0;
 
+  /// How wide the names stand beside the answers a wizard shows once more.
+  static const reviewLabel = 160.0;
+
   /// The small switch of a bar: its width, height and knob.
   static const double smallSwitchWidth = 38;
 

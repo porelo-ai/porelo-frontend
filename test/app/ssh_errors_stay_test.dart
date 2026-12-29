@@ -5,8 +5,7 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:porelo_frontend/src/app/machine_setup.dart';
-import 'package:porelo_frontend/src/app/setup_run.dart';
+import 'package:porelo_frontend/src/app/machine_installer.dart';
 
 /// Harm: the wizard's terminal ends without a word where ssh refused, since ssh was told to say less.
 void main() {
@@ -25,17 +24,11 @@ void main() {
 
   /// What the wizard's own command for the vault says where its machine is at [port].
   Future<String> says(int port) async {
-    final run = SetupRun(
-      name: 'x',
-      workUser: 'agent',
-      setup: MachineSetup(home: home.path),
-    );
     File('${home.path}/config').writeAsStringSync(
-      'Host ${run.alias}\n  HostName 127.0.0.1\n  Port $port\n  BatchMode yes\n'
+      'Host box\n  HostName 127.0.0.1\n  Port $port\n  BatchMode yes\n'
       '  StrictHostKeyChecking yes\n  IdentityAgent none\n  UserKnownHostsFile ${home.path}/known\n',
     );
-    final [ssh, ...rest] = run.vaultCommand;
-    expect(rest, containsAllInOrder(['-o', 'LogLevel=ERROR']));
+    final [ssh, ...rest] = passphraseOverSsh('agent@box');
     final ended = await Process.run(ssh, ['-F', '${home.path}/config', ...rest]);
     expect(ended.exitCode, 255);
     return '${ended.stdout}${ended.stderr}';

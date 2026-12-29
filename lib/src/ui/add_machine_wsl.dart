@@ -1,0 +1,141 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../app/add_machine.dart';
+import '../app/machines.dart' show Machine;
+import '../app/wsl_answers.dart';
+import '../app/wsl_setup.dart';
+import '../app/wsl_there.dart';
+import 'setup_parts.dart';
+
+/// The step *The VM* on Windows: the WSL distribution Porelo runs in.
+List<Widget> wslPage(BuildContext context, WslAnswers wsl, AddMachine adding) {
+  Widget words(String said) => Text(said, style: Theme.of(context).textTheme.bodySmall);
+  final hasAny = wsl.hasAny;
+  if (hasAny == null || wsl.busy && wsl.offered.isEmpty) {
+    return const <Widget>[ShortWait('Asking WSL which distributions there are…')];
+  }
+  if (!hasAny) {
+    return <Widget>[
+      words(
+        'Porelo needs Linux, so on Windows it runs in WSL. There is no WSL distribution yet. Run this line in '
+        'PowerShell, then check again:',
+      ),
+      const CopiedLines('wsl --install -d Ubuntu-26.04', linesKey: Key('wsl-none'), copyKey: Key('wsl-copy-install')),
+    ];
+  }
+  if (wsl.offered.isEmpty) {
+    return const <Widget>[
+      Text(
+        'Every WSL distribution of this computer is in My machines already. To add another one, install it in '
+        'PowerShell, then check again.',
+        key: Key('wsl-all-added'),
+      ),
+    ];
+  }
+  final chosen = wsl.chosen;
+  return <Widget>[
+    words('Porelo needs Linux, so on Windows it runs in WSL, in one of the distributions there.'),
+    TextFormField(
+      key: const Key('machine-name'),
+      initialValue: adding.name,
+      onChanged: (value) => adding.name = value,
+      decoration: const InputDecoration(
+        labelText: 'Name',
+        helperText: 'The machine stands under this name in My machines.',
+        border: OutlineInputBorder(),
+      ),
+    ),
+    RadioGroup<String>(
+      groupValue: chosen,
+      // A restart said yes to is seen to its end.
+      onChanged: (name) => wsl.restarts ? null : wsl.choose(name),
+      child: Column(
+        children: <Widget>[
+          for (final each in wsl.offered)
+            RadioListTile<String>(
+              key: Key('wsl-distribution ${each.name}'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              value: each.name,
+              title: Text('${each.name} (${each.running ? 'running' : 'stopped'})'),
+            ),
+        ],
+      ),
+    ),
+    if (wsl.busy)
+      ShortWait(wsl.restarts ? 'Turning systemd on and restarting $chosen…' : 'Checking $chosen…')
+    else if (wsl.asksForSystemd) ...<Widget>[
+      Text(
+        'Porelo runs as a service, which needs systemd, and systemd is off in $chosen. Turning it on restarts '
+        '$chosen: everything running in it ends.',
+      ),
+      ShellLines('${WslSetup.turnSystemdOn.shown}\nwsl.exe --terminate $chosen', key: const Key('wsl-systemd-lines')),
+    ] else
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          for (final finding in wsl.setup?.findings ?? const <WslFinding>[])
+            CheckLine(
+              // What the installation sees to is no fault.
+              mark: !finding.passed && (wsl.setup?.offersTheSetup ?? false)
+                  ? CheckMark.toCome
+                  : CheckMark.of(passed: finding.passed),
+              words: checkWords(finding.check.title, finding.words, passed: finding.passed),
+              wordsKey: Key('wsl-finding ${finding.check.name}'),
+            ),
+          if (wsl.whyNoUser case final why?) SelectableText(why, key: const Key('wsl-no-user')),
+        ],
+      ),
+    if (!wsl.busy)
+      if (wsl.problem ?? wsl.setup?.stopped case final why?)
+        SelectableText(
+          why,
+          key: const Key('wsl-stopped'),
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+  ];
+}
+
+/// The button of the step *The VM* on Windows, or null while WSL is asked. [why] says what is missing, [next] shows the
+/// next step, and [onAdd] takes a machine Porelo runs on already.
+Widget? wslButton(
+  WslAnswers wsl,
+  AddMachine adding, {
+  required String? why,
+  required VoidCallback next,
+  required ValueChanged<Machine> onAdd,
+}) {
+  if (wsl.busy) return null;
+  if (wsl.ready) {
+    return FilledButton(
+      key: const Key('wizard-add'),
+      onPressed: why == null ? () => onAdd(wslMachine(adding.name, wsl.chosen!)) : null,
+      child: const Text('Add it'),
+    );
+  }
+  if (wsl.asksForSystemd) {
+    return FilledButton(
+      key: const Key('wsl-restart'),
+      onPressed: () => unawaited(wsl.turnSystemdOn()),
+      child: const Text('Turn systemd on and restart it'),
+    );
+  }
+  if (wsl.offered.isEmpty || wsl.refused) {
+    return FilledButton(
+      key: const Key('setup-look-again'),
+      onPressed: () => unawaited(wsl.offered.isEmpty ? wsl.look() : wsl.lookAtIt()),
+      child: const Text('Check again'),
+    );
+  }
+  return FilledButton(
+    key: const Key('wizard-next'),
+    onPressed: why == null
+        ? () async {
+            if (await wsl.goOn()) next();
+          }
+        : null,
+    child: const Text('Next'),
+  );
+}

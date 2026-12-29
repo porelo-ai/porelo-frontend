@@ -46,13 +46,13 @@ porelo-host up --host-name <name> --given <address> --host-key "<type> <base64>"
 
 ## What the app's wizard adds
 
-*Set up this machine…* runs `up` for a Machine Admin of that very machine:
+*Add a machine…*, for a server of several people of an organization, runs `up` for a Machine Admin of that very machine:
 
 - It compares the SSH host key it fetched on the server itself.
 - It writes the machine file, and files the real address and ports on the machine's card when `up` reports them.
 - It keeps an unfinished setup across restarts, for *Go on*.
-- *Take Porelo off this machine…* runs `down` from the kept record.
-- *Remove it from the lists only*, offered where Porelo cannot be taken off safely or taking it off failed, runs
+- *Take Porelo off this machine* runs the machine's own setup script with `--take-off`, not `down`.
+- *Remove it from the lists only*, offered where Porelo cannot be taken off, runs
   nothing on the machine: Porelo, the accounts and all work stay there.
 - It offers to keep the server's identity once the server is set up, and brings a lost server back from it.
 
@@ -65,8 +65,8 @@ with the same key: the card stays as it is, and nobody has to trust anything ane
   identity into your KeePassXC file as `porelo-host/<name>`, *Show the recovery code…* shows a code to write down by
   hand. The code is in the server's menu again at any time. The entry also holds the read keys of the repositories; the
   code does not, so a server brought back by it gets them anew once you give your forge token.
-- **Bring it back.** Order a new server and open *Set up a machine*. Choose the lost machine, then *Bring back a
-  server, from KeePassXC* or *by its recovery code*. A machine set up from this computer is listed again once its server
+- **Bring it back.** Order a new server and open *Add a machine…*. Give its address, choose the
+  organization's server and the lost machine, then *Bring back a server, from KeePassXC* or *by its recovery code*. A machine set up from this computer is listed again once its server
   no longer answers.
 - **The earlier server must not come back**: two servers with one identity cannot be told apart.
 - **Without the entry and without the paper**, choose *Set it up as a new server*. It gets a new host key, and its card

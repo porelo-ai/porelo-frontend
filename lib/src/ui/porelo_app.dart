@@ -9,6 +9,7 @@ import 'theme.dart';
 import 'missing_collectors_said.dart';
 import 'shell.dart';
 import 'zoom.dart';
+import '../app/installation_run.dart' show StartEntry;
 import '../app/run_porelo.dart' show runPorelo;
 import '../app/egress.dart';
 import '../app/product.dart';
@@ -80,6 +81,7 @@ class PoreloApp extends StatelessWidget {
     this.runGitHere = runHere,
     this.thisComputer = thisComputersPorelo,
     this.poreloHere = runPorelo,
+    this.startAsRoot,
     required this.backups,
     required this.narrowing,
     required this.held,
@@ -187,6 +189,9 @@ class PoreloApp extends StatelessWidget {
   /// Runs this computer's `porelo`, on Windows in the WSL distribution that is this computer.
   final RunHere poreloHere;
 
+  /// Starts a program that runs on a machine as root or as its login there; null for a real one. Replaced in tests.
+  final StartEntry? startAsRoot;
+
   /// What has been backed up of the project being looked at.
   final Backups backups;
 
@@ -293,6 +298,7 @@ class PoreloApp extends StatelessWidget {
               runGitHere: runGitHere,
               thisComputer: thisComputer,
               poreloHere: poreloHere,
+              startAsRoot: startAsRoot,
               backups: backups,
               narrowing: narrowing,
               held: held,

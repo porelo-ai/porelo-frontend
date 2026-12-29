@@ -7,37 +7,38 @@ import '../machines.dart';
 import '../settings.dart';
 import 'command.dart';
 
-/// Taking Porelo off a host, and giving the host up, which this computer's own Porelo does and so stands only where
-/// [poreloHere] says that it has one.
+/// Taking Porelo off [machine], whichever way it was added, and giving a host up, which this computer's own Porelo does
+/// and so stands only where [poreloHere] says that it has one.
 List<Command> hostMachineCommands({
   required Machine machine,
   required Settings settings,
   HostRuns? hostRuns,
   required VoidCallback takeDown,
+  String? whyNotRoot,
   ValueChanged<String>? giveUp,
   String? Function(String host)? whyNotGiveUp,
   bool poreloHere = true,
 }) => [
-  if (machine.kind == 'host') ...[
-    Command(
-      id: 'machine.takeDown',
-      label: 'Take Porelo off this machine…',
-      group: 'Machine',
-      home: Home.machineTitle,
-      danger: true,
-      run: takeDown,
-      unavailable:
-          _setupAgainUnavailable(hostRuns, machine.hostProject) ??
-          hostRuns?.hostAccess?.whyNotTakeDown(settings.hostUp(machine.hostProject)?.hostName ?? machine.hostProject) ??
-          (settings.hostUp(machine.hostProject) == null ? 'nothing was kept from putting it on a server' : null),
+  Command(
+    id: 'machine.takeDown',
+    label: 'Take Porelo off this machine…',
+    group: 'Machine',
+    home: Home.machineTitle,
+    danger: true,
+    run: takeDown,
+    unavailable:
+        (machine.kind != 'host'
+            ? null
+            : _setupAgainUnavailable(hostRuns, machine.hostProject) ??
+                  hostRuns?.hostAccess?.whyNotTakeDown(hostNameOf(machine, settings))) ??
+        whyNotRoot,
+  ),
+  if (machine.kind == 'host' && poreloHere)
+    giveUpHostCommand(
+      host: hostNameOf(machine, settings),
+      run: giveUp,
+      unavailable: whyNotGiveUp ?? hostRuns?.whyNotGiveUp,
     ),
-    if (poreloHere)
-      giveUpHostCommand(
-        host: hostNameOf(machine, settings),
-        run: giveUp,
-        unavailable: whyNotGiveUp ?? hostRuns?.whyNotGiveUp,
-      ),
-  ],
 ];
 
 /// The name [machine]'s host goes by on its card.

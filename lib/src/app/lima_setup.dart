@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:ffi' show Abi;
 import 'dart:io';
 
@@ -13,7 +12,7 @@ import 'lima.dart';
 import 'lima_checks.dart';
 import 'machines.dart' show Machine;
 import 'porelo_setup.dart';
-import 'run_here.dart' show RunHere, WorkspaceRefused, runHere;
+import 'run_here.dart' show RunHere, WorkspaceRefused;
 import 'tunnel.dart' show TunnelState, Tunnels;
 
 export 'lima_checks.dart';
@@ -93,16 +92,27 @@ Future<int?> noLimaWayIn(String vm, List<String> command, Future<int?> Function(
 
 /// The way in over an ssh connection of this window's own, raised by [tunnels] for this alone, held to the key [lima]
 /// reads in the VM and dropped at the end.
-WayIn limaWayIn(Tunnels tunnels, Lima lima) => (vm, command, run) async {
+WayIn limaWayIn(Tunnels tunnels, Lima lima) =>
+    (vm, command, run) => throughLima(tunnels, lima, vm, command, run, terminal: true);
+
+/// Has [run] run [command] in [vm] as [limaWayIn] does, with a [terminal] or without one.
+Future<T> throughLima<T>(
+  Tunnels tunnels,
+  Lima lima,
+  String vm,
+  List<String> command,
+  Future<T> Function(List<String> overSsh) run, {
+  required bool terminal,
+}) async {
   final machine = Machine.lima(name: 'setup $vm', vm: vm, hostKey: await lima.hostKey(await lima.running(vm)));
   final tunnel = await tunnels.trial(machine);
   try {
     if (tunnel.state != TunnelState.up) throw WorkspaceRefused(tunnel.problem ?? '$vm was not reached.');
-    return await run(onTheMachine(machine, command, terminal: true)!);
+    return await run(onTheMachine(machine, command, terminal: terminal)!);
   } finally {
     await tunnel.drop();
   }
-};
+}
 
 /// The way to a Porelo in a Lima VM on this Mac: the checks in their order, the VM made where there is none, and Porelo
 /// set up in one that lacks it.
@@ -116,7 +126,7 @@ class LimaSetup extends PoreloSetup {
     required this.lima,
     required Future<Trial> Function(Machine machine) trying,
     this.record,
-    this._run = runHere,
+    RunHere? run,
     this.wayIn = noLimaWayIn,
     int? cpus,
     Abi? abi,
@@ -124,6 +134,7 @@ class LimaSetup extends PoreloSetup {
   }) : checks = LimaChecks(lima: lima, trying: trying),
        cpus = cpus ?? Platform.numberOfProcessors,
        _abi = abi ?? Abi.current(),
+       _run = run ?? lima.beside,
        _home = home ?? desk.home {
     checks.addListener(notifyListeners);
   }
@@ -156,6 +167,9 @@ class LimaSetup extends PoreloSetup {
     super.dispose();
   }
 
+  /// The processor of a VM made here, in Linux's word: the Mac's own.
+  String get processor => limaImageFor(_abi).arch;
+
   /// This Mac's processors, all of which the VM gets.
   final int cpus;
 
@@ -173,9 +187,6 @@ class LimaSetup extends PoreloSetup {
 
   /// What was found before a VM could be chosen, in order.
   final List<LimaFinding> findings = <LimaFinding>[];
-
-  /// Whether a task's network is shut off, as `porelo doctor` found it after a setup here, or null while not asked.
-  ({bool? passed, String words})? network;
 
   /// Whether the VM is being made now.
   bool making = false;
@@ -226,21 +237,6 @@ class LimaSetup extends PoreloSetup {
   /// The VM with a Porelo that answers and the host key it did so with, or null.
   ({String vm, String hostKey})? get ready => checks.ready;
 
-  @override
-  bool get stopsHere => isDisposed;
-
-  // The line that runs in the VM is the check, and nothing runs there as root that was not shown.
-  @override
-  bool get readsTheKeyItself => false;
-
-  @override
-  String wrongKey(String? came) =>
-      "The key fetched is not Porelo's: ${came == null ? 'no fingerprint could be read from it' : 'its fingerprint is ${_inFours(came)}'}. "
-      'Nothing was written, and nothing after it ran.';
-
-  static String _inFours(String words) =>
-      words.replaceAllMapped(RegExp('[0-9A-F]{4}(?=[0-9A-F])'), (four) => '${four[0]} ');
-
   void _found(LimaCheck check, bool passed, [String words = '']) {
     findings.add((check: check, passed: passed, words: words));
     notifyListeners();
@@ -265,7 +261,6 @@ class LimaSetup extends PoreloSetup {
     findings.clear();
     said.clear();
     stopped = null;
-    network = null;
     makingFailed = false;
     vms = null;
     checks.choose(null);
@@ -384,7 +379,6 @@ class LimaSetup extends PoreloSetup {
   void choose(String? vm) {
     said.clear();
     stopped = null;
-    network = null;
     checks.choose(vm);
   }
 
@@ -495,7 +489,7 @@ class LimaSetup extends PoreloSetup {
 
   /// Why the [chosen] VM cannot be set up now, or null: it is looked at again, since it may have gone, stopped or changed
   /// after it was checked.
-  Future<String?> _goneOrChanged() async {
+  Future<String?> whyNotNow() async {
     final vm = chosen;
     try {
       final it = (await lima.list()).where((each) => each.name == vm).firstOrNull;
@@ -515,63 +509,8 @@ class LimaSetup extends PoreloSetup {
   Future<void> check() {
     said.clear();
     stopped = null;
-    network = null;
     return checks.check();
   }
-
-  /// How long `porelo doctor` may take: once a task image is there it starts a throwaway task to look from.
-  static Duration get _doctorLimit => machineWait(const Duration(minutes: 2));
-
-  // `porelo doctor` gives this answer no code of its own, so it is told by how its words begin.
-  static const _noImageYet = 'no task image is built here yet';
-
-  Future<void> _checkNetwork(String vm) async {
-    ({bool? passed, String words}) found;
-    try {
-      // Its exit code says only that some finding is not good; what it found is in the answer.
-      final ran = await lima.inside(vm, const <String>['porelo', 'doctor', '--json']).timeout(_doctorLimit);
-      final findings = (jsonDecode(ran.out) as Map<String, Object?>)['findings']! as List<Object?>;
-      final block = findings.cast<Map<String, Object?>>().firstWhere((each) => each['check'] == 'network block');
-      final words = <Object?>[block['detail'], block['remedy']].nonNulls.join('. ');
-      found = switch (block['state']) {
-        'OK' => (passed: true, words: ''),
-        'UNKNOWN' when '${block['detail']}'.startsWith(_noImageYet) => (
-          passed: null,
-          words: 'not known yet. Porelo tells once the first task image is built.',
-        ),
-        'UNKNOWN' => (passed: null, words: 'not known yet: $words'),
-        _ => (passed: false, words: words),
-      };
-    } on TimeoutException {
-      found = (passed: null, words: 'not known: porelo doctor did not answer in time.');
-    } on Object {
-      found = (passed: null, words: 'not known: porelo doctor could not be read.');
-    }
-    if (isDisposed || chosen != vm) return;
-    network = found;
-    notifyListeners();
-  }
-
-  @override
-  Future<String?> whyNotNow() => _goneOrChanged();
-
-  @override
-  Future<void> checkAfterSetup() async {
-    await check();
-    if (ready?.vm case final vm? when !isDisposed) await _checkNetwork(vm);
-  }
-
-  List<String> _inside(List<String> command, {required bool asRoot}) => <String>[
-    ...<String>['shell', '--workdir', '/', chosen!, if (asRoot) 'sudo'],
-    ...command,
-  ];
-
-  @override
-  Future<({int code, String said})> runLine(
-    List<String> command, {
-    required bool asRoot,
-    void Function(String words)? onSaid,
-  }) => _gathered(lima.limactl ?? 'limactl', _inside(command, asRoot: asRoot), onLine: onSaid);
 
   /// Runs what may take long and so has no time limit: a download, an installation, the first start of a VM. The wait ends
   /// with the dialog. The program itself is left to end, since an installation broken off leaves the VM's packages

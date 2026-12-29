@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../app/host_runs.dart';
 import '../app/host_session.dart';
-import '../app/host_progress.dart';
 import '../app/tunnel.dart' show TunnelState;
 
 import '../app/fleet_model.dart';
@@ -14,7 +13,6 @@ import '../app/commands.dart';
 import 'machine_details_dialog.dart';
 import 'command_menu.dart';
 import 'expandable_list_row.dart';
-import 'host_dialog.dart';
 import 'tokens.dart';
 import 'filtered_list_section.dart';
 
@@ -41,8 +39,7 @@ class MachinesPage extends StatelessWidget {
     this.onHostProtocol,
     this.openTerminal,
     this.prepareServer,
-    this.readHostProgress,
-    this.removeFromOrganization,
+    this.onTakeOff,
     super.key,
   });
 
@@ -73,11 +70,8 @@ class MachinesPage extends StatelessWidget {
   /// The server preparation command and its refusal.
   final Command? prepareServer;
 
-  /// The function that reads a connected host's organization status before Porelo is taken off it.
-  final Future<HostProgress> Function(String host)? readHostProgress;
-
-  /// Takes a machine confirmed down off the organization's list; answers a refusal's words, or null.
-  final Future<String?> Function(String host)? removeFromOrganization;
+  /// Takes Porelo off the server a preparation is of.
+  final void Function(HostPreparation run)? onTakeOff;
 
   @override
   Widget build(BuildContext context) {
@@ -120,18 +114,7 @@ class MachinesPage extends StatelessWidget {
                     run: run,
                     access: hostRuns?.hostAccess,
                     goOn: () => unawaited(hostRuns!.resume(run)),
-                    takeDown: () => unawaited(
-                      openHostTakeDownDialog(
-                        context,
-                        project: run.project,
-                        machines: machines,
-                        settings: machines.settings,
-                        hostRuns: hostRuns,
-                        readHostProgress: readHostProgress,
-                        openTerminal: openTerminal,
-                        removeFromOrganization: removeFromOrganization,
-                      ),
-                    ),
+                    takeDown: () => onTakeOff?.call(run),
                   ),
                 ),
               ),

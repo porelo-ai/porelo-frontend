@@ -86,6 +86,29 @@ void main() {
     );
   });
 
+  // Harm: a local account of the machine puts a link where root writes the teardown inventory, and root writes through it.
+  for (final target in ['directory', 'inventory.yml']) {
+    test('teardown refuses a symlink at its $target', () async {
+      final remote = ScriptedRemote([]);
+      expect(await invoke([], remote), Exit.done);
+      final work = '${directory.path}/remote-work';
+      final outside = Directory('${directory.path}/outside')..createSync();
+      if (target == 'directory') {
+        Link(work).createSync(outside.path);
+      } else {
+        Directory(work).createSync();
+        Link('$work/$target').createSync('${outside.path}/untouched');
+      }
+      final command = remote.commands
+          .firstWhere((command) => command.contains('inventory.yml'))
+          .replaceAll('/var/tmp/porelo-host', work);
+      // Root ownership is the stand-in; symlinks are real filesystem entries.
+      final result = await Process.run('bash', ['-c', "stat() { printf '%s' '0:700'; }\n$command < /dev/null"]);
+      expect(result.exitCode, isNot(0), reason: 'An unsafe place for the inventory must be refused.');
+      expect(outside.listSync(), isEmpty);
+    });
+  }
+
   // Harm: a status-only option must never fall through to teardown.
   test('memberships reads through the CLI without starting a down play', () async {
     final remote = ScriptedRemote([]);

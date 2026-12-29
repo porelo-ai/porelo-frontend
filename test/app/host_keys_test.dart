@@ -356,6 +356,23 @@ void main() {
       [own.replaceAll(r'\', '/')],
     );
   });
+
+  // Harm: a key accepted by a slip stays, or taking it out takes another machine's line or loses the key it replaced.
+  test('an accepted key is dropped alone, and what it replaced is there again', () async {
+    final home = Directory.systemTemp.createTempSync('host-keys-');
+    addTearDown(() => home.deleteSync(recursive: true));
+    final file = File('${home.path}/known_hosts')..writeAsStringSync('other.example.test ssh-ed25519 AAAAother\n');
+    final ssh = _Ssh(config: 'hostname build.example.test\nport 22\nuserknownhostsfile ${file.path}\n')
+      ..knows[file.path] = <String>{'build.example.test'}
+      ..knownKey = 'ssh-ed25519 AAAAbefore';
+    final keys = SshHostKeys(run: ssh.run, home: home.path);
+    final check = await keys.check('build');
+    expect(check.changed, isTrue);
+    await keys.accept(check);
+    expect(file.readAsStringSync(), contains('AAAAC3Nza'));
+    await keys.drop(check);
+    expect(file.readAsStringSync(), 'other.example.test ssh-ed25519 AAAAother\n|1|old= ssh-ed25519 AAAAbefore\n');
+  });
 }
 
 // Harm: an address given again to a new server is known with the old server's key, nothing says so, and the first

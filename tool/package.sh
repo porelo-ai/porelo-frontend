@@ -87,7 +87,11 @@ fi
 
 say "Building the release bundle"
 bash tool/pub_get.sh >/dev/null
-flutter build linux --release --dart-define=PORELO_VERSION="$version" --no-pub
+# The window sets a server up from the collection beside it, so it is built with the one porelo-host is.
+window_defines=$(bash tool/collection_defines.sh --dart-define=)
+host_defines=$(bash tool/collection_defines.sh -D)
+# shellcheck disable=SC2086 # Split at the spaces: none of the values holds one.
+flutter build linux --release --dart-define=PORELO_VERSION="$version" --no-pub $window_defines
 
 test -x "$bundle/porelo_frontend" || {
     echo "no bundle at $bundle" >&2
@@ -99,21 +103,9 @@ test -x "$bundle/porelo_frontend" || {
 # so its `--collection-info` and its check name exactly that one; without them the release porelo-host pins stands.
 say "Building porelo-host $version"
 given="${PORELO_HOST_COLLECTION_VERSION:-}${PORELO_HOST_COLLECTION_SHA256:-}${PORELO_HOST_COLLECTION_FILE:-}"
-collection_defines=()
-if [ -n "$given" ]; then
-    [ -n "${PORELO_HOST_COLLECTION_VERSION:-}" ] && [ -n "${PORELO_HOST_COLLECTION_SHA256:-}" ] &&
-        [ -n "${PORELO_HOST_COLLECTION_FILE:-}" ] || {
-        echo "PORELO_HOST_COLLECTION_VERSION, _SHA256 and _FILE are given all three or none" >&2
-        exit 1
-    }
-    collection_defines=(
-        -Dporelo_host.collection.version="$PORELO_HOST_COLLECTION_VERSION"
-        -Dporelo_host.collection.file="$PORELO_HOST_COLLECTION_FILE"
-        -Dporelo_host.collection.sha256="$PORELO_HOST_COLLECTION_SHA256"
-    )
-fi
+# shellcheck disable=SC2086 # As above.
 dart compile exe packages/porelo_host/bin/porelo_host.dart -Dporelo_host.version="$version" \
-    "${collection_defines[@]}" -o "$bundle/porelo-host"
+    $host_defines -o "$bundle/porelo-host"
 test "$("$bundle/porelo-host" --version)" = "$version" || {
     echo "porelo-host does not say $version" >&2
     exit 1
@@ -134,6 +126,7 @@ if [ "${RELEASE:-0}" = 1 ] && ! [[ $collection_version =~ ^[0-9]+\.[0-9]+\.[0-9]
 fi
 echo "porelo-host carries the collection $collection_version, SHA-256 $collection_digest"
 printf '%s  %s\n' "$collection_digest" "build/collection/$collection_file" | sha256sum -c -
+bash tool/window_collection.sh "$bundle/lib/libapp.so" "$collection_digest" "$collection_file"
 # nfpm takes each mode from disk, and the window reads the collection as any account: readable by all.
 install -m 0644 -- "build/collection/$collection_file" "$bundle/$collection_file"
 

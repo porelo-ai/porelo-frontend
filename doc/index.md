@@ -11,7 +11,7 @@ line does, without a terminal.
 - **What needs you, in one list**: *Needs you* gathers everything a person has to answer, on every
   machine, the most urgent first.
 
-**For example:** you add a server you rented under *Watch another machine…*, start Claude Code on one of
+**For example:** you add a server you rented under *Add a machine…*, start Claude Code on one of
 your repositories there with *New work*, and watch it work in its terminal. When it is done, you read
 what it changed, the most far-reaching change first, and forward it to your forge or drop it. Nothing
 it did leaves the server before you say so.
@@ -30,8 +30,8 @@ You want an agent to work on one of your repositories, and to see what it did.
 
 1. **Start it**: open *Porelo Control Tower*. It shows this computer's Porelo, if one is set up, and every machine you
    added before.
-2. **Have a machine**: work runs on this computer once Porelo is set up on it, as your system's page above shows. To add
-   another one, press *Watch another machine…* in the title bar, as the next section shows.
+2. **Have a machine**: work runs on this computer or on another one once Porelo is set up there. Press *Add a machine…* in the
+   title bar for either, as the next section shows.
 3. **Connect your forge**: press *Connect a forge…* under *Central forges* and choose GitHub or Forgejo. Where the
    machine lacks the package for it, press *Install*. Then sign in, or type a token in a terminal; the machine keeps
    it in its vault. From then on you pick a repository from a list in *New work* instead of typing its address.
@@ -45,14 +45,22 @@ You want an agent to work on one of your repositories, and to see what it did.
 
 ### Adding a machine
 
-You want the app to watch one more machine. *Watch another machine…* asks how to reach it:
+You want work to run on one more machine, or on this computer. *Add a machine…* asks one thing on each page, and every
+page can be gone back to until the installation starts:
 
-- **A Porelo that runs there already**: the app connects to it over ssh. Your key must be in your ssh agent.
-- **A new machine**, such as a server you just rented: a wizard prepares it end to end. It uses root only for setting
-  up, and each step says what it changes. To list what it can install, it already installs a few base packages and adds
-  Porelo's package source; what else its setup script would do is shown before you run it. Its optional step *Your own
-  drive* installs Tresorit's client in the work user's own account, after checking the installer's own signature, and
-  syncs one tresor of yours into that user's home.
+1. **Where**: this computer, or *A machine I reach over SSH*, such as a server you just rented, by its address and your
+   login there. On a Mac and on Windows, this computer means a small Linux inside it, chosen on the next page.
+2. **The machine**: compare the SSH host key with the one your provider names. The app then looks at the machine and
+   changes nothing. If Porelo runs there already, it is added as it is, and you are done.
+3. **Its use**, only for a machine over SSH: somebody works on it too, it is a server for your work with Porelo, or a
+   server for several people of an organization. This decides what is changed besides installing Porelo.
+4. **What it gets**: the agents, at least one, and the parts you want.
+5. **Check and start**: every answer once more, and what will run. Nothing was changed until here.
+6. **Install**: the steps with their state, then a passphrase for the vault that keeps your sign-ins there.
+
+If you leave while it installs, it goes on, and the machine's row in *My machines* opens it again. A setup you left
+before is offered on the first page. Leave the login you gave as it is: the app keeps it for later steps that need root,
+such as taking Porelo off.
 
 The first time a machine answers, you see what it says about itself, as `porelo doctor` does on a
 terminal: each check green, yellow or red, with what to do. Nothing is repaired from here, and the

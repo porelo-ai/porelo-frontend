@@ -315,6 +315,28 @@ class HostRuns extends ChangeNotifier {
   /// The KeePassXC file [host]'s identity is kept in, or empty.
   String identityFile(String host) => _setupOf(host)?.value.identity.file ?? '';
 
+  /// Whether [host]'s identity is kept as it is now, so the server can be brought back; null where that is not known.
+  Future<bool?> keepsIdentityOf(String host) async {
+    if (identityFile(host).isNotEmpty && !_setupOf(host)!.value.identity.older) return true;
+    try {
+      await Future(() async {
+        await _keepingNow[host];
+        await readIdentitiesHere();
+      }).timeout(serviceWait(const Duration(seconds: 20)));
+    } on TimeoutException {
+      return null;
+    }
+    final here = _identitiesHere;
+    if (here == null) return null;
+    if (!here.contains(host)) return false;
+    // One kept under this name may be of another server, or older: only a keeping compares it with the server.
+    return switch (_keeping[host]?.state) {
+      IdentityKeepingState.kept => true,
+      IdentityKeepingState.conflict => false,
+      _ => null,
+    };
+  }
+
   /// Takes the person's answer to the offer: kept in [file], or where that is null, settled without one.
   Future<void> identityAnswered(String host, {String? file}) => _keepOfIdentity(
     host,

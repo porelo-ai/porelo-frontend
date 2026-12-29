@@ -54,12 +54,6 @@ class LimaStandIn {
   /// What its network block is found as.
   String network = 'UNKNOWN';
 
-  /// What `gpg --show-keys` says of the key the repository serves.
-  String key = keyOf(<String>[poreloKeyFingerprint]);
-
-  /// What that `gpg` ends with.
-  int gpgEnds = 0;
-
   /// A command that fails, as its first words name it, with its exit code.
   ({String words, int code, String said})? fails;
 
@@ -180,13 +174,6 @@ class LimaStandIn {
         key: value is List<Object?> ? <Object?>[...value, ...?(made[key] as List<Object?>?)] : value,
   };
 
-  /// Runs [script], which only reads, in a real shell with a `gpg` that answers [key].
-  Ran _shell(String script) {
-    program('gpg', "cat <<'KEY'\n${key}KEY\nexit $gpgEnds");
-    final ran = Process.runSync('/bin/sh', <String>['-c', script], environment: path);
-    return (code: ran.exitCode, out: '${ran.stdout}', err: '${ran.stderr}');
-  }
-
   /// The search path with what [program] wrote first.
   Map<String, String> get path => <String, String>{'PATH': '$home/bin:/usr/bin:/bin'};
 
@@ -227,7 +214,6 @@ class LimaStandIn {
             '"remedy":"start a task once, then run \'porelo doctor\' again"}],"notes":[]}',
         err: '',
       ),
-      _ when line.startsWith('sh -c keys=') => _shell(command.last),
       _ => (code: 0, out: '', err: ''),
     };
   }
@@ -249,17 +235,3 @@ String limaAnswered({required bool mustBeZero, required bool hostLoopback}) =>
     '"caCerts":{"removeDefaults":false},"plain":false,"timezone":"Europe/Berlin","nestedVirtualization":false,'
     '"user":{"name":"alice","comment":"Alice","home":"/home/alice.guest","shell":"/bin/bash","uid":1000,'
     '"passwordlessSudo":true},"tpm":false}';
-
-/// What `gpg --show-keys --with-colons` says of a file with a key of each of [fingerprints], each with a revoker and a
-/// subkey.
-String keyOf(List<String> fingerprints) => <String>[
-  for (final each in fingerprints) ...<String>[
-    'pub:-:4096:1:68D19D175D904415:::::',
-    'rvk:::1::::::1111111111111111111111111111111111111111:80:',
-    'fpr:::::::::$each:',
-    'uid:-::::1::1::Porelo::::::::::0:',
-    'sub:-:4096:1:2222222222222222:::::',
-    'fpr:::::::::2222222222222222222222222222222222222222:',
-  ],
-  '',
-].join('\n');

@@ -134,4 +134,20 @@ void main() {
       );
     });
   });
+
+  // Harm: a setup starts on a machine though its name reached no disk, so nobody finds it after a restart.
+  test('a draft that names a new run is written or refused, and no other draft is', () async {
+    final settings = Settings(FileSettingsStore(file: file));
+    await settings.load();
+    await settings.setSetupDraft({'name': 'build', 'run': 'r-1'});
+    // A file where the folder was: nothing can be written there any more, whoever runs this.
+    file.parent.deleteSync(recursive: true);
+    File(file.parent.path).writeAsStringSync('');
+    await expectLater(settings.setSetupDraft({'name': 'build', 'run': 'r-2'}), throwsA(isA<FileSystemException>()));
+    expect(settings.setupDraft?['run'], 'r-1');
+    await settings.setSetupDraft({'name': 'shop', 'run': 'r-1'});
+    await settings.setSetupDraft({'name': 'shop'});
+    await settings.setSetupDraft(null);
+    expect(settings.setupDraft, isNull);
+  });
 }

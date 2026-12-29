@@ -4,11 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:porelo_frontend/src/app/machine_setup.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/session.dart';
-import 'package:porelo_frontend/src/app/setup_run.dart';
-import 'package:porelo_frontend/src/ui/new_machine.dart';
+import 'package:porelo_frontend/src/ui/typed_terminal.dart';
 import 'package:porelo_frontend/src/ui/session_view.dart';
 import 'package:porelo_frontend/src/ui/unlock_terminal.dart';
 
@@ -49,22 +47,17 @@ void main() {
             open: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) => far,
           );
           if (kind == 'session') addTearDown(() => session.dispose());
-          final run =
-              SetupRun(
-                  name: 'test machine',
-                  workUser: 'alice',
-                  setup: MachineSetup(home: '/unused'),
-                )
-                ..step = SetupStep.vault
-                ..ready = machine;
-          addTearDown(run.dispose);
           await tester.pumpWidget(
             MaterialApp(
               home: Scaffold(
                 body: switch (kind) {
                   'session' => SessionView(session: session, focusNode: focus),
-                  'vault' => NewMachineSteps(
-                    run: run,
+                  'vault' => TypedTerminal(
+                    task: 'vault',
+                    machine: machine,
+                    command: () => const <String>['porelo', 'vault', 'init'],
+                    openWords: 'Choose the passphrase',
+                    onOver: () {},
                     openTerminal: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) => far,
                   ),
                   _ => Builder(
@@ -83,9 +76,13 @@ void main() {
             ),
           );
           if (kind == 'unlock') await tester.tap(find.text('Open'));
-          if (kind == 'vault') await tester.tap(find.byKey(const Key('open-vault-terminal')));
+          if (kind == 'vault') await tester.tap(find.byKey(const Key('open-terminal vault')));
           await World.settle(tester);
-          final key = kind == 'session' ? 'terminal' : '$kind-terminal';
+          final key = switch (kind) {
+            'session' => 'terminal',
+            'unlock' => 'unlock-terminal',
+            _ => 'typed-terminal $kind',
+          };
           if (asks) {
             await tester.pump(const Duration(seconds: 5));
             final copied = <String>[];

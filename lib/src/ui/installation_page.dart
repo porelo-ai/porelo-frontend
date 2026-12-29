@@ -835,7 +835,11 @@ class _PlanDialogState extends State<_PlanDialog> {
   );
 
   void _go() {
-    final given = widget.machine.needsATunnel && widget.machine.kind != 'wsl' && !widget.machine.isLima
+    final given =
+        widget.machine.needsATunnel &&
+            widget.machine.kind != 'wsl' &&
+            !widget.machine.isLima &&
+            !widget.machine.rootLoginIsRoot
         ? _password.text
         : null;
     _password.clear();
@@ -900,6 +904,8 @@ class _PlanDialogState extends State<_PlanDialog> {
         const Text('It runs as root in the VM.')
       else if (!widget.machine.needsATunnel)
         const Text('Your computer asks for the administrator password once.')
+      else if (widget.machine.rootLoginIsRoot)
+        Text('It runs as ${widget.machine.rootLogin}.')
       else
         TextField(
           key: const Key('installation-password'),

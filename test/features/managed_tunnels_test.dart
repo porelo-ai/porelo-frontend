@@ -7,16 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import './step/a_backend_with_work_on_it.dart';
 import './step/the_app_is_running.dart';
 import './step/i_go_to_the_work.dart';
-import './step/i_start_watching_another_machine.dart';
-import './step/i_choose.dart';
-import './step/i_say_it_is_called.dart';
-import './step/i_say_it_is_at.dart';
-import './step/its_socket_there_is.dart';
-import './step/i_watch_it.dart';
+import './step/the_machine_is_added_reached_over_ssh_as.dart';
 import './step/the_forward_was_raised_for.dart';
 import './step/the_machine_says_the_forward_is_raised_here.dart';
-import './step/i_open_the_machine_dialog.dart';
-import './step/watching_it_is_not_offered_yet.dart';
 import './step/i_watch_another_machine_called.dart';
 import './step/nothing_was_raised_for.dart';
 import './step/the_machine_does_not_say_the_forward_is_raised_here.dart';
@@ -32,6 +25,9 @@ import './step/the_session_recorded.dart';
 import './step/the_machine_answers_again.dart';
 import './step/i_do_not_agree_to_start_it.dart';
 import './step/the_machine_can_answer_again.dart';
+import './step/starting_porelo_will_fail_with.dart';
+import './step/i_go_to_what_needs_a_person.dart';
+import './step/a_failed_operation_waits_saying.dart';
 import './step/i_open_the_command_finder.dart';
 import './step/the_command_is_unavailable_because.dart';
 import './step/i_ask_to_stop_porelo_on_this_machine.dart';
@@ -45,11 +41,7 @@ import './step/i_do_not_agree_to_stop_it.dart';
 import './step/i_close_the_interface.dart';
 import './step/no_forward_this_interface_raised_is_still_running.dart';
 import './step/nothing_was_torn_down_for.dart';
-import './step/its_socket_there_is_not_filled_in.dart';
-import './step/the_account_logs_in_as_uid.dart';
-import './step/the_machine_was_asked_who_logs_in_as.dart';
-import './step/the_forward_was_raised_through_to.dart';
-import './step/the_wizard_set_up_the_machine.dart';
+import './step/the_machine_is_reached_through_a_host_entry_this_window_wrote.dart';
 import './step/i_ask_to_forget_this_machine.dart';
 import './step/i_forget_it.dart';
 import './step/the_ssh_config_still_has_the_host.dart';
@@ -69,22 +61,11 @@ void main() {
       await iGoToTheWork(tester);
     }
 
-    testWidgets('''a machine is described by where it is, and the forward is raised here''', (tester) async {
+    testWidgets('''a machine reached over ssh has its forward raised here''', (tester) async {
       await bddSetUp(tester);
-      await iStartWatchingAnotherMachine(tester);
-      await iChoose(tester, 'Connect over ssh for me');
-      await iSayItIsCalled(tester, 'the build machine');
-      await iSayItIsAt(tester, 'user@build.example.test');
-      await itsSocketThereIs(tester, '/run/user/1001/porelo/porelod.sock');
-      await iWatchIt(tester);
+      await theMachineIsAddedReachedOverSshAs(tester, 'the build machine', 'user@build.example.test');
       await theForwardWasRaisedFor(tester, 'the build machine');
       await theMachineSaysTheForwardIsRaisedHere(tester, 'the build machine');
-    });
-    testWidgets('''how it is reached is chosen, never assumed''', (tester) async {
-      await bddSetUp(tester);
-      await iOpenTheMachineDialog(tester);
-      await iSayItIsCalled(tester, 'the build machine');
-      await watchingItIsNotOfferedYet(tester);
     });
     testWidgets('''a machine whose socket is already forwarded has nothing raised for it''', (tester) async {
       await bddSetUp(tester);
@@ -95,12 +76,7 @@ void main() {
     testWidgets('''a forward that cannot be raised says what the transport said''', (tester) async {
       await bddSetUp(tester);
       await raisingAForwardWillFailWith(tester, 'Host key verification failed.');
-      await iStartWatchingAnotherMachine(tester);
-      await iChoose(tester, 'Connect over ssh for me');
-      await iSayItIsCalled(tester, 'the build machine');
-      await iSayItIsAt(tester, 'user@build.example.test');
-      await itsSocketThereIs(tester, '/run/user/1001/porelo/porelod.sock');
-      await iWatchIt(tester);
+      await theMachineIsAddedReachedOverSshAs(tester, 'the build machine', 'user@build.example.test');
       await theMachineSays(
         tester,
         'the build machine',
@@ -112,12 +88,7 @@ void main() {
     ) async {
       await bddSetUp(tester);
       await nothingAnswersOnThatMachine(tester);
-      await iStartWatchingAnotherMachine(tester);
-      await iChoose(tester, 'Connect over ssh for me');
-      await iSayItIsCalled(tester, 'the build machine');
-      await iSayItIsAt(tester, 'user@build.example.test');
-      await itsSocketThereIs(tester, '/run/user/1001/porelo/porelod.sock');
-      await iWatchIt(tester);
+      await theMachineIsAddedReachedOverSshAs(tester, 'the build machine', 'user@build.example.test');
       await iSwitchToTheMachine(tester, 'the build machine');
       await iAskToStartPoreloOnThisMachine(tester);
       await nothingWasStartedOnThatMachine(tester);
@@ -129,12 +100,7 @@ void main() {
     testWidgets('''a start nobody agreed to runs nothing''', (tester) async {
       await bddSetUp(tester);
       await nothingAnswersOnThatMachine(tester);
-      await iStartWatchingAnotherMachine(tester);
-      await iChoose(tester, 'Connect over ssh for me');
-      await iSayItIsCalled(tester, 'the build machine');
-      await iSayItIsAt(tester, 'user@build.example.test');
-      await itsSocketThereIs(tester, '/run/user/1001/porelo/porelod.sock');
-      await iWatchIt(tester);
+      await theMachineIsAddedReachedOverSshAs(tester, 'the build machine', 'user@build.example.test');
       await iSwitchToTheMachine(tester, 'the build machine');
       await iAskToStartPoreloOnThisMachine(tester);
       await iDoNotAgreeToStartIt(tester);
@@ -142,14 +108,20 @@ void main() {
       await theMachineCanAnswerAgain(tester);
       await theMachineAnswersAgain(tester, 'the build machine');
     });
+    testWidgets('''a start that failed waits under what needs a person''', (tester) async {
+      await bddSetUp(tester);
+      await nothingAnswersOnThatMachine(tester);
+      await startingPoreloWillFailWith(tester, 'no porelod is installed there');
+      await theMachineIsAddedReachedOverSshAs(tester, 'the build machine', 'user@build.example.test');
+      await iSwitchToTheMachine(tester, 'the build machine');
+      await iAskToStartPoreloOnThisMachine(tester);
+      await iAgreeToStartIt(tester);
+      await iGoToWhatNeedsAPerson(tester);
+      await aFailedOperationWaitsSaying(tester, 'no porelod is installed there');
+    });
     testWidgets('''a machine that answers is offered no start at all''', (tester) async {
       await bddSetUp(tester);
-      await iStartWatchingAnotherMachine(tester);
-      await iChoose(tester, 'Connect over ssh for me');
-      await iSayItIsCalled(tester, 'the build machine');
-      await iSayItIsAt(tester, 'user@build.example.test');
-      await itsSocketThereIs(tester, '/run/user/1001/porelo/porelod.sock');
-      await iWatchIt(tester);
+      await theMachineIsAddedReachedOverSshAs(tester, 'the build machine', 'user@build.example.test');
       await iSwitchToTheMachine(tester, 'the build machine');
       await iOpenTheCommandFinder(tester);
       await theCommandIsUnavailableBecause(tester, 'Start Porelo on this machine', 'already answering');
@@ -165,12 +137,7 @@ void main() {
       tester,
     ) async {
       await bddSetUp(tester);
-      await iStartWatchingAnotherMachine(tester);
-      await iChoose(tester, 'Connect over ssh for me');
-      await iSayItIsCalled(tester, 'the build machine');
-      await iSayItIsAt(tester, 'user@build.example.test');
-      await itsSocketThereIs(tester, '/run/user/1001/porelo/porelod.sock');
-      await iWatchIt(tester);
+      await theMachineIsAddedReachedOverSshAs(tester, 'the build machine', 'user@build.example.test');
       await iSwitchToTheMachine(tester, 'the build machine');
       await iAskToStopPoreloOnThisMachine(tester);
       await itSays(tester, 'What runs there goes on running');
@@ -188,12 +155,7 @@ void main() {
     });
     testWidgets('''a stop nobody agreed to runs nothing''', (tester) async {
       await bddSetUp(tester);
-      await iStartWatchingAnotherMachine(tester);
-      await iChoose(tester, 'Connect over ssh for me');
-      await iSayItIsCalled(tester, 'the build machine');
-      await iSayItIsAt(tester, 'user@build.example.test');
-      await itsSocketThereIs(tester, '/run/user/1001/porelo/porelod.sock');
-      await iWatchIt(tester);
+      await theMachineIsAddedReachedOverSshAs(tester, 'the build machine', 'user@build.example.test');
       await iSwitchToTheMachine(tester, 'the build machine');
       await iAskToStopPoreloOnThisMachine(tester);
       await iDoNotAgreeToStopIt(tester);
@@ -203,12 +165,7 @@ void main() {
     testWidgets('''a machine that is not answering is offered no stop''', (tester) async {
       await bddSetUp(tester);
       await nothingAnswersOnThatMachine(tester);
-      await iStartWatchingAnotherMachine(tester);
-      await iChoose(tester, 'Connect over ssh for me');
-      await iSayItIsCalled(tester, 'the build machine');
-      await iSayItIsAt(tester, 'user@build.example.test');
-      await itsSocketThereIs(tester, '/run/user/1001/porelo/porelod.sock');
-      await iWatchIt(tester);
+      await theMachineIsAddedReachedOverSshAs(tester, 'the build machine', 'user@build.example.test');
       await iSwitchToTheMachine(tester, 'the build machine');
       await iOpenTheCommandFinder(tester);
       await theCommandIsUnavailableBecause(tester, 'Stop Porelo on this machine', 'not answering');
@@ -224,12 +181,7 @@ void main() {
     });
     testWidgets('''closing the interface leaves no forward it raised still running''', (tester) async {
       await bddSetUp(tester);
-      await iStartWatchingAnotherMachine(tester);
-      await iChoose(tester, 'Connect over ssh for me');
-      await iSayItIsCalled(tester, 'the build machine');
-      await iSayItIsAt(tester, 'user@build.example.test');
-      await itsSocketThereIs(tester, '/run/user/1001/porelo/porelod.sock');
-      await iWatchIt(tester);
+      await theMachineIsAddedReachedOverSshAs(tester, 'the build machine', 'user@build.example.test');
       await iCloseTheInterface(tester);
       await noForwardThisInterfaceRaisedIsStillRunning(tester);
     });
@@ -239,39 +191,20 @@ void main() {
       await iCloseTheInterface(tester);
       await nothingWasTornDownFor(tester, 'elsewhere');
     });
-    testWidgets('''the socket on the other machine is asked for, never guessed''', (tester) async {
-      await bddSetUp(tester);
-      await iStartWatchingAnotherMachine(tester);
-      await iChoose(tester, 'Connect over ssh for me');
-      await itsSocketThereIsNotFilledIn(tester);
-    });
-    testWidgets('''a socket left empty is asked of the machine when it is watched, and the forward goes there''', (
+    testWidgets('''forgetting a machine offers the Host entry this window wrote for it, and removes it not unasked''', (
       tester,
     ) async {
       await bddSetUp(tester);
-      await theAccountLogsInAsUid(tester, 1007);
-      await iStartWatchingAnotherMachine(tester);
-      await iChoose(tester, 'Connect over ssh for me');
-      await iSayItIsCalled(tester, 'the build machine');
-      await iSayItIsAt(tester, 'user@build.example.test');
-      await iWatchIt(tester);
-      await theMachineWasAskedWhoLogsInAs(tester, 'user@build.example.test');
-      await theForwardWasRaisedThroughTo(tester, 'user@build.example.test', '/run/user/1007/porelo/porelod.sock');
-    });
-    testWidgets('''forgetting a machine the wizard set up offers its Host entry, and removes it not unasked''', (
-      tester,
-    ) async {
-      await bddSetUp(tester);
-      await theWizardSetUpTheMachine(tester, 'build');
+      await theMachineIsReachedThroughAHostEntryThisWindowWrote(tester, 'build');
       await iSwitchToTheMachine(tester, 'build');
       await iAskToForgetThisMachine(tester);
       await itSays(tester, 'Also remove Host porelo-build from ~/.ssh/config');
       await iForgetIt(tester);
       await theSshConfigStillHasTheHost(tester, 'porelo-build');
     });
-    testWidgets('''forgetting a machine the wizard set up removes its Host entry when asked''', (tester) async {
+    testWidgets('''forgetting a machine removes the Host entry this window wrote for it when asked''', (tester) async {
       await bddSetUp(tester);
-      await theWizardSetUpTheMachine(tester, 'build');
+      await theMachineIsReachedThroughAHostEntryThisWindowWrote(tester, 'build');
       await iSwitchToTheMachine(tester, 'build');
       await iAskToForgetThisMachine(tester);
       await iAlsoRemoveItsHostEntry(tester);
@@ -295,7 +228,7 @@ void main() {
       await iAskToForgetThisMachine(tester);
       await itSays(
         tester,
-        'This interface stops watching it and takes down the tunnel it raised to it. Nothing on the machine changes: its Porelo, its work and its vault stay as they are, and Watch another machine… adds it again.',
+        'This interface stops watching it and takes down the tunnel it raised to it. Nothing on the machine changes: its Porelo, its work and its vault stay as they are, and Add a machine… adds it again.',
       );
       await theMachineIsStillWatched(tester, 'handmade');
       await iForgetIt(tester);
@@ -306,7 +239,7 @@ void main() {
     ) async {
       await bddSetUp(tester);
       await raisingAForwardWillFailWith(tester, 'Permission denied (publickey).');
-      await theWizardSetUpTheMachine(tester, 'build');
+      await theMachineIsReachedThroughAHostEntryThisWindowWrote(tester, 'build');
       await onTheMachinesPageShowsTheRefusal(
         tester,
         'build',

@@ -27,6 +27,7 @@ class MachineOnePage extends StatelessWidget {
     required this.defaultPath,
     required this.prepareThisMachine,
     required this.preparing,
+    required this.takeOff,
     required this.preparationCommands,
     required this.onGiveToken,
     required this.onStartWork,
@@ -70,6 +71,9 @@ class MachineOnePage extends StatelessWidget {
   /// The preparation running here for a host, if any.
   final HostPreparation? Function(String host) preparing;
 
+  /// Takes Porelo off a host nothing here watches.
+  final Command Function(OrganizationHost host) takeOff;
+
   /// What can be done with a preparation.
   final List<Command> Function(HostPreparation run) preparationCommands;
 
@@ -110,6 +114,7 @@ class MachineOnePage extends StatelessWidget {
         path: path ?? defaultPath(),
         onPrepare: prepareThisMachine(),
         preparing: preparing,
+        takeOff: hostRuns.hostAccess == null ? null : takeOff,
         preparationCommands: preparationCommands,
         key: ValueKey('host-page $host'),
         organization: organization,

@@ -409,15 +409,16 @@ is; a second consumer of the client code is what would change that.
 
 ### Machine setup authorization
 
-- *Set up a machine…* opens for a person the organization names as a Machine Admin of that very machine, judged on what
-  `porelo org --json` answers, read again before anything happens; a `stale` answer prepares nothing.
+- *Set up a machine…* opens the wizard *Add a machine* for a server of the organization, for a person the organization
+  names as a Machine Admin of that very machine, judged on what `porelo org --json` answers, read again before anything
+  happens; a `stale` answer prepares nothing.
 
 #### Setup prerequisites and host key
 
-The wizard asks one question per page, and a page opens only once the one before it holds:
+A server of the organization is prepared only once each of these holds:
 
 1. An address answering SSH.
-2. A key fetched by hand and compared on the server.
+2. A key this computer trusts already, or one compared on the server at the step *Its login*.
 3. A root login that answers with the card key.
 
 - It names the person's own key in the line that lets them in as root, run in a terminal on the server that trusts only
@@ -431,7 +432,7 @@ The wizard asks one question per page, and a page opens only once the one before
   `settings`, the central forge's lines from the person's own `known_hosts` (first use is not trusted, so none stops
   here) and a `login key` pin from every row of `hosts[].admins`, backup keys included; a row with no key refuses the
   whole pin.
-- *Run it for me* runs that line from here instead, only at the person's press: over ssh as the first login, trusting
+- *Run the line* runs that line from here instead, only at the person's press: over ssh as the first login, trusting
   only the compared key, never waiting for input, each `sudo` as `sudo -n`; root's login is tried right after, and where
   `sudo` wants a password the terminal on the server is the way.
 
@@ -452,7 +453,8 @@ The wizard asks one question per page, and a page opens only once the one before
 - The token is a step of its own, on the wizard's last page or behind *Give it your token…* on the machine's row: it
   names each source it asked, this computer's Porelo-Vault (the organization owner's admin token it declares, `git:admin`),
   the secrets file and the admin token typed in a terminal here, with what each answered, and a source that could not be
-  asked is said as that, never as holding none. A sign-in's token under *Central forges* is never offered: it cannot add the
+  asked is said as that, never as holding none. The wizard says only the token, where the vault or the secrets file holds
+  one. A sign-in's token under *Central forges* is never offered: it cannot add the
   machine's read keys, which needs Administration.
 - The secrets file and the typed token are asked for by `porelo-host give-token` in a terminal of the window, the same on
   Linux, Windows and macOS. Its command line holds public values only; the master password and the token go to
@@ -490,30 +492,22 @@ The wizard asks one question per page, and a page opens only once the one before
 
 - Should `up` stop, or the card be refused, nothing is taken off unasked: the server stays as it is, and that is said
   in words.
-- *Take Porelo off this machine…* takes the setup off; the machine stays the person's, and ending its contract at a
-  provider is their own step. A take-down that fails keeps the recovery record.
-- *Remove it from the lists only* is offered where repositories hold work not at the central forge, the machine's
-  identity is not kept or a take-down failed. It runs no command on the machine: this window forgets it and the
-  organization's list drops it, and the words say that Porelo, the accounts and all work stay there. It is
-  refused while a setup or take-down of the machine still runs on this computer.
-
-#### Accounts eligible for purge
-
-- Before Porelo is taken off, the dialog reads, by `org status` as root, who still holds machine
-  administration or a project on the machine, and who is locked with a purge day.
-- The host purges only a person locked, listed in no project, no Machine Admin and past their purge day, so only those
-  are offered: the person confirms the removal of exactly those named accounts and all they hold, and every other
-  account is named with why it is not offered.
-
-#### Purge failures and removal confirmation
-
-- Each confirmed one is purged as root before the down play (`porelo-host person purge`), and the first failure stops
-  the rest, the play and the release.
-- A status that cannot be read purges nothing and leaves the ordinary take-down, whose play still refuses while anyone
-  holds a membership.
-- A holder new after a refused play needs another confirmation, and a failed take-down then offers the one confirmed as
-  a loss.
-- Once Porelo is confirmed off, the window removes the machine from the organization's list; a refusal, or no answer
+- *Take Porelo off this machine* stands among the dangerous actions of every machine, whichever way it was added. Where
+  the window has no way to run a command as root there, it stands with its reason and is off.
+- The machine says what it means, by one run of its own setup script as root: what is only there and blocks it, what is
+  lost, what goes, what stays and what can be undone. The window puts that into words, shows a kind it does not know by
+  its name, and does nothing on an answer it cannot read.
+- It then runs with the digest of exactly the answer that was shown. Where the machine changed since, nothing runs, and
+  the new answer is shown and decided on again.
+- Where further accounts there use Porelo, it is taken off them one by one first, each with only its own row in this
+  window, and the machine goes with the last one. The firewall and SSH are undone only with the whole machine.
+- A server's identity is named among what is lost where neither this computer's Porelo-Vault nor KeePassXC keeps it, or
+  where the vault does not say whether it does.
+- Sudo's password goes to the machine on standard input alone and is kept nowhere.
+- *Remove it from the lists only* is offered for a server where the machine cannot be asked or something blocks it. It
+  runs no command there: this window forgets it and the organization's list drops it, and the words say that Porelo, the
+  accounts and all work stay. It is refused while a setup of the machine still runs on this computer.
+- Once Porelo is off, the window removes the machine from its own list and the organization's; a refusal, or no answer
   within two minutes, is said in the dialog, and the row keeps *Remove the machine…*.
 
 #### Transport and terminal paths
@@ -1191,11 +1185,18 @@ is there and names no socket.
   account at the address Lima names, before and after. Another key is taken only by a person who saw both, and only the very key they saw.
 - **The app is signed ad hoc**, without which Apple silicon starts no app, and its App Sandbox is off, since the window
   starts `ssh` and terminals.
-- **One wizard sets Porelo up on this computer** (`lib/src/ui/this_computer_wizard.dart`), in a Lima VM or in a WSL
-  distribution, in the frame of *Set up a machine* (`WizardFrame`): the Linux, making or checking it, the agents,
-  installing, and the checks as the result. The two steps that run something go on by themselves, and the wizard opens at
-  the first step still to be done. *Watch another machine…* only chooses and checks, and leads to the wizard where a
-  Porelo is missing. The machine set up is opened, and a page whose machine left the list leads to the one in its place.
+- **One wizard adds every machine** (`lib/src/ui/add_machine_wizard.dart`): this computer, on Linux itself, on a Mac in a
+  Lima VM and on Windows in a WSL distribution, a machine over ssh, and a server, of a person or of an organization. Its
+  steps follow from the answers (`lib/src/app/add_machine.dart`), which are kept without any password, so a setup that
+  was left goes on. Until *Check and start* it only looks: the carried setup script answers with `--inspect` what the
+  machine is and has. A machine Porelo runs on already is added without anything else.
+- **The setup script comes from the collection the window carries**, whose digest `porelo-host` compared, and the machine
+  compares the script's own digest before it runs. It runs there detached from the connection, and the window follows it
+  by the name of its run: a lost connection or a closed window ends nothing, and no run is started twice. A server for
+  several people without an organization then runs `up` of the same collection; one of an organization is `porelo-host`'s
+  alone, from root's login on.
+- **On a Mac the person can run the lines themselves**: the VM is made, the script is copied into it and run there by
+  the lines shown, and the wizard then looks at the VM and adds it.
 - **A VM for Porelo is made with Lima** (`lib/src/app/lima_setup.dart`), from the definition the person said yes to: no
   folder of the Mac is in it, and none of its ports opens on the Mac but Lima's own ssh, which asks for its key. Lima
   merges the person's own `default.yaml` and `override.yaml` into every VM each time it reads one, so what Lima made is read back
@@ -1256,7 +1257,7 @@ distribution.
   program ends or it is closed. `up` is told of a brought identity by digest and key, and the vault is then not asked.
   Whatever ends before `up` takes the identity over removes it from the server again.
 - **A lost server is one whose setup from this computer ended, for which no command runs, and which does not answer
-  ssh** at that moment; *Set up a machine* lists it and asks the same again right before it starts. Its earlier setup
+  ssh** at that moment; the wizard lists it and asks the same again right before it starts. Its earlier setup
   stays kept until the new one said its first line.
 - **A card in the distribution is used on Windows by one press** (`CardInWsl`): the login, the key's fingerprint and
   the organization's address are read there with `porelo`, the Windows agent must serve that key, `porelo-client setup`
@@ -1265,11 +1266,10 @@ distribution.
   chosen on Windows is never replaced.
 - **Setting up Porelo in a distribution that lacks it** checks, in order, the Windows build, WSL
   installed, WSL2 and not WSL1, a supported distribution from `/etc/os-release`, systemd, and Porelo
-  and its daemon, and says in words where it stops. Then it offers the lines Porelo's
-  `doc/getting-started.md` gives for the distribution's package manager, with `loginctl
-  enable-linger` and `porelo setup`, each shown before it runs; `porelo setup` runs in a terminal, where the passphrase is typed. Root inside the distribution
-  (`wsl.exe -u root`) is used only for exactly the lines the person said yes to, and recorded in the
-  operations record. The repository's key is checked against a fingerprint the interface carries.
+  and its daemon, and says in words where it stops. Porelo is then installed by the setup script the window carries, as
+  on every machine; the vault's passphrase is typed in a terminal. Root inside the distribution (`wsl.exe -u root`) is
+  used only for what the person said yes to on *Check and start*, and for turning systemd on by a button of its own. The
+  repository's key is checked by that script against the fingerprint written in it.
 - **A machine over ssh is reached through a byte relay on Windows:** `dart:io` opens no unix socket
   on Windows, so the ssh forward of the Linux build does not work there and the window relays the
   socket's bytes over ssh instead. A socket entry carried over from Linux is said to name a path
@@ -1340,6 +1340,9 @@ edit `frontend.json`.
   endpoint; on Windows the daemon uses an SSH relay. Every SSH to this machine uses only
   `porelo-host`'s pinned host key and that identity, including temporary trial tunnels. The
   interface never offers to trust a different key for it.
+- **`rootLogin`:** on a machine behind ssh, the login that becomes root there with its address, such as
+  `root@203.0.113.10`: the one it was set up with, or the one the person named once. Every step that needs root takes
+  it, since the account that runs work may have neither `sudo` nor a password.
 - **`disconnected: true`:** the person disconnected this machine. The entry stays listed and nothing connects to it
   until they connect it again, also after a restart. Absent or anything else means connected. This computer's own entry
   never carries it, as the plugin would add its own beside it.
@@ -1360,7 +1363,7 @@ distribution with Porelo. On a Windows 10 2004 or later, or Windows 11, with WSL
    [`porelo-dist-windows/snapshots/`](https://fuinorg.jfrog.io/artifactory/porelo-dist-windows/snapshots/)
    the ZIP or the MSIX, checked as the download page says; in a fresh WSL distribution (Ubuntu
    26.04, Debian 13, or Fedora 43 or 44), nothing of Porelo yet.
-2. **Add the distribution** with *Watch another machine…* → WSL: the setup is offered, every line
+2. **Add the distribution** with *Add a machine…* → WSL: the setup is offered, every line
    shown, the snapshot channel chosen as Porelo's `doc/getting-started.md` says under "Snapshots";
    the distribution is reached afterwards.
 3. **Start work in a project, attach its terminal**: type, resize, scroll, and go back.

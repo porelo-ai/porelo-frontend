@@ -39,24 +39,7 @@ void main() {
     return it;
   }
 
-  /// A setup that set Porelo up in the VM `work`, whose daemon answers since.
-  Future<LimaSetup> setUpInWork() async {
-    final it = await checked();
-    await it.setUp(
-      it.setupLines(it.user),
-      inATerminal: (_) async {
-        mac.daemon = true;
-        return 0;
-      },
-    );
-    return it;
-  }
-
   Iterable<String> starts() => mac.ran.where((each) => each.startsWith('start'));
-
-  /// Whether anything was written into the system beside the key's own file.
-  bool written() =>
-      mac.ran.any((each) => each.contains('dearmor') || each.contains('sources.list') || each.contains('apt'));
 
   // Harm: a missing part is passed over, and what needs it fails later with words nobody understands.
   test('each missing part stops the checks there, is said, and only it is offered', () async {
@@ -108,33 +91,6 @@ void main() {
     final it = await checked();
     expect(it.offersTheSetup, isFalse);
     expect(it.checks.findings.last.words, contains('connection closed'));
-  });
-
-  // Harm: a network that lets a task out is shown as one not looked at yet, or one not looked at yet as shut off.
-  test('the network block is told as doctor found it', () async {
-    for (final (state, passed) in <(String, bool?)>[('OK', true), ('UNKNOWN', null), ('MISSING', false)]) {
-      mac = LimaStandIn(home.path)
-        ..porelo = true
-        ..network = state;
-      final it = await setUpInWork();
-      expect(it.network!.passed, passed, reason: state);
-      expect(it.ready?.vm, 'work');
-    }
-  });
-
-  // Harm: a probe that failed is told as one that only waits for the first image, and nobody looks into it.
-  test('only a missing task image is told as one to wait for', () async {
-    for (final (words, waits) in <(String, bool)>[
-      (mac.networkWords, true),
-      ('the throwaway task did not start', false),
-    ]) {
-      mac = LimaStandIn(home.path)
-        ..porelo = true
-        ..networkWords = words;
-      final it = await setUpInWork();
-      expect(it.network!.words.contains('first task image'), waits);
-      expect(it.network!.words.contains(words), !waits);
-    }
   });
 
   // Harm: the VM has other memory than the person chose, or runs from something they did not see.
@@ -319,11 +275,20 @@ void main() {
     }
   });
 
-  // Harm: the VM is gone, stopped or another one by the time of the yes, and the lines run as root in what took its name.
-  test('the VM is looked at again before the lines run in it', () async {
+  // Harm: the passphrase of the vault goes over a connection that checked no host key.
+  test('without the checked connection nothing asks for a passphrase', () async {
+    await expectLater(
+      noLimaWayIn('work', const <String>['porelo', 'setup'], (_) async => 0),
+      throwsA(isA<Exception>()),
+    );
+  });
+
+  // Harm: the VM is gone, stopped or another one by the time of the yes, and the setup runs as root in what took its name.
+  test('the VM is looked at again before anything runs in it', () async {
     final it = setup();
     await it.look();
     await it.make(it.definition(16));
+    expect(await it.whyNotNow(), isNull);
     final config = mac.configs['porelo']!;
     for (final change in <void Function()>[
       () => mac.status.clear(),
@@ -338,19 +303,8 @@ void main() {
       mac.status['porelo'] = 'Running';
       mac.configs['porelo'] = config;
       change();
-      mac.ran.clear();
-      await it.setUp(it.setupLines(it.user), inATerminal: (_) async => 0);
-      expect(it.stopped, contains('Nothing ran.'));
-      expect(mac.ran, <String>['list --json']);
+      expect(await it.whyNotNow(), contains('Nothing ran.'));
     }
-  });
-
-  // Harm: the passphrase of the vault goes over a connection that checked no host key.
-  test('without the checked connection nothing asks for a passphrase', () async {
-    await expectLater(
-      noLimaWayIn('work', const <String>['porelo', 'setup'], (_) async => 0),
-      throwsA(isA<Exception>()),
-    );
   });
 
   // Harm: the definition names a protection this Lima does not know, and the person reads it as in place.
@@ -366,99 +320,6 @@ void main() {
       await it.look();
       expect(it.definition(16).contains('hostLoopback'), closes, reason: version);
     }
-  });
-
-  // Harm: packages signed by somebody else are installed as root, their key hidden behind Porelo's own in the same file.
-  test('any other key stops the setup before anything is written, and no terminal opens', () async {
-    const other = '0000111122223333444455556666777788889999';
-    const grouped = '0000 1111 2222 3333 4444 5555 6666 7777 8888 9999';
-    for (final (key, said) in <(String, String)>[
-      (keyOf(<String>[other]), 'its fingerprint is $grouped.'),
-      (keyOf(<String>[poreloKeyFingerprint, other]), '2 keys'),
-      (keyOf(<String>[other, poreloKeyFingerprint]), '2 keys'),
-      ('', 'Nothing after it ran.'),
-    ]) {
-      mac = LimaStandIn(home.path)..key = key;
-      final it = await checked();
-      var opened = false;
-      await it.setUp(
-        it.setupLines(it.user),
-        inATerminal: (_) async {
-          opened = true;
-          return 0;
-        },
-      );
-      expect(it.stopped, contains(said));
-      expect(written(), isFalse);
-      expect(opened, isFalse);
-    }
-  });
-
-  // Harm: the lines run in another order or as another account than shown, or the setup is said to be done while no
-  // Porelo answers.
-  test('the lines run as shown, porelo setup last in the terminal, and then the VM is checked again', () async {
-    final it = await checked();
-    it.agents.addAll(<String>{for (final agent in poreloAgents) agent.package});
-    final lines = it.setupLines(it.user, snapshots: true);
-    mac.ran.clear();
-    await it.setUp(
-      lines,
-      inATerminal: (line) async {
-        expect(line.command, <String>['porelo', 'setup']);
-        expect(mac.porelo, isTrue);
-        mac.daemon = true;
-        return 0;
-      },
-    );
-    expect(mac.ran.where((each) => each.contains(' sudo ')), <String>[
-      for (final line in lines)
-        if (line.asRoot) 'shell --workdir / work sudo ${line.command.join(' ')}',
-    ]);
-    expect(
-      mac.ran.join('\n'),
-      contains('porelo porelo-agent-claude porelo-agent-pi porelo-agent-omp porelo-agent-codex porelo-agent-agy'),
-    );
-    expect(mac.recorded, <String>[for (final line in lines) line.shown]);
-    expect(it.ready?.vm, 'work');
-  });
-
-  // Harm: porelo setup runs on a half installed Porelo, or one that was put away passes for done.
-  test('a line that fails ends the setup, and a terminal put away is said', () async {
-    mac.fails = (words: 'apt-get', code: 100, said: 'E: Could not get lock');
-    var it = await checked();
-    var opened = 0;
-    Future<int?> terminal(SetupLine _) async {
-      opened++;
-      return null;
-    }
-
-    await it.setUp(it.setupLines(it.user), inATerminal: terminal);
-    expect(it.stopped, contains('ended with 100'));
-    expect(it.said, contains('E: Could not get lock'));
-    expect(opened, 0);
-
-    mac.fails = null;
-    it = await checked();
-    await it.setUp(it.setupLines(it.user), inATerminal: terminal);
-    expect(opened, 1);
-    expect(it.stopped, contains('put away'));
-  });
-
-  // Harm: a dialog put away goes on changing the VM as root, line after line, with nobody watching.
-  test('after it is disposed no further line starts', () async {
-    mac.status['work'] = 'Running';
-    final it = mac.setup();
-    await it.look();
-    it.choose('work');
-    await it.check();
-    final fetched = Completer<void>();
-    mac.waits = (words: 'curl', until: fetched.future);
-    final running = it.setUp(it.setupLines(it.user), inATerminal: (_) async => 0);
-    await pumpEventQueue();
-    it.dispose();
-    fetched.complete();
-    await running;
-    expect(written(), isFalse);
   });
 
   // Harm: a word a shell takes apart runs as root as another line than the one that was shown.
@@ -487,15 +348,6 @@ void main() {
     }
   });
 
-  // Harm: gpg failed halfway through a file it could not read to its end, and what it had said passes for the key.
-  test('a key gpg did not read to its end is not taken', () async {
-    mac.gpgEnds = 2;
-    final it = await checked();
-    await it.setUp(it.setupLines(it.user), inATerminal: (_) async => 0);
-    expect(it.stopped, isNotNull);
-    expect(written(), isFalse);
-  });
-
   // Harm: the dialog waits for ever for a program that hangs, and nobody can do anything in it.
   testWidgets('what only reads is not waited for without end', (tester) async {
     final never = Completer<void>().future;
@@ -505,47 +357,6 @@ void main() {
     await tester.pump(const Duration(minutes: 10));
     expect(it.busy, isFalse);
     expect(it.macMemoryGb, isNull);
-
-    mac
-      ..status['work'] = 'Running'
-      ..waits = (words: 'doctor', until: never);
-    it = setup();
-    unawaited(it.look());
-    await tester.pump();
-    it.choose('work');
-    unawaited(it.check());
-    await tester.pump();
-    mac.daemon = false;
-    mac.porelo = true;
-    unawaited(
-      it.setUp(
-        it.setupLines(it.user).sublist(3),
-        inATerminal: (_) async {
-          mac.daemon = true;
-          return 0;
-        },
-      ),
-    );
-    await tester.pump(const Duration(minutes: 10));
-    expect(it.ready?.vm, 'work');
-    expect(it.network?.passed, isNull);
-    expect(it.network?.words, contains('in time'));
-  });
-
-  // Harm: an installation that hangs keeps a closed dialog waiting for ever, and goes on into its next line.
-  test('a dialog that closes waits for no line any longer', () async {
-    mac.status['work'] = 'Running';
-    final it = mac.setup();
-    await it.look();
-    it.choose('work');
-    await it.check();
-    mac.waits = (words: 'curl', until: Completer<void>().future);
-    final running = it.setUp(it.setupLines(it.user), inATerminal: (_) async => 0);
-    await pumpEventQueue();
-    it.dispose();
-    await running.timeout(const Duration(seconds: 5));
-    expect(mac.recorded.single, contains('curl'));
-    expect(written(), isFalse);
   });
 
   // Harm: a program left behind by one that ended goes on writing into what the person reads of the next.

@@ -6,8 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/machine_setup.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/session.dart';
-import 'package:porelo_frontend/src/app/setup_run.dart';
-import 'package:porelo_frontend/src/ui/new_machine.dart';
+import 'package:porelo_frontend/src/app/drive_setup.dart';
+import 'package:porelo_frontend/src/ui/drive_steps.dart';
 
 import '../features/support/world.dart';
 import '../support/terminal_drag.dart';
@@ -28,25 +28,21 @@ class _Machine extends MachineSetup {
 
 void main() {
   // Harm: a drive asked for where none is wanted, or Tresorit's password typed into a field of this program.
-  testWidgets('the drive step offers only its install, signs in in a terminal, and then syncs one tresor', (
-    tester,
-  ) async {
+  testWidgets('the drive offers only its install, signs in in a terminal, and then syncs one tresor', (tester) async {
     tester.view.physicalSize = const Size(1280, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final machine = _Machine();
     const reached = Machine(name: 'test machine', socketPath: '/unused');
-    final run = SetupRun(name: 'test machine', workUser: 'alice', setup: machine)
-      ..step = SetupStep.drive
-      ..ready = reached;
+    final run = DriveSetup(machine: reached, alias: 'porelo-test-machine', workUser: 'alice', setup: machine);
     addTearDown(run.dispose);
     final terminals = <FakeTerminal>[];
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: SingleChildScrollView(
-            child: NewMachineSteps(
-              run: run,
+            child: DriveSteps(
+              drive: run,
               openTerminal: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) {
                 final terminal = FakeTerminal([executable, ...arguments]);
                 terminals.add(terminal);
@@ -61,27 +57,14 @@ void main() {
     expect(find.byKey(const Key('drive-install')), findsOneWidget);
     expect(find.byKey(const Key('drive-email')), findsNothing, reason: 'nothing asked before it is chosen');
     expect(find.byType(TextField), findsNothing);
-    expect(run.canGoOn, isTrue, reason: 'Next leaves it out');
 
-    // As if the install had passed its check, on a machine not reached in this run yet.
+    // As if the install had passed its check.
     run
-      ..driveInstalled = true
-      ..ready = null
-      ..changed();
-    await World.settle(tester);
-    await tester.enterText(find.byKey(const Key('drive-email')), 'me@example.org');
-    await tester.pump();
-    expect(
-      tester.widget<OutlinedButton>(find.byKey(const Key('open-drive-terminal'))).onPressed,
-      isNull,
-      reason: 'nothing to sign in on before the machine answers',
-    );
-    run
-      ..ready = reached
+      ..installed = true
       ..changed();
     await World.settle(tester);
     expect(find.byType(TextField), findsOneWidget, reason: 'the e-mail alone; the password is Tresorit\'s to ask');
-    Finder open() => find.byKey(const Key('open-drive-terminal'));
+    Finder open() => find.byKey(const Key('open-terminal drive'));
     await tester.enterText(find.byKey(const Key('drive-email')), "me'@example.org");
     await tester.pump();
     expect(tester.widget<OutlinedButton>(open()).onPressed, isNull, reason: 'no address a shell would split');
@@ -110,7 +93,7 @@ void main() {
     await tester.tap(find.byKey(const Key('drive-sync')));
     await World.settle(tester);
     expect(machine.commands.last, contains("sync --start 'my files'"));
-    expect(run.driveSynced, 'my files');
+    expect(run.synced, 'my files');
   });
 
   // Harm: Tresorit's terminal writing the clipboard without a word, or holding a write with nothing to ask about it.
@@ -125,18 +108,16 @@ void main() {
     copyToClipboard = (text) async => copied.add(text);
     addTearDown(() => copyToClipboard = before);
     const reached = Machine(name: 'test machine', socketPath: '/unused');
-    final run = SetupRun(name: 'test machine', workUser: 'alice', setup: _Machine())
-      ..step = SetupStep.drive
-      ..driveInstalled = true
-      ..ready = reached;
+    final run = DriveSetup(machine: reached, alias: 'porelo-test-machine', workUser: 'alice', setup: _Machine())
+      ..installed = true;
     addTearDown(run.dispose);
     final terminals = <FakeTerminal>[];
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: SingleChildScrollView(
-            child: NewMachineSteps(
-              run: run,
+            child: DriveSteps(
+              drive: run,
               openTerminal: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) {
                 final terminal = FakeTerminal([executable, ...arguments]);
                 terminals.add(terminal);
@@ -149,7 +130,7 @@ void main() {
     );
     await tester.enterText(find.byKey(const Key('drive-email')), 'me@example.org');
     await tester.pump(const Duration(seconds: 5));
-    await tester.tap(find.byKey(const Key('open-drive-terminal')));
+    await tester.tap(find.byKey(const Key('open-terminal drive')));
     await World.settle(tester);
     await tester.pump(const Duration(seconds: 5));
 
@@ -160,7 +141,7 @@ void main() {
 
     terminals.single.prints('\x1b[2J\x1b[Hafter a drag');
     await World.settle(tester);
-    await dragAcrossTheTopLine(tester, find.byKey(const Key('drive-terminal')), 'after a drag'.length);
+    await dragAcrossTheTopLine(tester, find.byKey(const Key('typed-terminal drive')), 'after a drag'.length);
     terminals.single.prints('\x1b]52;c;${base64.encode(utf8.encode('after a drag'))}\x07');
     await World.settle(tester);
     expect(copied, isEmpty, reason: 'a write of the dragged text is held too');

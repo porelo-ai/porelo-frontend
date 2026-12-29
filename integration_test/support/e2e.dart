@@ -16,17 +16,11 @@ import '../../test/support/menu_entries.dart';
 
 /// The machine these tests run against, as `tool/e2e.sh` names it.
 abstract final class E2e {
-  /// What the dialog is told to call it.
+  /// What the wizard is told to call it.
   static const name = 'e2e machine';
-
-  /// What the dialog is told to call a machine only tried from it.
-  static const triedName = 'e2e trial';
 
   /// Where it is, as ssh would be given it.
   static String get host => _required('PORELO_E2E_HOST');
-
-  /// Its daemon's socket, on that machine. Asked of the machine, never guessed: the uid differs.
-  static String get remoteSocket => _required('PORELO_E2E_REMOTE_SOCKET');
 
   /// The arguments of `ssh` before the machine's name: with Lima's own `ssh.config` where `PORELO_E2E_SSH_CONFIG` names
   /// it, since only that knows a VM's port and key.
@@ -211,77 +205,47 @@ Future<void> switchTo(WidgetTester tester, String name) async {
   await pumpFor(tester);
 }
 
-/// Fills the dialog for a forward to the test machine with [socket] there, and tries it.
-Future<void> tryFromTheDialog(WidgetTester tester, String socket) async {
-  await watchAnotherMachine(tester);
-  await tester.enterText(find.byKey(const Key('machine-name')), E2e.triedName);
-  // Porelo runs there already, set up by somebody else: only connecting to it is offered and wanted.
-  await choose(tester, 'machine-admin', 'machine-admin-no');
-  await choose(tester, 'machine-kind-choice', 'machine-raise-it');
-  await goOnInTheWizard(tester);
-  await tester.enterText(find.byKey(const Key('machine-host')), E2e.host);
-  await tester.enterText(find.byKey(const Key('machine-remote-socket')), socket);
-  await pumpFor(tester);
-  await tester.tap(find.byKey(const Key('try-it')));
-  await pumpUntil(
-    tester,
-    () =>
-        find.byKey(const Key('host-key-accept')).evaluate().isNotEmpty ||
-        find.byKey(const Key('trial-result')).evaluate().isNotEmpty,
-    timeout: const Duration(seconds: 30),
-    what: 'the trial or the host key question',
-  );
-  await trustTheHostKeyIfAsked(tester);
-  await pumpUntil(
-    tester,
-    () => find.byKey(const Key('trial-result')).evaluate().isNotEmpty,
-    timeout: const Duration(seconds: 30),
-    what: 'the trial to say something',
-  );
-}
-
-/// Goes from the wizard's first page, a name and a kind, to what a forward raised here needs.
-Future<void> goOnInTheWizard(WidgetTester tester) async {
-  await tester.tap(find.byKey(const Key('wizard-next')));
-  await pumpUntilShown(tester, const Key('machine-host'));
-}
-
-/// Trusts the test machine's host key when the wizard shows it. `tool/e2e.sh` writes it to
-/// `known_hosts` before the run, so it is normally not asked; if it is, this is a machine the run
-/// itself leased.
-Future<void> trustTheHostKeyIfAsked(WidgetTester tester) async {
-  final trust = find.byKey(const Key('host-key-accept'));
-  if (trust.evaluate().isEmpty) return;
-  await tester.tap(trust);
-  await pumpFor(tester);
-}
-
-/// Waits until the machine dialog has closed — it asks the host for its key first, which takes a
-/// real round trip — trusting that key if the wizard asks about it.
-Future<void> untilTheDialogCloses(WidgetTester tester) async {
-  await pumpUntil(
-    tester,
-    () {
-      if (find.byKey(const Key('host-key-accept')).evaluate().isNotEmpty) return true;
-      return find.byKey(const Key('watch-it')).evaluate().isEmpty;
-    },
-    timeout: const Duration(seconds: 30),
-    what: 'the machine dialog to close or ask about the host key',
-  );
-  await trustTheHostKeyIfAsked(tester);
-  await pumpUntil(
-    tester,
-    () => find.byKey(const Key('watch-it')).evaluate().isEmpty,
-    timeout: const Duration(seconds: 30),
-    what: 'the machine dialog to close',
-  );
-}
-
-/// Opens the dialog that adds a machine, from the menu bar where it lives.
-Future<void> watchAnotherMachine(WidgetTester tester) async {
+/// Goes through *Add a machine* for the test machine as a person who knows only their login there: the wizard looks at it
+/// over ssh, finds the Porelo that runs for that login, and adds it.
+///
+/// `tool/e2e.sh` writes the host key to `known_hosts` before the run, so it is normally not asked; if it is, this is a
+/// machine the run itself leased.
+Future<void> addTheTestMachine(WidgetTester tester, {void Function(String step)? note}) async {
   // The title bar's button; the menu and the machines' page offer the same.
-  await tester.tap(find.byTooltip('Watch another machine…').first);
-  await pumpUntilShown(tester, const Key('machine-name'));
+  await tester.tap(find.byTooltip('Add a machine…').first);
+  await pumpUntilShown(tester, const Key('machine-address'));
+  note?.call('the wizard opens');
+  final at = E2e.host.lastIndexOf('@');
+  final login = at < 0 ? Platform.environment['USER'] ?? '' : E2e.host.substring(0, at);
+  await tester.enterText(find.byKey(const Key('machine-address')), E2e.host.substring(at + 1));
+  await tester.enterText(find.byKey(const Key('machine-login')), login);
+  await pumpFor(tester);
+  note?.call('the address and the login typed, and nothing else');
+  await tester.tap(find.byKey(const Key('wizard-next')));
+  bool shown(String key) => find.byKey(Key(key)).evaluate().isNotEmpty;
+  bool looked() => shown('wizard-add') || shown('setup-look-again') || shown('found-login');
+  await pumpUntil(
+    tester,
+    () => looked() || shown('host-key-compared'),
+    timeout: const Duration(minutes: 1),
+    what: 'the machine to be looked at, or its host key',
+  );
+  if (!looked()) {
+    await tester.tap(find.byKey(const Key('host-key-compared')));
+    await pumpUntil(tester, looked, timeout: const Duration(minutes: 1), what: 'the machine to be looked at');
+  }
+  note?.call('looked at');
+  if (!shown('wizard-add')) {
+    final said = tester
+        .widgetList<Text>(find.descendant(of: find.byType(AlertDialog), matching: find.byType(Text)))
+        .map((each) => each.data)
+        .nonNulls;
+    fail('no Porelo was found that runs for $login there; the wizard says: ${said.join(' / ')}');
+  }
+  await tester.enterText(find.byKey(const Key('machine-name')), E2e.name);
+  await pumpFor(tester);
+  await tester.tap(find.byKey(const Key('wizard-add')));
+  await pumpUntil(tester, () => !shown('wizard-add'), what: 'the wizard to close');
 }
 
 /// Chooses [choice] in the drop-down [field]: opened first, then the entry's text in the open menu —

@@ -278,20 +278,60 @@ void main() {
       expect('${said.stdout}', '${'${pinned.stdout}'.trim()} v$pinnedVersion\n');
     }, timeout: const Timeout(Duration(minutes: 3)));
 
-    // Harm: porelo-host is compiled without the collection a build carries.
-    test('every build that carries the collection compiles in the one it chose', () {
+    // Harm: the window or porelo-host is compiled without the collection a build carries, and a server is not set up.
+    test('every build that carries the collection compiles the one it chose into the window and porelo-host', () {
       final package = File('tool/package.sh').readAsStringSync();
       final prepare = File('tool/windows-prepare.ps1').readAsStringSync();
       final mac = File('tool/macos-package.sh').readAsStringSync();
-      for (final (name, text) in [
-        ('package.sh', package),
-        ('windows-prepare.ps1', prepare),
-        ('macos-package.sh', mac),
-      ]) {
-        for (final define in ['version', 'file', 'sha256']) {
-          expect(text, contains('-Dporelo_host.collection.$define='), reason: '$name compiles in the $define');
-        }
+      for (final define in ['version', 'file', 'sha256']) {
+        expect(prepare, contains('-Dporelo_host.collection.$define='), reason: 'windows-prepare.ps1, the $define');
       }
+      for (final (name, text) in [('package.sh', package), ('macos-package.sh', mac)]) {
+        expect(text, contains(RegExp(r'collection_defines\.sh"? -D\)')), reason: '$name builds porelo-host with it');
+        expect(text, contains('window_collection.sh'), reason: '$name checks the window');
+      }
+      expect(prepare, contains('/data/app.so'), reason: 'windows-prepare.ps1 checks the window');
+      final builds = [
+        for (final path in ['tool/package.sh', '.github/workflows/build.yml', '.github/workflows/windows.yml'])
+          for (final line in File(path).readAsLinesSync())
+            if (line.trim().startsWith('flutter build ')) (path, line),
+      ];
+      expect(builds, hasLength(3));
+      for (final (path, line) in builds) {
+        expect(line, matches(RegExp(r'\$(window_)?defines$')), reason: '$path builds the window with it');
+        expect(File(path).readAsStringSync(), contains('collection_defines.sh --dart-define='), reason: path);
+      }
+    });
+
+    test('the collection is named to a compiler whole or not at all', () async {
+      Future<ProcessResult> defines(String way, [Map<String, String> given = const {}]) => Process.run(
+        'bash',
+        ['tool/collection_defines.sh', way],
+        environment: {
+          for (final each in ['VERSION', 'SHA256', 'FILE']) 'PORELO_HOST_COLLECTION_$each': given[each] ?? '',
+        },
+      );
+      const whole = {'VERSION': '1.2.3', 'SHA256': 'ab12', 'FILE': 'c.tar.gz'};
+      expect((await defines('-D')).stdout, isEmpty);
+      expect('${(await defines('--dart-define=', whole)).stdout}'.trim().split(' '), [
+        '--dart-define=porelo_host.collection.version=1.2.3',
+        '--dart-define=porelo_host.collection.sha256=ab12',
+        '--dart-define=porelo_host.collection.file=c.tar.gz',
+      ]);
+      expect((await defines('-D', {...whole, 'FILE': ''})).exitCode, 65);
+      expect((await defines('-D', {...whole, 'FILE': 'c d.tar.gz'})).exitCode, 65);
+    });
+
+    // Harm: a package whose window sets no server up, since it looks for a collection that is not there.
+    test('a window built with another collection than the one beside it is not packed', () async {
+      final code = File('${(await Directory.systemTemp.createTemp('window-')).path}/libapp.so');
+      addTearDown(() => code.parent.delete(recursive: true));
+      await code.writeAsBytes([0, 1, 255, ...'ab12'.codeUnits, 0, ...'c-2.tar.gz'.codeUnits, 0]);
+      Future<int> checked(String sha256, String file) async =>
+          (await Process.run('bash', ['tool/window_collection.sh', code.path, sha256, file])).exitCode;
+      expect(await checked('ab12', 'c-2.tar.gz'), 0);
+      expect(await checked('ab12', 'c-1.tar.gz'), 65);
+      expect(await checked('cd34', 'c-2.tar.gz'), 65);
     });
   });
 

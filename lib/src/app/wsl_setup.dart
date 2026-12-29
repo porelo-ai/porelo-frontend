@@ -209,19 +209,6 @@ class WslSetup extends PoreloSetup {
     }
   }
 
-  @override
-  Future<void> checkAfterSetup() => check();
-
-  /// The user the distribution runs as by default: the one Porelo is set up for.
-  Future<String> user() async => (await _run(distribution, const <String>['id', '-un'], asRoot: false)).said.trim();
-
-  @override
-  Future<({int code, String said})> runLine(
-    List<String> command, {
-    required bool asRoot,
-    void Function(String words)? onSaid,
-  }) => _run(distribution, command, asRoot: asRoot);
-
   /// The line that turns systemd on, shown before it runs, as root.
   static const turnSystemdOn = SetupLine(
     <String>['sh', '-c', "printf '[boot]\\nsystemd=true\\n' >> /etc/wsl.conf"],
@@ -232,12 +219,27 @@ class WslSetup extends PoreloSetup {
   /// Turns systemd on and restarts the distribution, after its own yes: everything running in it
   /// ends. The next call into it starts it again, the one time the interface starts a distribution.
   Future<void> turnOnSystemdAndRestart({required Future<int> Function(List<String> arguments) wslExe}) async {
-    await runSetup(const <SetupLine>[turnSystemdOn]);
-    if (stopped != null) return;
+    if (!await _turnedOn()) return;
     final ended = await wslExe(<String>['--terminate', distribution]);
     record?.call('wsl.exe --terminate $distribution', 'exit $ended');
     if (ended != 0) stopped = 'wsl.exe --terminate $distribution ended with $ended.';
     notifyListeners();
+  }
+
+  Future<bool> _turnedOn() async {
+    busy = true;
+    stopped = null;
+    said.clear();
+    notifyListeners();
+    try {
+      final answer = await _run(distribution, turnSystemdOn.command, asRoot: turnSystemdOn.asRoot);
+      record?.call(turnSystemdOn.shown, answer.said);
+      if (answer.code != 0) stopped = '"${turnSystemdOn.shown}" ended with ${answer.code}. Nothing after it ran.';
+      return answer.code == 0;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
   }
 
   static Future<({int code, String said})> _runForReal(

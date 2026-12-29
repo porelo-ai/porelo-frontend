@@ -141,8 +141,13 @@ class PackageInstall extends ChangeNotifier with QuietAfterDispose {
     _asRoot = account[1] == '0';
     // In a Lima VM and in WSL root is the person's own, whatever the groups say.
     final unasked = EntryWay.to(machine)?.asRootUnasked(const ['true']) != null;
-    if (!unasked && !_asRoot && !account.skip(2).any(_mayInstall.contains)) {
-      return _cannot('Your account on ${machine.name} may not install packages there.');
+    if (!unasked && !_asRoot && machine.rootLogin.isEmpty && !account.skip(2).any(_mayInstall.contains)) {
+      return _cannot(
+        [
+          'Your account on ${machine.name} may not install packages there.',
+          machine.howItsLoginIsNamed,
+        ].join(' ').trim(),
+      );
     }
     step = PackageInstallStep.choosing;
     notifyListeners();
@@ -178,7 +183,10 @@ class PackageInstall extends ChangeNotifier with QuietAfterDispose {
       code = ran.code;
       record(runs.shown, [...ran.lines, 'exit $code'].join('\n'));
     } else {
-      final typed = onTheMachine(machine, [if (!_asRoot) 'sudo', ...runs.command], terminal: true);
+      final typed = onTheMachine(machine.asRootLogin, [
+        if (!_asRoot && !machine.rootLoginIsRoot) 'sudo',
+        ...runs.command,
+      ], terminal: true);
       code = typed == null ? null : await inATerminal(typed, runs.shown);
       record(runs.shown, code == null ? 'put away before it ended' : 'exit $code');
     }

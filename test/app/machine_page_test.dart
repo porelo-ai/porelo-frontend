@@ -376,14 +376,20 @@ void main() {
     final page = bench.page(
       commands: [
         _command('machine.addUser'),
+        _command('machine.addDrive', unavailable: 'no way to it'),
         _command('machine.disconnect', unavailable: 'not now'),
         _command('machine.panic'),
         _command('machine.clear', unavailable: 'not now'),
+        _command('machine.takeDown', unavailable: 'no way to run as root'),
         _command('machine.forget'),
       ],
     );
-    expect(page.menu.map((command) => command.id), ['machine.addUser']);
-    expect(page.dangers.map((danger) => danger.command.id), ['machine.panic', 'machine.forget']);
+    expect(page.menu, isEmpty);
+    // What can be added and taking Porelo off stand there with their reason where they cannot be done.
+    expect(page.adds.map((each) => each.command.id), ['machine.addUser', 'machine.addDrive']);
+    expect(page.adds.last.command.unavailable, 'no way to it');
+    expect(page.dangers.map((danger) => danger.command.id), ['machine.panic', 'machine.forget', 'machine.takeDown']);
+    expect(page.dangers.last.command.unavailable, 'no way to run as root');
   });
 
   // Harm: the finder leads to the machine's page for an action the page does not show, so it can be run nowhere.
@@ -425,6 +431,7 @@ void main() {
       final shown = {
         page.signal.action!.id,
         for (final command in page.menu) command.id,
+        for (final each in page.adds) each.command.id,
         for (final danger in page.dangers) danger.command.id,
       };
       expect(placed.where((id) => !shown.contains(id)), isEmpty, reason: 'answering: $answering');

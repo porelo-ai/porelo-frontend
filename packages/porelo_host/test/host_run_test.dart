@@ -105,6 +105,42 @@ void main() {
     );
   }
 
+  group('a server without an organization', () {
+    Future<int> own({LocalPerson person = const LocalPerson(login: 'rowan', uid: 1000), String? machineFile}) async {
+      final collection = await File('${scratch.path}/collection.tar.gz').writeAsBytes([1, 2, 3]);
+      return runner().up(
+        HostPlan(
+          hostName: 'build',
+          publicKey: sshKey,
+          collection: collection.path,
+          collectionSha256: sha256.convert([1, 2, 3]).toString(),
+          person: person,
+          machineFile: machineFile,
+          preparationSettings: const HostPreparationSettings(people: 3, features: ['filter']),
+        ),
+      );
+    }
+
+    // Harm: set up as an organization's server, it is refused, or its people's memory is not shared.
+    test('is set up for its first person and the number of people, and ends without a host record', () async {
+      expect(await own(), Exit.done);
+      final inventory = remote.runs.singleWhere((run) => run.command.endsWith('/inventory.yml')).input;
+      final variables = ((jsonDecode(inventory) as Map)['all'] as Map)['vars'] as Map;
+      expect(variables['porelo_host_installation'], 'local');
+      expect(variables['porelo_host_person'], 'rowan');
+      expect(variables['porelo_host_people'], 3);
+      expect(variables, isNot(contains('porelo_host_name')), reason: 'the play refuses a name there');
+      expect(steps.last.state, StepState.done);
+    });
+
+    test('a person that is no login, or an organization beside them, reaches nothing', () async {
+      expect(await own(person: const LocalPerson(login: 'rowan x', uid: 1000)), Exit.refused);
+      expect(await own(person: const LocalPerson(login: 'root', uid: 0)), Exit.refused);
+      expect(await own(machineFile: '${scratch.path}/machine.yml'), Exit.refused);
+      expect(remote.commands, isEmpty);
+    });
+  });
+
   // Harm: teardown must remove only explicitly confirmed accounts before the play takes Porelo off their server.
   test('only named logins are purged as root before the down play', () async {
     remote.status = jsonEncode({
@@ -402,6 +438,24 @@ void main() {
     final notes = steps.where((step) => step.state == StepState.note).toList();
     expect(notes.single.words, 'The firewall stays on.');
     expect(Step.fromLine(notes.single.toLine())?.state, StepState.note);
+  });
+
+  // Harm: whoever shows the run names a step the machine left out as one it did.
+  test('a step the machine skipped is told apart from one it did', () async {
+    final said = ScriptedRemote([
+      jsonEncode({'v': 1, 'play': 'down', 'task': 'one', 'state': 'ok', 'msg': ''}),
+      jsonEncode({'v': 1, 'play': 'down', 'task': 'two', 'state': 'skipped', 'msg': ''}),
+    ]);
+    final run = HostRun(
+      server: server,
+      remote: said,
+      emit: steps.add,
+      environment: {'XDG_STATE_HOME': scratch.path},
+      trust: (_, _) async {},
+    );
+    expect(await run.down(plan), Exit.done);
+    final ended = {for (final step in steps.where((step) => step.state == StepState.done)) step.step: step.skipped};
+    expect((ended['one'], ended['two']), (false, true));
   });
 
   // Harm: the last thing a machine says, as it stays with a person after a failed play, never arrives.

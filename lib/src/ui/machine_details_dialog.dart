@@ -123,7 +123,9 @@ class _SetupAgainQuestionState extends State<_SetupAgainQuestion> {
 
   void _run() {
     try {
-      final read = HostPreparationSettingsForm.read(const HostPreparationSettings(), {'people': _people.text});
+      final read = HostPreparationSettings.read({
+        if (_people.text.trim() case final typed when typed.isNotEmpty) 'people': int.tryParse(typed) ?? typed,
+      });
       Navigator.of(context).pop((people: read.people));
     } on FormatException catch (error) {
       setState(() => _refused = error.message);

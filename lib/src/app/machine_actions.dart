@@ -92,7 +92,7 @@ class MachineActions {
   /// What this interface says forgetting a machine does, in every question about it.
   static const forgetting =
       'This interface stops watching it and takes down the tunnel it raised to it. Nothing on the machine '
-      'changes: its Porelo, its work and its vault stay as they are, and Watch another machine… adds it again.';
+      'changes: its Porelo, its work and its vault stay as they are, and Add a machine… adds it again.';
 
   /// Whether forgetting [machine] needs a warning: it is this person's to look after, by the organization in [view]
   /// or by having set it up here. Anyone else's server is simply taken off their own list.

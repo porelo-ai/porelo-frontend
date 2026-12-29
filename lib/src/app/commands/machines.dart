@@ -127,6 +127,9 @@ List<Command> machineCommands({
   required Vault vault,
   required void Function(VaultAct act) actOnTheVault,
   required VoidCallback addAUser,
+  String? whyNoFurtherUser,
+  VoidCallback? addADrive,
+  String? whyNoDrive,
   VoidCallback? unlockWithThePassphrase,
   VoidCallback? makeTheVault,
 }) {
@@ -278,14 +281,24 @@ List<Command> machineCommands({
       run: showDestinations ?? () {},
       unavailable: showDestinations == null ? 'not offered here' : notConnected,
     ),
-    // Needs no daemon: root logs in and Porelo's setup script makes the user, as for a new machine.
+    // Needs no daemon: Porelo's setup script makes the account, run as root there.
     Command(
       id: 'machine.addUser',
       label: 'Add a user…',
       detail: 'A further account that runs work',
       group: 'Machine',
-      home: Home.machineMenu,
+      home: Home.machineTitle,
       run: addAUser,
+      unavailable: whyNoFurtherUser,
+    ),
+    Command(
+      id: 'machine.addDrive',
+      label: 'Set up your encrypted drive…',
+      detail: 'Tresorit, in your account there',
+      group: 'Machine',
+      home: Home.machineTitle,
+      run: addADrive ?? () {},
+      unavailable: addADrive == null ? 'not from here' : whyNoDrive,
     ),
     Command(
       id: 'agents.show',

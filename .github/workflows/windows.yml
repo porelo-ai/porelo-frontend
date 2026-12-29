@@ -276,11 +276,30 @@ jobs:
               working-directory: packages/porelo_block
               run: flutter test --no-pub --reporter expanded
 
+            # Chosen by the channel as in the Linux job, a tag `v*` being a release as windows-prepare.ps1 reads it; kept in
+            # the cache by its SHA-256 and checked against it after a hit.
+            - name: The host collection this channel carries
+              id: collection
+              shell: bash
+              env:
+                  CHANNEL: ${{ startsWith(github.ref, 'refs/tags/v') && 'releases' || 'snapshots' }}
+              run: |
+                  set -eu
+                  line=$(tool/host_collection.sh "$CHANNEL")
+                  read -r version digest file source <<< "$line"
+                  echo "Carrying porelo-host collection $version, SHA-256 $digest, from $source"
+                  { echo "version=$version"; echo "digest=$digest"; echo "file=$file"; } >> "$GITHUB_OUTPUT"
+
             # Stamped with the version windows-prepare.ps1 gives the packages, which refuses another: a snapshot is a
             # release build too, and only its version tells the window to set machines up from snapshots.
             - name: Build
               timeout-minutes: 20
               shell: bash
+              env:
+                  # The window sets a server up from the collection it carries, so it is built with it, as porelo-host is.
+                  PORELO_HOST_COLLECTION_VERSION: ${{ steps.collection.outputs.version }}
+                  PORELO_HOST_COLLECTION_SHA256: ${{ steps.collection.outputs.digest }}
+                  PORELO_HOST_COLLECTION_FILE: ${{ steps.collection.outputs.file }}
               run: |
                   set -eu
                   base=$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | tr -d '\r' | sed 's/[[:space:]]*$//; s/-SNAPSHOT$//')
@@ -289,7 +308,9 @@ jobs:
                       *) version="$base~snapshot.${PORELO_BUILD_RUN:-${GITHUB_RUN_NUMBER:-0}}" ;;
                   esac
                   echo "PORELO_WINDOW_VERSION=$version" >> "$GITHUB_ENV"
-                  flutter build windows --release "--dart-define=PORELO_VERSION=$version"
+                  defines=$(bash tool/collection_defines.sh --dart-define=)
+                  # shellcheck disable=SC2086 # Split at the spaces: none of the values holds one.
+                  flutter build windows --release "--dart-define=PORELO_VERSION=$version" $defines
 
             # The key files of this user before any key of the trial: the same list must stand at its end.
             - name: List the key files before
@@ -327,20 +348,6 @@ jobs:
                     Remove-Item "Cert:\CurrentUser\My\$($certificate.Thumbprint)" -DeleteKey -Force
                     $certificate.Dispose()
                   }
-
-            # Chosen by the channel as in the Linux job, a tag `v*` being a release as windows-prepare.ps1 reads it; kept in
-            # the cache by its SHA-256 and checked against it after a hit.
-            - name: The host collection this channel carries
-              id: collection
-              shell: bash
-              env:
-                  CHANNEL: ${{ startsWith(github.ref, 'refs/tags/v') && 'releases' || 'snapshots' }}
-              run: |
-                  set -eu
-                  line=$(tool/host_collection.sh "$CHANNEL")
-                  read -r version digest file source <<< "$line"
-                  echo "Carrying porelo-host collection $version, SHA-256 $digest, from $source"
-                  { echo "version=$version"; echo "digest=$digest"; echo "file=$file"; } >> "$GITHUB_OUTPUT"
 
             - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
               id: collection-cache

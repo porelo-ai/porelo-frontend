@@ -7,7 +7,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:porelo_frontend/src/app/host_give_up.dart';
+import 'package:porelo_frontend/src/app/take_off.dart';
 import 'package:porelo_frontend/src/app/host_protocol.dart';
 import 'package:porelo_frontend/src/app/host_runs.dart';
 import 'package:porelo_frontend/src/app/host_session.dart';
@@ -118,31 +118,22 @@ void main() {
     expect(await other.stdout.transform(utf8.decoder).transform(const LineSplitter()).first, 'locked');
     await settings.rememberHostUp('demo', _record);
     final removed = <String>[];
-    Future<HostTakeDownAnswer> listsOnly() => const HostTakeDown().takeDown(
-      project: 'demo',
-      record: _record,
+    final lists = TakenOffLists(
       machines: machines,
-      settings: settings,
-      owner: runs,
-      stillThere: () => true,
-      showSession: (_) {},
-      answered: (_) {},
-      readHolders: () async {},
-      readCentral: () async {},
-      listsOnly: true,
+      hostRuns: runs,
       removeFromOrganization: (host) async {
         removed.add(host);
         return null;
       },
     );
-    final held = await listsOnly();
-    expect((held.confirmed, held.takenOff), (false, false));
+    final held = await lists.only(project: 'demo', hostName: 'demo');
+    expect(held.done, isFalse);
     expect(held.problem, isNotNull);
     expect(settings.hostUp('demo'), isNotNull);
     expect(removed, isEmpty);
     await other.stdin.close();
     expect(await other.exitCode, 0);
-    expect((await listsOnly()).takenOff, isTrue);
+    expect((await lists.only(project: 'demo', hostName: 'demo')).done, isTrue);
     expect(settings.hostUp('demo'), isNull);
     expect(removed, ['demo']);
   });
@@ -173,7 +164,11 @@ void main() {
     process.words('given done — 203.0.113.7');
     process.words('Public setup diagnostic');
     await delivered.future;
-    await Future.wait([run.saved, settings.setWorkUser('another'), settings.setRefreshSeconds(15)]);
+    await Future.wait([
+      run.saved,
+      settings.setSetupDraft(const {'step': 'use'}),
+      settings.setRefreshSeconds(15),
+    ]);
     await settings.rememberHostUp('demo', settings.hostUp('demo')!.withProtocol(session.keptProtocol));
     final before = List<String>.of(session.protocol);
     expect(before, hasLength(3), reason: 'the reference includes both completed steps and an unmatched diagnostic');

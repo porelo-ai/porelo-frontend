@@ -8,17 +8,17 @@ import '../support/story_play.dart';
 
 /// Usage: I set Porelo up in that VM with a passphrase made for this run
 ///
-/// An agent is chosen since the setup asks for one; the work of these scenarios is the stub's, which no package brings.
+/// The installation goes on by itself once the VM is made: only the passphrase waits for a person.
 Future<void> iSetPoreloUpInThatVmWithAPassphraseMadeForThisRun(WidgetTester tester) =>
     played(tester, 'lima-porelo The window sets Porelo up in it', () async {
       final by = DateTime.now().add(LimaRun.settingUp);
-      await press(tester, find.byKey(const Key('setup-agent porelo-agent-claude')));
-      await press(tester, find.byKey(const Key('setup-install')));
-      final view = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TerminalView));
+      final view = find.byKey(const Key('typed-terminal vault'));
+      // Its terminal goes from the page once porelo setup ended.
+      bool ended() => view.evaluate().isEmpty || isThere('open-terminal vault');
       await untilBy(
         tester,
         by,
-        () => view.evaluate().isNotEmpty || isThere('setup-stopped'),
+        () => view.evaluate().isNotEmpty || isThere('install-problem'),
         asked: () => 'the terminal of porelo setup; ${saidByTheSetup()}',
       );
       if (view.evaluate().isEmpty) fail(saidByTheSetup());
@@ -36,31 +36,26 @@ Future<void> iSetPoreloUpInThatVmWithAPassphraseMadeForThisRun(WidgetTester test
           await untilBy(
             tester,
             by,
-            () => terminal.buffer.getText().contains(asks) || isThere('unlock-ended'),
+            () => terminal.buffer.getText().contains(asks) || ended(),
             asked: () => '"$asks" in the terminal; it shows: ${shown()}',
           );
-          if (isThere('unlock-ended')) fail('porelo setup ended before it asked "$asks"; it shows: ${shown()}');
+          if (ended()) fail('porelo setup ended before it asked "$asks"; it shows: ${shown()}');
           // It has started the daemon by then: what tells whose fault a daemon is that does not answer.
           LimaRun.mark('setup-asked');
           terminal.textInput(LimaRun.passphrase);
           terminal.keyInput(TerminalKey.enter);
           await pumpFor(tester, const Duration(seconds: 1));
         }
-        await untilBy(
-          tester,
-          by,
-          () => isThere('unlock-ended'),
-          asked: () => 'the end of porelo setup; it shows: ${shown()}',
-        );
+        await untilBy(tester, by, ended, asked: () => 'the end of porelo setup; it shows: ${shown()}');
         // Never as `contains`, whose failure prints both.
         if (terminal.buffer.getText().contains(LimaRun.passphrase)) fail('the terminal showed the passphrase typed');
       });
-      await press(tester, find.byKey(const Key('unlock-done')));
       await untilBy(
         tester,
         by,
-        () => isThere('setup-open'),
-        asked: () => 'the VM ready to be watched; ${saidByTheSetup()}',
+        () => isThere('install-open') || isThere('install-check-again') || isThere('install-problem'),
+        asked: () => 'the VM ready to be opened; ${saidByTheSetup()}',
       );
+      if (!isThere('install-open')) fail(saidByTheSetup());
       LimaRun.setupEnded();
     });

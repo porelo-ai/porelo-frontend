@@ -26,10 +26,14 @@ class Step {
     this.at,
     this.steps = const [],
     this.host,
+    this.skipped = false,
   });
 
   /// The checked public completion values, only on a host line.
   final PreparedHost? host;
+
+  /// Whether the machine left a [StepState.done] step out; said only within the program that runs it, never on a line.
+  final bool skipped;
 
   /// The step's own words for a person, without interpreting its task name.
   final String? text;

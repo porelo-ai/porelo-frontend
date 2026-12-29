@@ -12,6 +12,8 @@ Future<void> iMakeALimaVmWithGbOfMemoryFromThePageOfThisComputer(WidgetTester te
       await pumpUntil(tester, () => machines.all.isNotEmpty, what: 'this computer listed');
       await switchTo(tester, machines.all.first.name);
       await press(tester, find.byKey(const Key('signal.lima')));
+      // This Mac is chosen already.
+      await press(tester, find.byKey(const Key('wizard-next')));
       await pumpUntilShown(tester, const Key('machine-name'));
       await tester.enterText(find.byKey(const Key('machine-name')), 'porelo');
       await pumpFor(tester);
@@ -25,12 +27,16 @@ Future<void> iMakeALimaVmWithGbOfMemoryFromThePageOfThisComputer(WidgetTester te
       await pumpFor(tester);
       await press(tester, find.byKey(const Key('lima-show-definition')));
       expect(wordsOf('lima-definition'), contains('memory: ${memory}GiB'));
-      await press(tester, find.byKey(const Key('setup-make')));
+      await press(tester, find.byKey(const Key('wizard-next')));
+      // The work of these scenarios is the stub's, which no package brings; the wizard asks for one agent.
+      await press(tester, find.byKey(const Key('setup-agent porelo-agent-claude')));
+      await press(tester, find.byKey(const Key('wizard-next')));
+      await press(tester, find.byKey(const Key('wizard-install')));
       await untilBy(
         tester,
         DateTime.now().add(LimaRun.making),
-        () => isThere('setup-stopped') || isThere('setup-agent porelo-agent-claude'),
-        asked: () => 'the VM made and the setup of Porelo offered; ${saidByTheSetup()}',
+        () => isThere('install-problem') || wordsOf('install-line 0') == 'The VM is made',
+        asked: () => 'the VM made; ${saidByTheSetup()}',
       );
-      if (isThere('setup-stopped')) fail(saidByTheSetup());
+      if (isThere('install-problem')) fail(saidByTheSetup());
     });

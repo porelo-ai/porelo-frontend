@@ -12,12 +12,7 @@ import './step/i_select_the_work.dart';
 import './step/i_work_in_it_by_hand.dart';
 import './step/the_session_runs.dart';
 import './step/the_next_machine_says_nothing_of_which_node_it_is.dart';
-import './step/i_start_watching_another_machine.dart';
-import './step/i_choose.dart';
-import './step/i_say_it_is_called.dart';
-import './step/i_say_it_is_at.dart';
-import './step/its_socket_there_is.dart';
-import './step/i_watch_it.dart';
+import './step/the_machine_is_added_reached_over_ssh_as.dart';
 import './step/i_switch_to_the_machine.dart';
 import './step/the_session_prints.dart';
 import './step/the_session_shows.dart';
@@ -67,12 +62,7 @@ void main() {
     testWidgets('''a machine reached over ssh runs the same verb, through a terminal of its own''', (tester) async {
       await bddSetUp(tester);
       await theNextMachineSaysNothingOfWhichNodeItIs(tester);
-      await iStartWatchingAnotherMachine(tester);
-      await iChoose(tester, 'Connect over ssh for me');
-      await iSayItIsCalled(tester, 'the build machine');
-      await iSayItIsAt(tester, 'user@build.example.test');
-      await itsSocketThereIs(tester, '/run/user/1001/porelo/porelod.sock');
-      await iWatchIt(tester);
+      await theMachineIsAddedReachedOverSshAs(tester, 'the build machine', 'user@build.example.test');
       await iSwitchToTheMachine(tester, 'the build machine');
       await iSelectTheProject(tester, 'billing');
       await iSelectTheWork(tester, 'porelo-billing-shell');
@@ -182,12 +172,7 @@ void main() {
     testWidgets('''a connection that never happened is told apart from work that refused''', (tester) async {
       await bddSetUp(tester);
       await theNextMachineSaysNothingOfWhichNodeItIs(tester);
-      await iStartWatchingAnotherMachine(tester);
-      await iChoose(tester, 'Connect over ssh for me');
-      await iSayItIsCalled(tester, 'the build machine');
-      await iSayItIsAt(tester, 'user@build.example.test');
-      await itsSocketThereIs(tester, '/run/user/1001/porelo/porelod.sock');
-      await iWatchIt(tester);
+      await theMachineIsAddedReachedOverSshAs(tester, 'the build machine', 'user@build.example.test');
       await iSwitchToTheMachine(tester, 'the build machine');
       await iSelectTheProject(tester, 'billing');
       await iSelectTheWork(tester, 'porelo-billing-shell');

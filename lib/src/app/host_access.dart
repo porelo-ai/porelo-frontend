@@ -163,6 +163,9 @@ class HostAccess extends ChangeNotifier {
     return view.isOrganizationAdmin || view.hosts.any((each) => each.admins.contains(view.me));
   }
 
+  /// What the organization read last is called, or null before one was.
+  String? get organizationName => _view?.name;
+
   /// The listed machines this person is a Machine Admin of.
   List<String> get hostsOfMine {
     final view = _view;

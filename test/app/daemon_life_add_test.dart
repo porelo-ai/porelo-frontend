@@ -20,11 +20,10 @@ void main() {
     final said = <String>[];
     for (final machine in each) {
       await DaemonLife(machines: machines, operations: Operations()).addAMachine(
-        ask: (_) async => machine,
+        ask: () async => machine,
         stillHere: () => true,
         checkWhenShown: (_) {},
         openMachine: (_) {},
-        showConnections: () async {},
         say: (on, words) => said.add('${on.name}: $words'),
       );
     }

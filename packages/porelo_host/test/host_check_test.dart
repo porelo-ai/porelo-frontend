@@ -279,6 +279,9 @@ void main() {
   // Harm: the check splits the memory without the homeserver's part, or for a number nobody gave.
   test('the check is told of the homeserver always, and of the people only where a number is set', () {
     final set = hostCheckChoices(const HostPreparationSettings(people: 3));
+    expect((set['installation'], set.containsKey('person_uid')), ('host', false));
+    final own = hostCheckChoices(const HostPreparationSettings(people: 3), personUid: 1000);
+    expect((own['installation'], own['person_uid'], own['people']), ('local', 1000, 3));
     expect(set['people'], 3);
     expect(set['matrix'], isTrue);
     final open = hostCheckChoices(const HostPreparationSettings(features: ['forge']));
@@ -713,6 +716,32 @@ void main() {
         2,
       );
       expect(printed()['ok'], isFalse);
+    });
+
+    group('setup-script', () {
+      Future<int> asked(List<String> extra) =>
+          runHostCommand(['setup-script', ...extra], output: output, errors: errors);
+
+      // Harm: the window sends a script nobody vouches for to a machine, where it runs as root.
+      test('prints the carried script byte for byte, and none from a collection with another digest', () async {
+        const script = '#!/bin/sh\necho marker\n';
+        await collection.writeAsBytes(_collection({'roles/porelo/files/porelo-setup.sh': script}));
+        final right = sha256.convert(await collection.readAsBytes()).toString();
+        expect(await asked(['--collection', collection.path, '--collection-sha256', right]), 0);
+        expect(('$output', '$errors'), (script, ''));
+        output.clear();
+        expect(await asked(['--collection', collection.path, '--collection-sha256', '0' * 64]), 4);
+        expect('$output', isEmpty);
+        expect('$errors', contains('does not have the digest given'));
+      });
+
+      test('a collection without one ends with 4 and the reason', () async {
+        expect(await asked(['--collection', collection.path, '--collection-sha256', digest]), 4);
+        expect('$output', isEmpty);
+        expect('$errors', contains('holds no setup script'));
+      });
+
+      test('another option is refused', () async => expect(await asked(['--given', '203.0.113.10']), Exit.usage));
     });
 
     group('--available', () {

@@ -20,6 +20,25 @@ import 'state.dart';
 import 'host_record.dart';
 import 'server_contract.dart';
 
+/// The first person of a server without an organization, whose account is there already.
+class LocalPerson {
+  /// Constructor taking their login and its number on the server.
+  const LocalPerson({required this.login, required this.uid});
+
+  /// Their login.
+  final String login;
+
+  /// Its number there.
+  final int uid;
+
+  /// Checks what reaches the server's inventory.
+  void check() {
+    if (RegExp(r'^[a-z_][a-z0-9_-]{0,31}$').stringMatch(login) != login || uid < 1000) {
+      throw const FormatException('The first person needs a login with uid 1000 or more.');
+    }
+  }
+}
+
 /// What one given server is set up from, or taken down by.
 class HostPlan {
   /// Constructor taking the server's name, its choices and the files that go up.
@@ -31,6 +50,7 @@ class HostPlan {
     this.collectionSha256,
     this.distribution = 'snapshots',
     this.machineFile,
+    this.person,
   });
 
   /// The server's name, by which this computer locks its setup too.
@@ -56,6 +76,9 @@ class HostPlan {
   /// This desktop's `machine.yml`, uploaded into the setup's place on the host; it holds the organization's part.
   final String? machineFile;
 
+  /// The first person of a server without an organization; null for an organization's server.
+  final LocalPerson? person;
+
   /// The name of the lock that keeps two commands off the server called [hostName].
   static String lockNameFor(String hostName) => 'host-$hostName';
 
@@ -65,13 +88,41 @@ class HostPlan {
     if (!const ['snapshots', 'releases'].contains(distribution)) {
       throw const FormatException('Unknown host distribution.');
     }
+    person?.check();
+    if (person != null && machineFile != null) {
+      throw const FormatException("A server without an organization takes no organization's file.");
+    }
   }
 }
 
 /// Where everything goes on the host.
 const _workdir = '/var/tmp/porelo-host';
 
-/// The host's own check of the copied collection, right before `ansible-galaxy` reads it: [expected] is 64 hex digits,
+/// Makes [_workdir] where it is missing and refuses it, or a file in it, that is not root's own: another account of the
+/// machine could have put a link there first. Every write into it as root comes after this.
+const _checkWorkdir =
+    'work=$_workdir\n'
+    r'''set -e
+refuse_path() {
+  printf 'Expected %s at %s; got: ' "$2" "$1" >&2
+  stat -c '%F owner=%u mode=%a links=%h' -- "$1" >&2
+  exit 1
+}
+if test ! -e "$work" && test ! -L "$work"; then
+  mkdir -m 0700 "$work"
+fi
+test -d "$work" && test ! -L "$work" &&
+  test "$(stat -c '%u:%a' "$work")" = '0:700' ||
+  refuse_path "$work" 'a plain root-owned directory with mode 0700'
+for file in "$work/collection.tar.gz" "$work/inventory.yml" "$work/machine.yml"; do
+  test ! -L "$file" || refuse_path "$file" 'a plain root-owned single-link file'
+  if test -e "$file"; then
+    test -f "$file" && test "$(stat -c '%u:%h' "$file")" = '0:1' ||
+      refuse_path "$file" 'a plain root-owned single-link file'
+  fi
+done''';
+
+/// The host's own check of the copied collection, before anything on the host reads it: [expected] is 64 hex digits,
 /// validated before it reaches this line.
 String _collectionCheck(String expected) =>
     'found=\$(sha256sum < $_workdir/collection.tar.gz | cut -d " " -f 1)\n'
@@ -80,7 +131,32 @@ String _collectionCheck(String expected) =>
     '  exit ${Exit.refused}\n'
     'fi\n';
 
-const _collections = '/usr/share/ansible/collections';
+/// Installs Ansible, with a line in Porelo's record first for each package this adds, so that taking Porelo off takes
+/// it away again. The collection's own program writes the record and needs no Ansible; where it cannot, nothing is
+/// installed.
+const _installAnsible =
+    'export LC_ALL=C DEBIAN_FRONTEND=noninteractive\n'
+    'tar --no-same-owner -xzf $_workdir/collection.tar.gz -C $_workdir $_recorder\n'
+    'apt-get update -q >/dev/null\n'
+    'said=\$(apt-get --simulate --quiet --no-install-recommends install ansible-core)\n'
+    // A package that would only be raised has its old version in brackets here: it was there before.
+    'new=\$(printf "%s\\n" "\$said" | sed -n "s/^Inst \\([^ ]*\\) (.*/\\1/p")\n'
+    '[ -z "\$new" ] || python3 -I $_workdir/$_recorder add package \$new >/dev/null\n'
+    'apt-get install -y -q --no-install-recommends ansible-core >/dev/null\n';
+
+const _recorder = 'roles/base/files/porelo-host-added';
+
+// Below the folder of the preparation, so that they go with it.
+const _collections = '$_workdir/collections';
+const _ansibleHome = 'ANSIBLE_HOME=$_workdir/ansible';
+
+/// Where the package `porelo-host-collection`, which the preparation installs, keeps the collection on the server.
+const _packagedCollections = '/usr/share/porelo-host/collection';
+
+/// Takes the folder of the preparation away, unless another run on the server still plays from it. The brackets keep
+/// this line itself from being found.
+const _removeWorkdir =
+    "pgrep -f '[a]nsible-playbook -c local -i $_workdir/' >/dev/null || rm -rf --one-file-system -- $_workdir";
 
 /// Rejects shell input and service accounts before a purge can reach the host.
 void checkPurgeLogin(String login) {
@@ -326,18 +402,21 @@ class HostRun {
     Directory? checkedCollection;
     // Where the identity may lie on the host until the play took it, or this run removed it.
     String? identityAt;
+    String? preparedAt;
     _ownSteps = upSteps;
     _write(Step('plan', StepState.plan, steps: _ownSteps));
     try {
       plan.preparationSettings.check();
       // Validate the endpoint before it reaches SSH, not only after setup has changed it.
-      PreparedHost.read({
-        'name': plan.hostName,
-        'address': server.address,
-        'ssh_port': 22,
-        'ssh_host_key': server.hostKey,
-        'services': plan.preparationSettings.localServices,
-      });
+      if (plan.person == null) {
+        PreparedHost.read({
+          'name': plan.hostName,
+          'address': server.address,
+          'ssh_port': 22,
+          'ssh_host_key': server.hostKey,
+          'services': plan.preparationSettings.localServices,
+        });
+      }
       final source = plan.collection ?? carriedCollection(collectionRelease.fileName, executable: resolvedExecutable);
       final expected = plan.collectionSha256 ?? (plan.collection == null ? collectionRelease.sha256 : '');
       if (!RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(expected)) {
@@ -366,7 +445,7 @@ class HostRun {
       if (readHostCheckFiles(bytes) case final check?) {
         final answer = await askHostCheck(
           check,
-          choices: hostCheckChoices(plan.preparationSettings),
+          choices: hostCheckChoices(plan.preparationSettings, personUid: plan.person?.uid),
           send: hostCheckSender(remote, address),
         );
         if (!answer.passed) {
@@ -383,31 +462,9 @@ class HostRun {
         }
       }
       _write(const Step('copy', StepState.started));
-      var result = await remote.run(
-        address,
-        'root',
-        'work=$_workdir\n'
-            r'''set -e
-refuse_path() {
-  printf 'Expected %s at %s; got: ' "$2" "$1" >&2
-  stat -c '%F owner=%u mode=%a links=%h' -- "$1" >&2
-  exit 1
-}
-if test ! -e "$work" && test ! -L "$work"; then
-  mkdir -m 0700 "$work"
-fi
-test -d "$work" && test ! -L "$work" &&
-  test "$(stat -c '%u:%a' "$work")" = '0:700' ||
-  refuse_path "$work" 'a plain root-owned directory with mode 0700'
-for file in "$work/collection.tar.gz" "$work/inventory.yml" "$work/machine.yml"; do
-  test ! -L "$file" || refuse_path "$file" 'a plain root-owned single-link file'
-  if test -e "$file"; then
-    test -f "$file" && test "$(stat -c '%u:%h' "$file")" = '0:1' ||
-      refuse_path "$file" 'a plain root-owned single-link file'
-  fi
-done''',
-      );
+      var result = await remote.run(address, 'root', _checkWorkdir);
       if (result.exitCode != 0) return _refused('copy', result, 'The host refused the preparation folder.');
+      preparedAt = address;
       result = await remote.copy(address, 'root', checkedSource.path, '$_workdir/collection.tar.gz');
       if (result.exitCode != 0) return _refused('copy', result, 'The collection could not be copied.');
       result = await remote.run(address, 'root', 'cat > $_workdir/inventory.yml', input: _inventory(plan));
@@ -448,16 +505,19 @@ done''',
         address,
         'root',
         "set -e; if command -v cloud-init >/dev/null; then cloud-init status --wait >/dev/null || [ \$? -le 2 ]; fi\n"
-            'DEBIAN_FRONTEND=noninteractive apt-get update -q >/dev/null\n'
-            'DEBIAN_FRONTEND=noninteractive apt-get install -y -q ansible-core >/dev/null\n'
-            'install -d -o root -g root -m 0755 /usr/share/ansible\n'
             '${_collectionCheck(expected.toLowerCase())}'
-            'env LC_ALL=C.UTF-8 LANG=C.UTF-8 ansible-galaxy collection install --force -p $_collections $_workdir/collection.tar.gz >/dev/null',
+            '$_installAnsible'
+            'env LC_ALL=C.UTF-8 LANG=C.UTF-8 $_ansibleHome ansible-galaxy collection install --force -p $_collections $_workdir/collection.tar.gz >/dev/null',
       );
       if (result.exitCode != 0) return _refused('ansible', result, 'Ansible or the collection did not install.');
       _write(const Step('ansible', StepState.done));
       final played = await _play(address, plan, 'porelo.host.up');
       if (played.code != Exit.done) return played.code;
+      if (plan.person != null) {
+        // Such a server has no host record: that it is the one meant, the host key pinned by every ssh says.
+        _write(Step('up', StepState.done, address: address, admin: 'root'));
+        return Exit.done;
+      }
       final completed = played.host;
       // Set up with an identity, the host answers with the identity's host key now, and only with that one.
       final own = identity?.ed25519 ?? brought?.sshHostKey;
@@ -488,7 +548,19 @@ done''',
       await checkedCollection?.delete(recursive: true);
       if (identityAt case final address?) await _removeIdentity(address);
       if (broughtLeft) await _removeBrought(server.address, brought!);
+      if (preparedAt case final address?) await _removePreparation(address);
     }
+  }
+
+  /// Takes away what the preparation needed only while it ran; where that fails, says so as a note.
+  Future<void> _removePreparation(String address) async {
+    try {
+      final removed = await remote.run(address, 'root', _removeWorkdir);
+      if (removed.exitCode == 0) return;
+    } on Exception {
+      // Said below, as a removal that did not happen.
+    }
+    _write(const Step('note', StepState.note, words: 'The folder $_workdir may be left on the server.'));
   }
 
   /// Removes the identity a run that did not finish left on the host, once; where that fails, says so as a note.
@@ -612,11 +684,16 @@ done''',
     final copied = await remote.run(
       address,
       'root',
-      'mkdir -p $_workdir && cat > $_workdir/inventory.yml',
+      '$_checkWorkdir\ncat > $_workdir/inventory.yml',
       input: _inventory(plan),
     );
     if (copied.exitCode != 0) return _refused('copy', copied, 'the host refused the teardown inventory');
-    final played = (await _play(address, plan, 'porelo.host.down')).code;
+    final int played;
+    try {
+      played = (await _play(address, plan, 'porelo.host.down')).code;
+    } finally {
+      await _removePreparation(address);
+    }
     if (played != Exit.done) {
       _write(
         const Step(
@@ -728,7 +805,7 @@ done''',
     final ran = await remote.run(
       address,
       'root',
-      'env LC_ALL=C.UTF-8 LANG=C.UTF-8 ANSIBLE_COLLECTIONS_PATH=$_collections '
+      'env LC_ALL=C.UTF-8 LANG=C.UTF-8 $_ansibleHome ANSIBLE_COLLECTIONS_PATH=$_collections:$_packagedCollections '
           'ANSIBLE_STDOUT_CALLBACK=porelo.host.lines ansible-playbook -c local -i $_workdir/inventory.yml $playbook',
       onLine: (line) {
         final over = hostProblem != null || failed != null || waiting != null;
@@ -851,7 +928,9 @@ done''',
     return switch (state) {
       'note' => words == null || words.isEmpty ? null : Step('note', StepState.note, words: words),
       'started' => Step(name, StepState.started, text: text, seconds: seconds, words: words),
-      'ok' || 'changed' || 'skipped' => Step(name, StepState.done, text: text, seconds: seconds, words: words),
+      'ok' ||
+      'changed' ||
+      'skipped' => Step(name, StepState.done, text: text, seconds: seconds, words: words, skipped: state == 'skipped'),
       // Where `up` refuses for a secret it then takes on its own call, the call needs the host and its login user.
       'failed' => Step(
         name,
@@ -901,13 +980,19 @@ done''',
     },
   });
 
-  /// The collection's inventory version 3, which sets up hosts alone.
+  /// The collection's inventory version 3: a server without an organization is its kind `local`, which names its first
+  /// person and reads its own name itself.
   Map<String, Object> _inventoryVariables(HostPlan plan) {
     final settings = plan.preparationSettings;
     return {
       'porelo_host_inventory_version': 3,
-      'porelo_host_installation': 'host',
-      'porelo_host_name': plan.hostName,
+      if (plan.person case final person?) ...{
+        'porelo_host_installation': 'local',
+        'porelo_host_person': person.login,
+      } else ...{
+        'porelo_host_installation': 'host',
+        'porelo_host_name': plan.hostName,
+      },
       'porelo_host_features': List<String>.of(settings.features),
       if (settings.vmPool case final pool?) 'porelo_host_vm_pool': pool.stored,
       'porelo_host_people': ?settings.people,

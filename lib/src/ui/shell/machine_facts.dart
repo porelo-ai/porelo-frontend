@@ -10,7 +10,7 @@ import '../../app/desk.dart';
 import '../../app/machines.dart';
 import '../../app/shell_model.dart';
 import '../machine_page.dart';
-import '../machine_switcher.dart';
+import '../reach_icon.dart';
 import '../organization_host_pages.dart' show WatchedMachine;
 import '../page_explanation.dart';
 import '../refusal.dart';

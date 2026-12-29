@@ -277,6 +277,33 @@ void main() {
     expect(it.run.problem, 'alice is not in group sudo.');
   });
 
+  // Harm: on a server set up as root the person reads sudo's refusal of the account that runs work, and no way on.
+  test('where sudo refuses and the login of the setup is not known, it is said where that is named', () async {
+    const server = Machine(name: 'build', socketPath: '/unused', host: 'bob@203.0.113.10', remoteSocket: '/run/p.sock');
+    Future<String?> refusedOn(Machine machine) async {
+      final it = _runOn(machine, (entry, index) {
+        if (index == 0) {
+          entry
+            ..line(_plan)
+            ..end(0);
+        } else {
+          entry
+            ..say('bob is not in the sudoers file.\n')
+            ..end(1);
+        }
+      });
+      await it.run.plan(const InstallFeature('forge'), kind: InstallationKind.host);
+      await it.run.go(password: 'open sesame');
+      expect(it.run.phase, InstallationRunPhase.failed);
+      return it.run.problem;
+    }
+
+    final said = await refusedOn(server);
+    expect(said, contains('Add a user… on its page'));
+    expect(said, isNot(contains('sudoers')));
+    expect(await refusedOn(server.withRootLogin('admin@203.0.113.10')), contains('sudoers'));
+  });
+
   // Harm: ssh's banner stands where the reason of the failure belongs.
   test('a failed step is named with its words and its inner task\'s message', () async {
     final it = _runOn(_wsl, (entry, index) {

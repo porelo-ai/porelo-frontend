@@ -1,19 +1,21 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/app/add_machine.dart';
+import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/hidden_values.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/notifications.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
+import 'package:porelo_frontend/src/ui/add_machine_wizard.dart';
 import 'package:porelo_frontend/src/ui/hides_addresses.dart';
 
-import '../features/step/i_choose.dart';
-import '../features/step/i_go_on.dart';
-import '../features/step/i_open_the_machine_dialog.dart';
-import '../features/step/i_say_it_is_called.dart';
 import '../features/support/world.dart';
+import '../support/install_stand_in.dart';
+import '../support/machine_look_stand_in.dart';
 import '../support/real_letters.dart';
 
 /// The whole window, played with one address and with another of the same form: while addresses are hidden, each frame
@@ -51,29 +53,46 @@ void main() {
     await shot(tester);
   }
 
-  /// The wizard of a new machine at [address], from its first step to what the setup script would do.
-  Future<void> wizard(WidgetTester tester, String address, {required bool hide}) async {
+  /// *Add a machine* over the whole window for the machine at [address], from its first step to a login refused there.
+  /// Answers the machine that stood in, which ssh was given.
+  Future<MachineStandIn> wizard(WidgetTester tester, String address, {required bool hide}) async {
     await World.startBackend(World.work);
     await World.startApp(tester);
     await World.settings.setHideAddresses(hide: hide);
-    World.hostKeys.unknown.add('root@$address');
-    World.setup.rootLoginFails = 'root@$address: Permission denied (publickey).';
-    await iOpenTheMachineDialog(tester);
-    await iChoose(tester, 'Yes: I may run commands as root there');
-    await iSayItIsCalled(tester, 'the build machine');
-    await iChoose(tester, 'A new machine');
-    await iGoOn(tester);
-    await World.tapInView(tester, 'use-person-identity');
-    await World.tapInView(tester, 'setup-next');
-    await shot(tester);
+    final there = MachineStandIn(known: false)..refused = 'rowan@$address: Permission denied (publickey).';
+    final adding = AddMachine();
+    addTearDown(adding.dispose);
+    // The window's own opener looks at the machine with real programs, so the wizard is opened with what stands in.
+    unawaited(
+      showDialog<Machine>(
+        context: tester.element(find.byType(Scaffold).first),
+        builder: (_) => AddMachineWizard(
+          adding: adding,
+          desk: LinuxDesk(const {'USER': 'rowan'}),
+          onMachine: InstallStandIn().onMachine,
+          inTheVm: InstallStandIn().inTheVm,
+          looking: ({required login, destination}) => there.look(login: login, destination: destination),
+          left: World.settings.setupDraft,
+          keep: World.settings.setSetupDraft,
+        ),
+      ),
+    );
+    await World.settle(tester);
+    await tap(tester, 'machine-place overSsh');
     for (var i = 1; i <= address.length; i++) {
-      await tester.enterText(find.byKey(const Key('new-host')), address.substring(0, i));
+      await tester.enterText(find.byKey(const Key('machine-address')), address.substring(0, i));
       await tester.pump();
       await shot(tester);
     }
-    await tap(tester, 'try-root-login');
-    expect(find.text('Trust $address?'), findsOneWidget);
-    await tap(tester, 'host-key-accept');
+    await tester.enterText(find.byKey(const Key('machine-login')), 'rowan');
+    await frames(tester);
+    await tap(tester, 'wizard-next');
+    expect(find.byKey(const Key('host-key-fingerprints')), findsOneWidget);
+    await tap(tester, 'host-key-compared');
+    expect(find.byKey(const Key('setup-look-again')), findsOneWidget, reason: 'the login was refused');
+    // The first page again, with the address typed before.
+    await tap(tester, 'wizard-back');
+    return there;
   }
 
   // Two windows in one test share what the test lets go of at its end, so each address has a test of its own.
@@ -82,8 +101,9 @@ void main() {
     for (final address in [one, other]) {
       testWidgets('the wizard is played with $address, ${hide ? 'hidden' : 'shown'}', (tester) async {
         shots = played[(address, hide)] = [];
-        await wizard(tester, address, hide: hide);
-        expect(World.setup.rootLogins.single.host, address, reason: 'ssh is given what was typed');
+        final there = await wizard(tester, address, hide: hide);
+        expect(there.checked, ['rowan@$address'], reason: 'its key is asked of what was typed');
+        expect(there.ran.single.command, contains('rowan@$address'), reason: 'ssh is given what was typed');
       });
     }
   }

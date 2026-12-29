@@ -49,33 +49,20 @@ The repository's index is signed, not each package, so there is no package signa
 
 You can skip this part if you only want to watch and drive other machines over ssh.
 
-1. Install Porelo itself and an agent, here Claude Code. On Ubuntu and Debian:
-
-    ```bash
-    sudo apt install porelo porelo-agent-claude
-    ```
-
-    On Fedora:
-
-    ```bash
-    sudo dnf install porelo porelo-agent-claude
-    ```
-
-2. Set it up for your account, without `sudo`:
-
-    ```bash
-    porelo setup
-    ```
-
-    It asks twice for a passphrase. It opens Porelo's vault, where your sign-ins are kept. Nobody can read it back to
-    you, so keep it in your password manager.
+1. Open *Porelo Control Tower* among your applications and press *Add a machine…* in the title bar.
+2. **Where**: choose *This computer*.
+3. **What it gets**: choose at least one agent, such as *Claude Code*.
+4. **Check and start**: read what will run, and start. The computer asks for your password. Its SSH settings, its
+   firewall and its name stay as they are.
+5. At the end a terminal asks twice for a passphrase. It opens Porelo's vault, where your sign-ins are kept. Nobody can
+   read it back to you, so keep it in your password manager.
 
 [Porelo's own first steps](https://porelo-ai.github.io/core/getting-started/) name the other agents and what to do when
 a check fails.
 
 ## 3. Open the app
 
-Open *Porelo Control Tower* among your applications, and go on with the [first steps](index.md#first-steps).
+Open *Porelo Control Tower* among your applications if it is not open yet, and go on with the [first steps](index.md#first-steps).
 
 A newer version comes with your system's updates.
 

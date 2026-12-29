@@ -91,6 +91,7 @@ class Machine {
     this.sshConfig = '',
     this.vm = '',
     this.hostKey = '',
+    this.rootLogin = '',
     this.unknownFields = const <String, Object?>{},
     this.disconnected = false,
   });
@@ -141,6 +142,45 @@ class Machine {
     sshConfig: sshConfig,
     vm: vm,
     hostKey: hostKey,
+    rootLogin: rootLogin,
+    unknownFields: unknownFields,
+    disconnected: disconnected,
+  );
+
+  /// The same entry with [login], a login with its address, as the one that becomes root there.
+  Machine withRootLogin(String login) => _reachedAs(host, rootLogin: login);
+
+  /// This machine reached with the login that becomes root there, where one is kept: the account that runs work may have
+  /// neither `sudo` nor a password.
+  Machine get asRootLogin =>
+      rootLogin.isEmpty || !_takesARootLogin ? this : _reachedAs(rootLogin, rootLogin: rootLogin);
+
+  /// Whether the login kept is root itself, which needs no `sudo`.
+  bool get rootLoginIsRoot => _takesARootLogin && rootLogin.startsWith('root@');
+
+  /// What helps where something there needs root and this window knows no login that becomes it; empty where it knows one
+  /// or needs none.
+  String get howItsLoginIsNamed => !_takesARootLogin || rootLogin.isNotEmpty
+      ? ''
+      : 'This window does not know the login you set $name up with, root or one that may use sudo: name it at '
+            'Add a user… on its page, and it is kept.';
+
+  bool get _takesARootLogin => kind.isEmpty && needsATunnel && !rootLogin.startsWith('-');
+
+  Machine _reachedAs(String host, {required String rootLogin}) => Machine(
+    name: name,
+    socketPath: socketPath,
+    host: host,
+    remoteSocket: remoteSocket,
+    kind: kind,
+    distribution: distribution,
+    identity: identity,
+    hostProject: hostProject,
+    hostCard: hostCard,
+    sshConfig: sshConfig,
+    vm: vm,
+    hostKey: hostKey,
+    rootLogin: rootLogin,
     unknownFields: unknownFields,
     disconnected: disconnected,
   );
@@ -159,6 +199,7 @@ class Machine {
     sshConfig: sshConfig,
     vm: vm,
     hostKey: hostKey,
+    rootLogin: rootLogin,
     unknownFields: unknownFields,
     disconnected: value,
   );
@@ -266,6 +307,7 @@ class Machine {
       hostProject: _text(stored['hostProject']),
       hostCard: card,
       sshConfig: _text(stored['sshConfig']),
+      rootLogin: _text(stored['rootLogin']),
       disconnected: stored['disconnected'] == true,
       unknownFields: _unknownIn(stored),
     );
@@ -288,10 +330,15 @@ class Machine {
     'hostProject',
     'hostCard',
     'sshConfig',
+    'rootLogin',
     'disconnected', //
   };
 
   static String _text(Object? value) => value is String ? value : '';
+
+  /// The login that becomes root there with its address, as `root@203.0.113.10`: the one the machine was first reached
+  /// with, beside the account that runs work. Empty where it is not known.
+  final String rootLogin;
 
   /// Whether the person disconnected it: it stays listed, nothing connects to it until they say so, also after a
   /// restart. `frontend.json` says so with `disconnected: true`.
@@ -560,6 +607,7 @@ class Machine {
     if (hostProject.isNotEmpty) 'hostProject': hostProject,
     if (vm.isNotEmpty) 'vm': vm,
     if (hostKey.isNotEmpty) 'hostKey': hostKey,
+    if (rootLogin.isNotEmpty) 'rootLogin': rootLogin,
     if (disconnected) 'disconnected': true,
     ...unknownFields,
   };
@@ -577,6 +625,8 @@ class Machine {
   /// to it afterwards. macOS has no such directory: there it is [socketFolderOnMac], and a name too long for a
   /// socket's path is cut short by its hash. Empty where the person's home is unknown.
   static String endpointFor(String name, {Map<String, String>? environment}) {
+    // Windows has no Unix socket to keep: its tunnel makes an endpoint for each run.
+    if (desk.isWindows) return '';
     if (desk.isMac) {
       if (desk.home.isEmpty) return '';
       final path = '$socketFolderOnMac/porelo-tunnel-${slug(name)}.sock';
@@ -627,6 +677,7 @@ class Machine {
       other.sshConfig == sshConfig &&
       other.vm == vm &&
       other.hostKey == hostKey &&
+      other.rootLogin == rootLogin &&
       mapEquals(other.unknownFields, unknownFields);
 
   @override
@@ -643,6 +694,7 @@ class Machine {
     sshConfig,
     vm,
     hostKey,
+    rootLogin,
   );
 }
 
@@ -1452,9 +1504,12 @@ class Machines extends ChangeNotifier {
   /// A host's SSH files go with it once the list is saved, so the host set up again under its name, as once rebuilt, is
   /// not refused for them: only files still holding exactly its card's bytes are taken, and anything else stays. The
   /// wait for its forward to come down holds only this forget, never another change of the list.
-  Future<void> forget(Machine machine) async {
+  ///
+  /// [withoutPorelo] says that Porelo was taken off it: it goes from the list though it is the only one, and this
+  /// computer's own entry takes its place.
+  Future<void> forget(Machine machine, {bool withoutPorelo = false}) async {
     var forgotten = false;
-    await _change(() async => forgotten = await _forget(machine));
+    await _change(() async => forgotten = await _forget(machine, withoutPorelo: withoutPorelo));
     if (!forgotten || machine.hostCard == null) return;
     try {
       await tunnels.dropAndUnpublish(machine);
@@ -1474,14 +1529,23 @@ class Machines extends ChangeNotifier {
   /// Connects to an entry that was disconnected.
   Future<void> reconnect(Machine machine) => _change(() => _mark(machine, disconnected: false));
 
+  /// Keeps [login] as the one that becomes root on [machine], which is connected to anew.
+  Future<void> keepRootLogin(Machine machine, String login) => _change(() async {
+    final at = _machines.indexOf(machine);
+    if (at < 0 || machine.rootLogin == login) return;
+    await _becomes(machine, machine.withRootLogin(login));
+  });
+
   Future<void> _mark(Machine machine, {required bool disconnected}) async {
-    final at = _machines.indexWhere((each) => each.name == machine.name);
-    if (at < 0) return;
-    final old = _machines[at];
-    if (old.disconnected == disconnected || old.isThisComputer || old.isAlwaysListed) return;
+    final old = _machines.where((each) => each.name == machine.name).firstOrNull;
+    if (old == null || old.disconnected == disconnected || old.isThisComputer || old.isAlwaysListed) return;
     _raiseHolds.remove(machine.name);
-    final next = _machines[at].withDisconnected(disconnected);
-    _watching.remove(machine.name)?.dispose();
+    await _becomes(old, old.withDisconnected(disconnected));
+  }
+
+  Future<void> _becomes(Machine old, Machine next) async {
+    final at = _machines.indexOf(old);
+    _watching.remove(old.name)?.dispose();
     try {
       await tunnels.dropAndUnpublish(old);
     } on Object {
@@ -1497,12 +1561,12 @@ class Machines extends ChangeNotifier {
   }
 
   /// Whether [machine] was taken off the list.
-  Future<bool> _forget(Machine machine) async {
+  Future<bool> _forget(Machine machine, {bool withoutPorelo = false}) async {
     // Only the entry as it was asked for: one changed meanwhile, as by a disconnect, stays, and so does what watches it.
     if (!_machines.contains(machine)) return false;
     _raiseHolds.remove(machine.name);
     if (_machines.length == 1) {
-      if (machine.kind != 'host') return false;
+      if (machine.kind != 'host' && !withoutPorelo) return false;
       await _add(Machine.local());
     }
     final at = _machines.indexOf(machine);

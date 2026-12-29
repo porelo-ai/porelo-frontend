@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart' show Task;
 
+import '../app/commands.dart' show Command;
 import '../app/fleet_model.dart';
 import '../app/machine_page.dart';
 import '../app/settings.dart';
@@ -150,9 +151,24 @@ class MachinePage extends StatelessWidget {
             ),
           ],
           for (final list in beneath) ...[const SizedBox(height: Space.card), list],
+          if (page.adds.isNotEmpty) ...[
+            const SizedBox(height: Space.card),
+            _ActionCard(
+              key: const Key('machine-adds'),
+              title: 'Add to this machine',
+              rows: page.adds,
+              highlight: highlight,
+            ),
+          ],
           if (page.dangers.isNotEmpty) ...[
             const SizedBox(height: Space.card),
-            _Dangers(dangers: page.dangers, highlight: highlight),
+            _ActionCard(
+              key: const Key('machine-dangers'),
+              title: 'Dangerous actions',
+              rows: page.dangers,
+              highlight: highlight,
+              danger: true,
+            ),
           ],
         ],
       ),
@@ -524,21 +540,25 @@ class _Figures extends StatelessWidget {
   }
 }
 
-/// What takes something away, apart from everything else; each asks before it does.
-class _Dangers extends StatelessWidget {
-  const _Dangers({required this.dangers, required this.highlight});
+/// Actions of the machine, each with its words beside its button; one that cannot be done now says why.
+class _ActionCard extends StatelessWidget {
+  const _ActionCard({required this.title, required this.rows, required this.highlight, this.danger = false, super.key});
 
-  final List<MachineDanger> dangers;
+  final String title;
+  final List<({Command command, String title, String words, String button})> rows;
   final String? highlight;
+
+  /// Whether they take something away.
+  final bool danger;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final small = theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     return Container(
-      key: const Key('machine-dangers'),
       decoration: BoxDecoration(
-        border: Border.all(color: scheme.error),
+        border: Border.all(color: danger ? scheme.error : scheme.outlineVariant),
         borderRadius: BorderRadius.circular(Radii.medium),
       ),
       child: Column(
@@ -546,9 +566,9 @@ class _Dangers extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: Space.card, vertical: Space.wide),
-            child: Text('Dangerous actions', style: theme.textTheme.titleMedium?.copyWith(color: scheme.error)),
+            child: Text(title, style: theme.textTheme.titleMedium?.copyWith(color: danger ? scheme.error : null)),
           ),
-          for (final danger in dangers) ...[
+          for (final (:command, :title, :words, :button) in rows) ...[
             const Divider(height: Sizes.divider),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: Space.card, vertical: Space.normal),
@@ -556,20 +576,23 @@ class _Dangers extends StatelessWidget {
                 words: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(danger.title, style: theme.textTheme.titleSmall),
-                    Text(danger.words, style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+                    Text(title, style: theme.textTheme.titleSmall),
+                    Text(words, style: small),
+                    if (command.unavailable case final why?) Text('Not from here now: $why', style: small),
                   ],
                 ),
                 action: Highlight(
-                  active: danger.command.id == highlight,
+                  active: command.id == highlight,
                   child: OutlinedButton(
-                    key: Key(danger.command.id),
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: scheme.error,
-                      side: BorderSide(color: scheme.error),
-                    ),
-                    onPressed: danger.command.run,
-                    child: Text(danger.button),
+                    key: Key(command.id),
+                    style: danger
+                        ? OutlinedButton.styleFrom(
+                            foregroundColor: scheme.error,
+                            side: command.available ? BorderSide(color: scheme.error) : null,
+                          )
+                        : null,
+                    onPressed: command.available ? command.run : null,
+                    child: Text(button),
                   ),
                 ),
               ),

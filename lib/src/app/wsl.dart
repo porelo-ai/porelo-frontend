@@ -196,8 +196,15 @@ class Wsl {
   /// What runs [command] in the distribution [name]. **`--exec`, not `--`**: after `--`, `wsl.exe`
   /// hands the words to the distribution's shell, which splits them again, so a task's name with a
   /// space or a quote in it would arrive as something else. `--exec` runs the program with exactly
-  /// these arguments.
-  static List<String> runIn(String name, List<String> command) => <String>['wsl.exe', '-d', name, '--exec', ...command];
+  /// these arguments. It runs as the distribution's own user, or [asRoot].
+  static List<String> runIn(String name, List<String> command, {bool asRoot = false}) => <String>[
+    'wsl.exe',
+    '-d',
+    name,
+    if (asRoot) ...<String>['-u', 'root'],
+    '--exec',
+    ...command,
+  ];
 
   Future<List<String>> _names(List<String> arguments) async => <String>[
     for (final line in const LineSplitter().convert(await _text(arguments)))

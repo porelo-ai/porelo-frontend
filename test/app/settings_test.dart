@@ -235,33 +235,11 @@ void main() {
     }
   });
 
-  test('new machines run work as agent until somebody says otherwise, and it is kept', () async {
-    final store = MemorySettingsStore();
-    final settings = Settings(store);
-    expect(settings.workUser, 'agent');
-
-    await settings.setWorkUser('builder');
-
-    final again = Settings(store);
-    await again.load();
-    expect(again.workUser, 'builder');
-  });
-
-  test('a name no Linux machine would accept is never kept', () async {
-    final settings = Settings(MemorySettingsStore());
-
-    for (final wrong in <String>['Root', 'with space', '9lives', '', "a'b", 'x' * 33]) {
-      await settings.setWorkUser(wrong);
-      expect(settings.workUser, 'agent', reason: '"$wrong" was kept');
+  test('only a name Linux takes for a user is one', () {
+    for (final wrong in <String>['Root', 'with space', '9lives', '', "a'b", "x'; echo marker", 'x' * 33]) {
+      expect(Settings.isUserName(wrong), isFalse, reason: wrong);
     }
-  });
-
-  test('a wrong name stored by hand reads as the default', () async {
-    final settings = Settings(MemorySettingsStore(<String, Object?>{'workUser': "x'; echo marker"}));
-
-    await settings.load();
-
-    expect(settings.workUser, 'agent');
+    expect(Settings.isUserName('builder'), isTrue);
   });
 
   // The harm: a second entry of one name, written by hand, was watched beside the first, so calls
@@ -290,7 +268,7 @@ void main() {
   test('a key this version does not know is kept when the settings are written', () async {
     final store = MemorySettingsStore(<String, Object?>{
       'fromLater': <String, Object?>{'kept': true},
-      'workUser': 'agent',
+      'setupDraft': null,
     });
     final settings = Settings(store);
     await settings.load();

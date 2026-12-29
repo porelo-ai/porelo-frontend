@@ -82,7 +82,6 @@ import 'shell/console_panel_view.dart';
 import 'shell/shell_block_frame.dart';
 import 'shell/shell_window.dart';
 import 'shell/start_form_view.dart';
-import 'shell/work_user_dialog.dart';
 import '../app/key_recovery.dart';
 import 'key_recovery_dialog.dart';
 import 'organization_access_dialogs.dart';
@@ -120,7 +119,6 @@ import 'push_trial_dialog.dart';
 import 'leaving.dart';
 import 'log_view.dart';
 import 'host_key_dialog.dart';
-import 'machine_switcher.dart';
 import 'messages_view.dart';
 import 'narrowing_view.dart';
 import 'panes.dart';
@@ -138,10 +136,11 @@ import 'shell/machine_body.dart';
 import 'shell/machine_facts.dart';
 import 'shell/machine_one_page.dart';
 import 'shell/machine_section.dart';
+import 'shell/machine_ways.dart';
 import 'shell/machine_tool_page.dart';
 import 'shell/machines_facts.dart';
 import 'shell/opened_view.dart';
-import 'shell/prepare_wizard.dart';
+import 'shell/add_machine.dart';
 import 'shell/project_page.dart';
 import 'shell/put_project_here.dart';
 import 'refusal.dart';
@@ -686,7 +685,7 @@ class _ShellState extends State<Shell> {
       people: widget.services.settings.hostUp(machine.hostProject)?.preparationSettings.people,
       run: (people) => unawaited(_wiring.hostRuns.again(machine.hostProject, people: people)),
     ),
-    openTheTakeDownDialog: _openTheTakeDownDialog,
+    openTheTakeDownDialog: _machineWays.takeOffServer,
     actOn: _actOn,
     openFinder: _openFinder,
     checkWorkCanStart: ({repository}) => _startForm.checkWorkCanStart(repository: repository),
@@ -742,8 +741,8 @@ class _ShellState extends State<Shell> {
     actOnTheVault: _actOnTheVault,
     askKeepResolved: _askKeepResolved,
     askReadyRelays: _askReadyRelays,
-    askTheWorkUser: _askTheWorkUser,
     addAUser: _addAUser,
+    addADrive: _machineWays.setUpTheDrive,
     makeTheVault: _machineActs.makeTheVault,
     notWatchedYet: _notWatchedYet,
     openPageProject: _pageProject.open,
@@ -795,19 +794,13 @@ class _ShellState extends State<Shell> {
     await tools.run(() => tools.vault.lookAt(fleet.backend, machine.name));
   }
 
-  /// Asks to take Porelo off the machine [project] names, or, from [fromTheCard], off the one only its card names.
-  Future<void> _openTheTakeDownDialog({required String project, HostUpRecord? fromTheCard}) => openHostTakeDownDialog(
-    context,
-    project: project,
-    machines: widget.services.machines,
-    settings: widget.services.settings,
-    hostRuns: _wiring.hostRuns,
-    fromTheCard: fromTheCard,
-    readHostProgress: _readHostProgress,
-    openTerminal: widget.services.sessions.openTerminal,
-    removeFromOrganization: _removeFromOrganization,
-    keepIdentity: _keepBeforeTakeDown,
-    identityPlace: _identityPlace,
+  /// What a machine's page adds to it and takes off it.
+  late final MachineWays _machineWays = MachineWays(
+    context: () => context,
+    services: () => widget.services,
+    hostRuns: () => _wiring.hostRuns,
+    view: () => _organization?.view,
+    removeFromOrganization: () => _removeFromOrganization,
   );
 
   /// Gives [host] up for good in a terminal of this computer, and says what came of it with each key.
@@ -874,21 +867,8 @@ class _ShellState extends State<Shell> {
     chooseTreePlace: _treePlace.choose,
   );
 
-  Future<void> _takeDown(Machine machine) => _projectActs.takeDown(
-    machine,
-    openDialog: (project) => openHostTakeDownDialog(
-      context,
-      project: project,
-      machines: widget.services.machines,
-      settings: widget.services.settings,
-      hostRuns: _wiring.hostRuns,
-      readHostProgress: _readHostProgress,
-      openTerminal: widget.services.sessions.openTerminal,
-      removeFromOrganization: _removeFromOrganization,
-      keepIdentity: _keepBeforeTakeDown,
-      identityPlace: _identityPlace,
-    ),
-  );
+  Future<void> _takeDown(Machine machine) =>
+      _projectActs.takeDown(machine, openDialog: (_) => _machineWays.takeOff(machine));
 
   /// The servers' identities in KeePassXC and on paper.
   late final ServerIdentity _serverIdentity = ServerIdentity(
@@ -900,31 +880,11 @@ class _ShellState extends State<Shell> {
     open: widget.services.sessions.openTerminal,
   );
 
-  /// Keeps the identity of [host] before it is taken down: in this computer's vault, or without a Porelo here in the
-  /// person's KeePassXC file, where they keep it there or name one.
-  Future<IdentityKeeping?> _keepBeforeTakeDown(String host) {
-    final runs = _wiring.hostRuns;
-    if (widget.services.machines.poreloIsInstalledHere) return runs.keepIdentity(host);
-    return _serverIdentity.keep(host);
-  }
-
-  /// Where [_keepBeforeTakeDown] keeps an identity.
-  String get _identityPlace =>
-      widget.services.machines.poreloIsInstalledHere ? 'your Porelo-Vault' : 'your KeePassXC file';
-
   /// What a confirmed take-down asks of the organization, wherever it was opened: its machine off the list.
   Future<String?> Function(String host)? get _removeFromOrganization => switch (_organization) {
     final organization? => (host) => organization.write(OrganizationChange.removeHost, {'host': host}),
     null => null,
   };
-
-  Future<HostProgress> _readHostProgress(String host) async {
-    final connections = _hostConnections;
-    if (connections == null || !connections.connected(host)) {
-      throw const OrganizationRefused('The machine is not connected.');
-    }
-    return connections.progress(host);
-  }
 
   /// Makes a tile's machine and work the ones being acted on, **and changes nothing about where
   /// somebody is**: acting on work from Running leaves Running on screen, and from a project that
@@ -1750,54 +1710,39 @@ class _ShellState extends State<Shell> {
     open: () => mounted,
   );
 
-  /// The second wizard: another user that runs work on a machine prepared before, watched as a
-  /// machine of its own — its own daemon, tasks and vault.
-  Future<void> _addAUser({Machine? on}) =>
-      _addAMachine(only: MachineKind.newUser, server: on?.host.split('@').last ?? '');
-
-  /// Asks which user a new machine runs work as: the one Porelo's setup script creates there.
-  Future<void> _askTheWorkUser() async {
-    final name = await showDialog<String>(
-      context: context,
-      builder: (context) => WorkUserDialog(current: widget.services.settings.workUser),
-    );
-    if (name != null) await widget.services.settings.setWorkUser(name);
-  }
+  /// Adds a further user to [machine], watched as a machine of its own with its own daemon, tasks and vault.
+  Future<void> _addAUser(Machine machine) => _watchWhatIsAdded(() => _machineWays.addAUser(machine));
 
   /// The life of the daemons of the machines watched, asking this window through what it is given.
   DaemonLife get _daemonLife => DaemonLife(machines: widget.services.machines, operations: widget.services.operations);
 
-  /// Asks for another machine to watch, starts watching it, and goes there.
-  Future<void> _addAMachine({MachineKind? only, String server = ''}) => _addTheMachineOf(
-    (thenConnections) => askForAMachineWatchedBy(
-      context,
-      widget.services,
-      only: only,
-      server: server,
-      starting: _daemonLife.startAskedInTheDialog,
-      thenConnections: thenConnections,
-      setUpHere: (linux) => unawaited(_setUpThisComputer(linux: linux)),
-    ),
+  /// The wizard every way to add a machine opens.
+  AddMachineOpener get _addMachine => AddMachineOpener(
+    services: widget.services,
+    hostRuns: _wiring.hostRuns,
+    identity: _serverIdentity,
+    token: _hostTokenSteps.step,
+    onUnlock: _unlockThisComputer,
+    record: (on, line, said) => recordOn(widget.services, on, line, said),
   );
 
-  /// Sets Porelo up on this computer, in the Lima VM or WSL distribution [linux] where one was chosen, starts watching
-  /// it, and goes there.
-  Future<void> _setUpThisComputer({String? linux}) =>
-      _addTheMachineOf((_) => setUpThisComputer(context, widget.services, linux: linux));
-
-  Future<void> _addTheMachineOf(Future<Machine?> Function(void Function() thenConnections) ask) =>
-      _daemonLife.addAMachine(
-        ask: ask,
-        stillHere: () => mounted,
-        checkWhenShown: _checkWhenShown,
-        openMachine: widget.services.shell.openMachine,
-        showConnections: _showConnections,
-        say: (machine, words) => _say(words, on: machine),
+  /// Asks for another machine to watch, or for this computer where [here] says so, starts watching it, and goes there.
+  Future<void> _addAMachine({bool here = false, String? machineName, HostPreparation? startingOver}) =>
+      _watchWhatIsAdded(
+        () => _addMachine.open(context, here: here, machineName: machineName, startingOver: startingOver),
       );
+
+  Future<void> _watchWhatIsAdded(Future<Machine?> Function() ask) => _daemonLife.addAMachine(
+    ask: ask,
+    stillHere: () => mounted,
+    checkWhenShown: _checkWhenShown,
+    openMachine: widget.services.shell.openMachine,
+    say: (machine, words) => _say(words, on: machine),
+  );
 
   /// Has Porelo set up in the Lima VM of [machine], which is on the list already, and connects to it again.
   Future<void> _setUpTheVmOf(Machine machine) async {
-    await setUpThisComputer(context, widget.services, kept: machine);
+    await _addMachine.open(context, kept: machine);
     // Also after a wizard left: what ran in it may have set Porelo up.
     await _checkAgain(machine);
   }
@@ -2417,9 +2362,9 @@ class _ShellState extends State<Shell> {
     ],
     onePage: _machineOnePage,
     onMyMachines: () => _treePlace.choose(const ShellPlace(Section.machines), true),
-    onSetUpInWsl: () => unawaited(_setUpThisComputer()),
+    onSetUpInWsl: () => unawaited(_addAMachine(here: true)),
     onLookAtItsKey: (machine) => unawaited(_lookAtItsKey(machine)),
-    onSetUpInLima: (kept) => unawaited(kept == null ? _setUpThisComputer() : _setUpTheVmOf(kept)),
+    onSetUpInLima: (kept) => unawaited(kept == null ? _addAMachine(here: true) : _setUpTheVmOf(kept)),
     onOpen: (machine, section) => _treePlace.goToMachineSection(section, on: machine),
     onOpenTask: _openTaskOf,
     onStartWork: (machine) => unawaited(_newWork(on: machine)),
@@ -2894,18 +2839,8 @@ class _ShellState extends State<Shell> {
     return access == null ? open() : access.prepare(open);
   }
 
-  /// Opens *Set up a machine*, with the check where the collection carried here holds one; [startingOver] opens it at
-  /// the key of that run, which is let go only once a new one starts.
-  Future<void> _openPrepare({String? machineName, HostPreparation? startingOver}) => openPrepare(
-    context,
-    services: widget.services,
-    hostRuns: _wiring.hostRuns,
-    token: _hostTokenSteps.step,
-    onUnlock: _unlockThisComputer,
-    identity: _serverIdentity,
-    machineName: machineName,
-    startingOver: startingOver,
-  );
+  Future<void> _openPrepare({String? machineName, HostPreparation? startingOver}) =>
+      _addAMachine(machineName: machineName, startingOver: startingOver);
 
   /// Prepares the machine named, where this computer offers preparing at all.
   void Function(String)? get _prepareThisMachine =>
@@ -2958,6 +2893,7 @@ class _ShellState extends State<Shell> {
         _organizationDetailPath(_organizationHostFrom, const ShellPlace(Section.machines), _backFromOrganizationHost),
     prepareThisMachine: () => _prepareThisMachine,
     preparing: _preparingFor,
+    takeOff: (host) => _commandBuilder.takeOffCommand(host),
     preparationCommands: (run) => _commandBuilder.preparationCommands(run),
     onGiveToken: _tokens.give,
     onStartWork: _machinePageStart.start,

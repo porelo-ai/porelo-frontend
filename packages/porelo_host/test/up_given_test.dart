@@ -13,6 +13,10 @@ import '../bin/porelo_host.dart' show runHostCommand;
 import 'host_run_test.dart' show ScriptedRemote;
 import 'server_contract_test.dart' show sshKey;
 
+const _removal =
+    "pgrep -f '[a]nsible-playbook -c local -i /var/tmp/porelo-host/' >/dev/null || "
+    'rm -rf --one-file-system -- /var/tmp/porelo-host';
+
 void main() {
   late Directory scratch;
   late File collection;
@@ -224,23 +228,24 @@ void main() {
       'copy ${machineFile.path} /var/tmp/porelo-host/machine.yml',
       remote.commands[5],
       remote.commands[6],
-      'env LC_ALL=C.UTF-8 LANG=C.UTF-8 ANSIBLE_COLLECTIONS_PATH=/usr/share/ansible/collections '
+      'env LC_ALL=C.UTF-8 LANG=C.UTF-8 ANSIBLE_HOME=/var/tmp/porelo-host/ansible '
+          'ANSIBLE_COLLECTIONS_PATH=/var/tmp/porelo-host/collections:/usr/share/porelo-host/collection '
           'ANSIBLE_STDOUT_CALLBACK=porelo.host.lines ansible-playbook -c local -i /var/tmp/porelo-host/inventory.yml porelo.host.up',
+      _removal,
     ]);
     expect(remote.commands[2], matches(r'^copy .*/collection\.tar\.gz /var/tmp/porelo-host/collection\.tar\.gz$'));
     expect(
       remote.commands[6],
       startsWith(
         "set -e; if command -v cloud-init >/dev/null; then cloud-init status --wait >/dev/null || [ \$? -le 2 ]; fi\n"
-        'DEBIAN_FRONTEND=noninteractive apt-get update -q >/dev/null\n'
-        'DEBIAN_FRONTEND=noninteractive apt-get install -y -q ansible-core >/dev/null\n',
+        'found=\$(sha256sum < /var/tmp/porelo-host/collection.tar.gz | cut -d " " -f 1)\n',
       ),
     );
     expect(
       remote.commands[6],
       endsWith(
-        'env LC_ALL=C.UTF-8 LANG=C.UTF-8 ansible-galaxy collection install --force -p /usr/share/ansible/collections '
-        '/var/tmp/porelo-host/collection.tar.gz >/dev/null',
+        'env LC_ALL=C.UTF-8 LANG=C.UTF-8 ANSIBLE_HOME=/var/tmp/porelo-host/ansible ansible-galaxy collection install --force '
+        '-p /var/tmp/porelo-host/collections /var/tmp/porelo-host/collection.tar.gz >/dev/null',
       ),
     );
     expect(remote.users.toSet(), {'root'});
@@ -530,7 +535,7 @@ void main() {
           await Process.run('chmod', ['+x', '${stubs.path}/$tool']);
         }
 
-        for (final tool in ['apt-get', 'cloud-init', 'install']) {
+        for (final tool in ['apt-get', 'cloud-init', 'install', 'tar']) {
           await stub(tool, 'exit 0');
         }
         await stub('ansible-galaxy', 'touch ${installed.path}');
@@ -553,6 +558,83 @@ void main() {
           expect(result.exitCode, 0, reason: '${result.stderr}');
           expect(installed.existsSync(), isTrue, reason: 'The checked collection must be installed.');
         }
+      },
+    );
+  }
+
+  // Harm: Porelo is taken off a server, and what came with Ansible stays there for good, named by nobody.
+  for (final recorded in [true, false]) {
+    test(
+      recorded
+          ? 'each package Ansible adds stands in the record before it is installed, one that was there does not'
+          : 'where the record cannot be written, Ansible is not installed',
+      () async {
+        expect(await up(), Exit.done, reason: errors.toString());
+        final install = remote.commands.singleWhere((command) => command.contains('ansible-galaxy collection install'));
+        final work = Directory('${scratch.path}/remote-work')..createSync();
+        final stubs = Directory('${scratch.path}/stubs')..createSync();
+        final calls = File('${scratch.path}/calls');
+        Future<void> stub(String tool, String body) async {
+          File('${stubs.path}/$tool').writeAsStringSync('#!/bin/sh\n$body\n');
+          await Process.run('chmod', ['+x', '${stubs.path}/$tool']);
+        }
+
+        for (final tool in ['cloud-init', 'install', 'ansible-galaxy']) {
+          await stub(tool, 'exit 0');
+        }
+        await stub('tar', 'echo "tar \$*" >> ${calls.path}');
+        await stub('python3', 'echo "python3 \$*" >> ${calls.path}; exit ${recorded ? 0 : 5}');
+        await stub('apt-get', '''
+case "\$*" in
+  *--simulate*) cat <<'END'
+Reading package lists...
+Inst openssl [3.5.1-1] (3.5.2-1 Ubuntu:26.04 [amd64])
+Inst python3-winrm (0.4.3-2 Ubuntu:26.04 [all])
+Inst ansible-core (2.19.4-1 Ubuntu:26.04 [all])
+Conf python3-winrm (0.4.3-2 Ubuntu:26.04 [all])
+END
+  ;;
+  *) echo "apt-get \$*" >> ${calls.path} ;;
+esac''');
+        await File('${work.path}/collection.tar.gz').writeAsBytes(await collection.readAsBytes());
+        final result = await Process.run(
+          'bash',
+          ['-c', install.replaceAll('/var/tmp/porelo-host', work.path)],
+          environment: {'PATH': '${stubs.path}:${Platform.environment['PATH']}'},
+        );
+        const recorder = 'roles/base/files/porelo-host-added';
+        expect(calls.readAsLinesSync(), [
+          'tar --no-same-owner -xzf ${work.path}/collection.tar.gz -C ${work.path} $recorder',
+          'apt-get update -q',
+          'python3 -I ${work.path}/$recorder add package python3-winrm ansible-core',
+          if (recorded) 'apt-get install -y -q --no-install-recommends ansible-core',
+        ]);
+        expect(result.exitCode, recorded ? 0 : 5, reason: '${result.stderr}');
+      },
+    );
+  }
+
+  // Harm: the preparation's folder stays on every server for good, or goes while another run plays from it.
+  for (final (what, playing) in [('nothing', false), ('another run', true)]) {
+    test(
+      'while $what plays from it, the folder of the preparation ${playing ? 'stays' : 'goes'}, also after a failure',
+      () async {
+        remote.lines.clear();
+        expect(await up(), isNot(Exit.done));
+        expect(remote.commands.last, _removal);
+        final work = Directory('${scratch.path}/remote-work')..createSync();
+        File('${work.path}/inventory.yml').createSync();
+        final play = playing
+            ? await Process.start('bash', [
+                '-c',
+                'exec -a "ansible-playbook -c local -i ${work.path}/inventory.yml" sleep 30',
+              ])
+            : null;
+        addTearDown(() => play?.kill());
+        if (playing) await Future<void>.delayed(const Duration(milliseconds: 200));
+        final result = await Process.run('bash', ['-c', _removal.replaceAll('/var/tmp/porelo-host', work.path)]);
+        expect(result.exitCode, 0, reason: '${result.stderr}');
+        expect(work.existsSync(), playing);
       },
     );
   }

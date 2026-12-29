@@ -404,6 +404,7 @@ class OrganizationHostPage extends StatefulWidget {
     this.keys,
     this.watched,
     this.onPrepare,
+    this.takeOff,
     this.preparing,
     this.preparationCommands,
     this.onlyAdmins = false,
@@ -429,6 +430,9 @@ class OrganizationHostPage extends StatefulWidget {
 
   /// *Set up this machine…*, absent where this computer offers none.
   final void Function(String host)? onPrepare;
+
+  /// Takes Porelo off a host; null where nothing here can.
+  final Command Function(OrganizationHost host)? takeOff;
 
   /// The preparation running for a machine on this computer; null where none runs.
   final HostPreparation? Function(String host)? preparing;
@@ -913,6 +917,10 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
       words: host == null || view == null ? 'It was not read yet.' : _connectedWords(view, host),
       action: _checkAgain,
     ),
+    dangers: [
+      if (host != null && !host.hasNoReach)
+        if (widget.takeOff case final takeOff?) machineDanger(takeOff(host), host.name),
+    ],
     details: const [(label: 'Reached by', value: 'ssh', at: null, code: false)],
   );
 

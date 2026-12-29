@@ -16,12 +16,6 @@ Feature: Watching several machines at once, and telling nodes apart
         Then the machine shown is {'elsewhere'}
         And the project {'shared'} is listed
 
-    Scenario: the command that forwards a socket is copied rather than retyped
-        When I start watching another machine
-        And I name the socket {'/tmp/porelo-elsewhere.sock'}
-        And I copy the forwarding command
-        Then what was copied is {'ssh -L /tmp/porelo-elsewhere.sock:/run/user/<uid>/porelo/porelod.sock user@host -N'}
-
     Scenario: every machine is watched at once, not only the one being acted on
         When I watch another machine called {'elsewhere'}
         Then every machine is being watched
@@ -62,17 +56,11 @@ Feature: Watching several machines at once, and telling nodes apart
         And I open the machine list
         Then no machine is shown as the same node
 
-    # A kind is chosen, so the name is the only thing left that can keep the wizard from going on.
-    Scenario: a name already watched is marked when the field is left, and nothing is added
+    # Harm: both names become the same local socket, so the two machines would share one forward.
+    Scenario: a name that would share the forward of a machine already listed cannot be added
         When I start watching another machine
-        And I say it is called {'this machine'}
-        And I leave the name field
-        Then the name is marked as taken by {'this machine'}
-        And the machine cannot be watched yet
-
-    # Both names become the same local socket, so they would share one forward.
-    Scenario: two names that would share one forward count as the same name
-        When I start watching another machine
+        And the forwarded socket is {'/tmp/porelo-elsewhere.sock'}
+        And I go on
         And I say it is called {'this-machine'}
-        And I leave the name field
-        Then the name is marked as taken by {'this machine'}
+        Then the name is said to be taken by {'this machine'}
+        And the machine cannot be added yet

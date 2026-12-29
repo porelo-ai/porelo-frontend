@@ -9,7 +9,7 @@ import 'package:porelo_frontend/src/app/pty.dart';
 import 'package:porelo_frontend/src/app/session.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/tunnel.dart';
-import 'package:porelo_frontend/src/ui/machine_switcher.dart';
+import 'package:porelo_frontend/src/ui/reach_icon.dart';
 
 void main() {
   const machine = Machine(

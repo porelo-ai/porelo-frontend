@@ -101,8 +101,8 @@ class ShellCommandPorts {
     required this.actOnTheVault,
     required this.askKeepResolved,
     required this.askReadyRelays,
-    required this.askTheWorkUser,
     required this.addAUser,
+    required this.addADrive,
     required this.makeTheVault,
     required this.notWatchedYet,
     required this.openPageProject,
@@ -354,11 +354,11 @@ class ShellCommandPorts {
   /// Asks how many connections wait ready for each service.
   final Future<void> Function() askReadyRelays;
 
-  /// Asks the user work is run as.
-  final Future<void> Function() askTheWorkUser;
+  /// Adds a further user that runs work to a machine.
+  final Future<void> Function(Machine machine) addAUser;
 
-  /// Adds a user to watch, on the machine whose page asks where one is named.
-  final Future<void> Function({Machine? on}) addAUser;
+  /// Sets the person's encrypted drive up on a machine.
+  final Future<void> Function(Machine machine) addADrive;
 
   /// Makes a machine's vault.
   final Future<void> Function({Machine? on}) makeTheVault;

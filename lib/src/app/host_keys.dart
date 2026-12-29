@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:porelo_frontend/src/app/desk.dart';
 
 import '../wire/limit_factors.dart';
@@ -27,6 +26,7 @@ class HostKeyCheck {
     this.knownIn = const <String>[],
     this.writeTo = '',
     this.pinnedByHost = false,
+    this.replaces = const <String, List<String>>{},
   });
 
   /// What was asked about: `user@host`, a host, or an alias from `~/.ssh/config`.
@@ -67,6 +67,9 @@ class HostKeyCheck {
   /// The first file ssh reads for this host, where a trusted key is written; empty for the default.
   final String writeTo;
 
+  /// The lines of the old key by the file that holds them, which accepting this one takes out.
+  final Map<String, List<String>> replaces;
+
   /// Only host setup can pin the key for this destination.
   final bool pinnedByHost;
 }
@@ -98,6 +101,9 @@ abstract interface class HostKeys {
 
   /// Writes the keys a person accepted to `known_hosts`.
   Future<void> accept(HostKeyCheck check);
+
+  /// Takes the keys that [accept] wrote for [check] out again, and puts back what they replaced.
+  Future<void> drop(HostKeyCheck check);
 }
 
 /// Why the interface cannot accept another key for a managed host.
@@ -158,7 +164,6 @@ class SshHostKeys implements HostKeys {
   }
 
   /// Runs [command] and ends it at [limit]: a server that falls silent once it showed its key holds `ssh` without end.
-  @visibleForTesting
   static Future<ProcessResult> runBounded(
     List<String> command, {
     String? input,
@@ -168,8 +173,12 @@ class SshHostKeys implements HostKeys {
     const said = SystemEncoding();
     final out = process.stdout.transform(said.decoder).join();
     final err = process.stderr.transform(said.decoder).join();
-    if (input != null) process.stdin.write(input);
-    await process.stdin.close();
+    try {
+      if (input != null) process.stdin.write(input);
+      await process.stdin.close();
+    } on SocketException {
+      // The program ended before taking all of it; its exit code and its words say why.
+    }
     final int code;
     try {
       code = await process.exitCode.timeout(machineWait(limit));
@@ -208,6 +217,7 @@ class SshHostKeys implements HostKeys {
     final knownIn = <String>[];
     // A marked line names an authority or a revoked key, not one the machine shows.
     final shownBefore = <String>{};
+    final replaces = <String, List<String>>{};
     for (final file in files) {
       final found = await _run(<String>['ssh-keygen', '-F', host, '-f', file]);
       if (found.exitCode != 0) continue;
@@ -215,7 +225,9 @@ class SshHostKeys implements HostKeys {
       for (final line in '${found.stdout}'.split('\n')) {
         if (line.trim().isEmpty || line.startsWith('#')) continue;
         known.add(_keyOf(line));
-        if (!line.startsWith('@')) shownBefore.add(_keyOf(line));
+        if (line.startsWith('@')) continue;
+        shownBefore.add(_keyOf(line));
+        (replaces[file] ??= []).add(line.trim());
       }
     }
     final scan = await scanHostKeys(
@@ -258,6 +270,7 @@ class SshHostKeys implements HostKeys {
       changed: knownIn.isNotEmpty,
       knownIn: knownIn,
       writeTo: files.first,
+      replaces: replaces,
       scanned: scanned,
       fingerprints: <String>[
         for (final line in '${printed.stdout}'.split('\n'))
@@ -276,9 +289,23 @@ class SshHostKeys implements HostKeys {
       _paths.expandHome(named),
   ];
 
-  /// Finds what the person's own `known_hosts` holds for [address] that is not [key]; null where it holds nothing
-  /// else.
-  Future<KnownWithAnother?> knownWithAnother(String address, String key) async {
+  /// Whether the person's own `known_hosts` holds exactly [key] for [address].
+  Future<bool> holds(String address, String key) async {
+    final (:host, :files) = await _knownAs(address) ?? (host: '', files: const <String>[]);
+    for (final file in files) {
+      final found = await _run(<String>['ssh-keygen', '-F', host, '-f', file]);
+      if (found.exitCode != 0) continue;
+      for (final line in '${found.stdout}'.split('\n')) {
+        // A marked line names an authority or a revoked key, not one the machine shows.
+        if (line.trim().isEmpty || line.startsWith('#') || line.startsWith('@')) continue;
+        if (_keyOf(line) == _keyOf('x ${key.trim()}')) return true;
+      }
+    }
+    return false;
+  }
+
+  /// What `known_hosts` calls [address], and the files it is looked up in; null where ssh does not say.
+  Future<({String host, List<String> files})?> _knownAs(String address) async {
     final config = await _run(<String>['ssh', '-G', '--', address]);
     if (config.exitCode != 0) return null;
     final settings = <String, String>{};
@@ -288,8 +315,15 @@ class SshHostKeys implements HostKeys {
     }
     final hostname = settings['hostname'] ?? address;
     final port = settings['port'] ?? '22';
-    final host = port == '22' ? hostname : '[$hostname]:$port';
-    final files = _knownHostsFiles(settings);
+    return (host: port == '22' ? hostname : '[$hostname]:$port', files: _knownHostsFiles(settings));
+  }
+
+  /// Finds what the person's own `known_hosts` holds for [address] that is not [key]; null where it holds nothing
+  /// else.
+  Future<KnownWithAnother?> knownWithAnother(String address, String key) async {
+    final known = await _knownAs(address);
+    if (known == null) return null;
+    final (:host, :files) = known;
     final compared = _keyOf('x ${key.trim()}');
     // A key of another type, such as the same server's RSA key, is no sign of another server.
     final type = compared.split(' ').first;
@@ -350,7 +384,7 @@ class SshHostKeys implements HostKeys {
       await _run(<String>['ssh-keygen', '-R', check.host, '-f', file]);
     }
     // Where ssh will look first, which is ~/.ssh/known_hosts unless its configuration says otherwise.
-    final file = File(check.writeTo.isEmpty ? '$_home/.ssh/known_hosts' : check.writeTo);
+    final file = _writtenTo(check);
     final directory = file.parent;
     if (!directory.existsSync()) {
       directory.createSync(recursive: true);
@@ -359,5 +393,23 @@ class SshHostKeys implements HostKeys {
     final existed = file.existsSync();
     file.writeAsStringSync('${check.scanned.join('\n')}\n', mode: FileMode.append, flush: true);
     if (!existed) await _keepPrivate(file.path);
+  }
+
+  File _writtenTo(HostKeyCheck check) => File(check.writeTo.isEmpty ? '$_home/.ssh/known_hosts' : check.writeTo);
+
+  @override
+  Future<void> drop(HostKeyCheck check) async {
+    final file = _writtenTo(check);
+    if (file.existsSync()) {
+      final lines = file.readAsStringSync().split('\n');
+      for (final written in check.scanned) {
+        final at = lines.lastIndexOf(written);
+        if (at >= 0) lines.removeAt(at);
+      }
+      file.writeAsStringSync(lines.join('\n'), flush: true);
+    }
+    for (final MapEntry(key: path, value: lines) in check.replaces.entries) {
+      File(path).writeAsStringSync('${lines.join('\n')}\n', mode: FileMode.append, flush: true);
+    }
   }
 }

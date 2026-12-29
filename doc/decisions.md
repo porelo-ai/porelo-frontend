@@ -35,7 +35,7 @@ taken, `git log` answers.
 | [Handing off work from another device needs no feature of its own](#handing-off-from-another-device-needs-no-feature-of-its-own) |
 | [The settings file is written atomically and owner-only, and a bad entry is dropped rather than fatal](#the-settings-file-is-written-atomically-and-owner-only) |
 | [What was run is kept for thirty days in one owner-only file, and an unseen failure still waits](#what-was-run-is-kept-for-thirty-days-in-one-owner-only-file) |
-| [The new-machine wizard may use root once, inside the wizard, and never stores it](#the-new-machine-wizard-may-use-root-once) |
+| [The window becomes root on a machine only for a step the person starts, and keeps no secret for it](#the-window-becomes-root-only-for-a-step-the-person-starts) |
 | [The window asks no forge and keeps no forge token; a token goes from the person's terminal to Core](#the-window-asks-no-forge-and-keeps-no-forge-token) |
 | [The review only shows; the whole push is approved or rejected](#the-review-only-shows) |
 | [A waiting push is read in the person's own clone, and never built there](#a-waiting-push-is-read-in-the-persons-own-clone-and-never-built-there) |
@@ -116,13 +116,13 @@ Three choices Porelo's remote access leaves to the client:
 
 ## A connection trial may ask the machine for its uid without a question
 
-When *Try the connection* finds the forward up and nothing serving, it runs
-`ssh -n -o BatchMode=yes <host> id -u` and compares the uid with the one in the typed socket path, so
+When the check at the end of an installation finds the forward up and nothing serving, it runs
+`ssh -n -o BatchMode=yes <host> id -u` and compares the uid with the one in the machine's socket path, so
 a socket in somebody else's runtime directory is named as that rather than as a missing daemon.
 
 **Why without a question**, when starting a daemon asks first: `id -u` reports the caller's own uid,
-needs no privilege, reads nothing of anybody else's and changes nothing — and it runs only inside a
-trial the person asked for. The rule it relaxes exists for commands that change a machine.
+needs no privilege, reads nothing of anybody else's and changes nothing — and it runs only for an
+installation the person started. The rule it relaxes exists for commands that change a machine.
 
 **What would change the answer:** any second command added beside it, or one that reads more than
 the caller's own identity. A trial that needs more than that asks, the way a start does.
@@ -176,8 +176,8 @@ private half is asked for, because the machine works out the public half. A key 
 the SSH folder is chosen where it lies, so the case of a key in the SSH folder is covered without this interface
 ever writing a private key to a disk.
 
-A token or a password is not sent from here at all. It is typed into a terminal on the machine,
-as the wizard's last step, so the only secret this interface ever handles is a key file.
+A token or a passphrase is not sent from here at all: it is typed into a terminal on the machine. The one password typed
+into the window itself is the one `sudo` asks for on a machine; it goes to that `sudo` alone and is not kept.
 
 **What it costs:** somebody who wants their key as a plain file on the machine puts it there
 themselves, and then chooses it from the list.
@@ -325,7 +325,7 @@ bring it back.
 card, from the session record, or by having been open while it failed — so a failed start is not
 found only by going to its machine. **No dialog reports an outcome**: the question before something
 runs on another machine stays, and afterwards a failure goes to Needs you and a success to the
-status line. A start from *Watch another machine* still shows its outcome in that dialog, where
+status line. A start from *Add a machine* still shows its outcome in that dialog, where
 somebody is waiting for the trial, and a failure there is recorded as well, so closing the dialog
 does not lose it.
 
@@ -494,19 +494,21 @@ The finder opens it with the desktop's opener.
 - **Nothing read back is announced again.** A desktop notification for yesterday's build on every
   start would teach somebody to ignore them.
 
-## The new-machine wizard may use root once
+## The window becomes root only for a step the person starts
 
-Preparing a rented machine means packages and `/etc`, which is root on the node, so the wizard uses
-root for setting up, and nowhere else. Root is never stored: no `Host` entry, no setting and no
-forward names it. Every command run as root is shown before it runs, and the person agrees to the
-step; only the list of what can be installed needs the base packages and Porelo's package source first, which the step
-says in words. Every step checks before it acts, so a wizard run again changes nothing that is already
-right. The work user is made before the packages, and the setup script is Porelo's, published beside
-the packages and fetched on the machine, because installing Porelo is Porelo's knowledge.
+Setting a machine up, installing on it, adding a user and taking Porelo off mean packages, accounts and `/etc`, which is
+root there. Each of them is started by the person, and what will run or change is shown first. The window's connection
+to the machine is never root's: it logs in as the account the tasks run as.
+
+The window keeps the name of the login that becomes root on a machine, root itself or one that may use `sudo`, because
+the account it works as often may not, and the person would be asked for it at every such step. It keeps no key and no
+password for it: SSH decides whether the login still opens, and what `sudo` asks for is typed each time. The setup
+script is Porelo's and carried in the window, because installing Porelo is Porelo's knowledge and a machine must not be
+told to run what it fetched unchecked.
 
 **What it costs:** a person who can rent a machine is trusted with root on it for a few minutes,
-inside one dialog. Accepted, because the alternative is a terminal, which a person new to Porelo
-does not have.
+inside one dialog, and whoever holds this computer's unlocked SSH key reaches that login. Accepted, because the
+alternative is a terminal, which a person new to Porelo does not have.
 
 ## The window asks no forge and keeps no forge token
 
@@ -789,9 +791,8 @@ modes.
 
 The down play copies the host's last state off, the drive's sync and the Matrix chats among it, before it removes
 Porelo. When a step does not finish, or the host cannot be reached, the failed step says what failed and what would be
-lost, and the last line says that Porelo is still on the machine and to run `down` again. The window keeps the machine
-and its recovery record then, and offers *Remove it from the lists only*, which runs nothing on the machine and says
-that Porelo, the accounts and all work stay there.
+lost, and the last line says that Porelo is still on the machine and to run `down` again. The window takes Porelo off by
+the machine's own setup script instead, and keeps the machine and its recovery record until that said it is done.
 
 **What it costs:** a machine that can no longer be reached keeps whatever stands on it. Saying otherwise would let a
 person take a server for clean that still holds accounts, keys and work.

@@ -159,6 +159,9 @@ typedef MachineStep = ({String words, bool? done, String state});
 /// An action that takes something away, with what it does beside its button.
 typedef MachineDanger = ({Command command, String title, String words, String button});
 
+/// Something that can be added to a machine, with what it is beside its button.
+typedef MachineAddition = ({Command command, String title, String words, String button});
+
 /// One line behind the information button; `at` is a time to be said as how long ago it was.
 typedef MachineDetail = ({String label, String value, DateTime? at, bool code});
 
@@ -178,6 +181,7 @@ class MachinePageModel {
     this.figuresAreOld = false,
     this.steps = const [],
     this.menu = const [],
+    this.adds = const [],
     this.dangers = const [],
     this.details = const [],
     this.notices = const [],
@@ -205,7 +209,10 @@ class MachinePageModel {
   /// What can be done with it now and again; only what can be done now.
   final List<Command> menu;
 
-  /// What takes something away; only what can be done now.
+  /// What can be added to it; what cannot be now says why.
+  final List<MachineAddition> adds;
+
+  /// What takes something away: what can be done now, and taking Porelo off, which says why where it cannot be.
   final List<MachineDanger> dangers;
 
   /// What stands behind the information button.
@@ -246,6 +253,7 @@ class MachinePageModel {
         for (final command in offered)
           if (command.id != said.action?.id) command,
       ],
+      adds: adds,
       dangers: dangers,
       details: [...this.details, ...details],
       notices: notices,
@@ -348,6 +356,8 @@ MachinePageModel machinePage({
   Command? byId(String id) => commands
       .where((command) => command.id == id && command.visible && (command.available || id == 'machine.startVm'))
       .firstOrNull;
+  // One that stands on the page with its reason where it cannot be done.
+  Command? standing(String id) => commands.where((command) => command.id == id && command.visible).firstOrNull;
   final signal = listed
       ? _signal(
           machine: machine,
@@ -373,7 +383,6 @@ MachinePageModel machinePage({
     figuresAreOld: !answering,
     menu: [
       for (final command in [
-        ?byId('machine.addUser'),
         if (!answering) ?byId('machine.start'),
         ?byId('machine.connect'),
         ?byId('machine.disconnect'),
@@ -384,16 +393,26 @@ MachinePageModel machinePage({
         // What the signal offers stands there, once.
         if (command.id != signal.action?.id) command,
     ],
+    adds: [
+      if (standing('machine.addUser') case final command?)
+        (
+          command: command,
+          title: 'A further user',
+          words: 'Runs work there too, with tasks and a vault of its own. Needs root on the machine.',
+          button: 'Add a user…',
+        ),
+      if (standing('machine.addDrive') case final command?)
+        (
+          command: command,
+          title: 'Your encrypted drive',
+          words: 'Tresorit, in your account there and nobody else’s. You sign in yourself.',
+          button: 'Set it up…',
+        ),
+    ],
     dangers: [
-      for (final id in const [
-        'machine.stopVm',
-        'machine.panic',
-        'machine.clear',
-        'machine.takeDown',
-        'host.giveUp',
-        'machine.forget',
-      ])
-        if (byId(id) case final command?) _danger(command, machine.name),
+      for (final id in const ['machine.stopVm', 'machine.panic', 'machine.clear', 'host.giveUp', 'machine.forget'])
+        if (byId(id) case final command?) machineDanger(command, machine.name),
+      if (standing('machine.takeDown') case final command?) machineDanger(command, machine.name),
     ],
     details: [
       (label: 'Reached by', value: reached ?? 'its socket on this computer', at: null, code: false),
@@ -505,7 +524,8 @@ List<MachineFigure> _figures(FleetModel? fleet, Vault? vault, int projects) {
   ];
 }
 
-MachineDanger _danger(Command command, String name) => switch (command.id) {
+/// How taking something away by [command] stands on the page of the machine called [name].
+MachineDanger machineDanger(Command command, String name) => switch (command.id) {
   'machine.stopVm' => (
     command: command,
     title: command.label.replaceAll('…', ''),
@@ -536,11 +556,11 @@ MachineDanger _danger(Command command, String name) => switch (command.id) {
     words: "Removes its keys from the central forge, and its identity from this computer's vault.",
     button: 'Give it up…',
   ),
-  // Taking Porelo off a server, from a setup that ended or one that did not.
+  // Taking Porelo off, from a setup that ended or one that did not.
   _ => (
     command: command,
-    title: command.label.replaceAll('…', ''),
-    words: 'Asks what is still on it, then removes what the setup put there.',
+    title: 'Take Porelo off this machine',
+    words: 'Says what is lost, what goes and what stays, before anything is removed.',
     button: 'Take Porelo off…',
   ),
 };
@@ -814,7 +834,7 @@ MachinePageModel preparationPage(
     menu: const [],
     dangers: [
       if (!goesOn)
-        if (byId('host.takeDown') case final down?) _danger(down, run.name),
+        if (byId('host.takeDown') case final down?) machineDanger(down, run.name),
     ],
     details: [
       (

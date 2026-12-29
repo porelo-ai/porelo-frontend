@@ -44,18 +44,17 @@ Porelo runs on Linux, and on Windows that is WSL.
     wsl --install -d Ubuntu-26.04
     ```
 
-2. In the app's side bar, under *My machines*, open this computer's page and press *Set it up in WSL…*.
-   A guide of five steps opens.
-3. **The WSL distribution.** Leave the name `Porelo` or type another one, choose the distribution, and press *Use this
-   distribution*. If systemd is off in it, the app offers to turn it on.
-4. **The agents.** Choose at least one, such as *Claude Code*, and press *Install Porelo*. *Show the lines that
-   will run* shows every command.
-5. At the end a terminal asks for a new passphrase, twice. Nothing shows while you type it. Keep it in your password
-   manager, then press *Done*.
-6. Press *Open Porelo*.
+2. In the app's side bar, under *My machines*, open this computer's page and press *Set it up in WSL…*. The wizard *Add a
+   machine* opens; *Add a machine…* in the title bar leads there too, with *This computer*.
+3. **The WSL distribution.** Leave the name `Porelo` or type another one, and choose the distribution. If systemd is off
+   in it, press *Turn systemd on and restart it*.
+4. **What it gets.** Choose at least one agent, such as *Claude Code*.
+5. **Check and start.** Read what will run, and start.
+6. **Install.** At the end a terminal asks for a new passphrase, twice. Nothing shows while you type it. Keep it in your
+   password manager, then press *Open the machine*.
 
-The app checks the key of Porelo's package repository against the fingerprint it carries. That fingerprint is only as
-trustworthy as the file the app came in, which is why that file is checked first.
+The setup script the app carries checks the key of Porelo's package repository against the fingerprint written in it. That
+fingerprint is only as trustworthy as the file the app came in, which is why that file is checked first.
 
 Now go on with the [first steps](index.md#first-steps).
 

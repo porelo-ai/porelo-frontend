@@ -1,5 +1,6 @@
 import 'package:guided_walk/guided_walk.dart';
 
+import '../app/installation_run.dart' show StartEntry;
 import '../app/run_porelo.dart' show runPorelo;
 import '../app/identity.dart';
 import '../app/host_access.dart';
@@ -77,6 +78,7 @@ class ShellServices {
     this.pickAFile = pickWithTheDesktop,
     this.pickAFolder = pickFolderWithTheDesktop,
     this.runGitHere = runHere,
+    this.startAsRoot,
     this.thisComputer = thisComputersPorelo,
     this.poreloHere = runPorelo,
     required this.backups,
@@ -180,6 +182,9 @@ class ShellServices {
 
   /// Runs git on this computer, to check a clone a waiting push is fetched into. Replaced in tests.
   final RunHere runGitHere;
+
+  /// Starts a program that runs on a machine as root or as its login there; null for a real one. Replaced in tests.
+  final StartEntry? startAsRoot;
 
   /// This computer's own Porelo, not yet opened, for a carry to a host. Replaced in tests, which have no socket.
   final CarryingBackend Function() thisComputer;

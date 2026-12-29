@@ -5,40 +5,42 @@ import 'package:porelo_host/porelo_host.dart' show SecretsFile;
 import 'host_up_record.dart';
 import 'link.dart';
 
-/// What a machine's setup keeps between runs: the user, the unfinished setup, the servers set up and backup-key requests.
+/// What a machine's setup keeps between runs: the unfinished setup, the servers set up and backup-key requests.
 class SetupSettings {
   /// Keeps the setup, saving through [_link].
   SetupSettings(this._link);
 
   final SettingsLink _link;
 
-  /// The user a new machine runs work as, which the wizard asks Porelo's setup script to create.
-  String get workUser => _workUser;
-  String _workUser = 'agent';
-
   /// Whether [name] can be a user on a Linux machine: what `useradd` accepts by default.
   static bool isUserName(String name) => RegExp(r'^[a-z_][a-z0-9_-]{0,31}$').hasMatch(name);
 
-  /// Sets the user new machines run work as, and keeps it for the next run.
-  Future<void> setWorkUser(String name) async {
-    if (!isUserName(name)) return;
-    _workUser = name;
-    _link.notify();
-    await _link.write();
-  }
-
-  /// A machine setup the wizard started and did not finish, as `SetupRun` stores it, or null.
+  /// A machine setup the wizard started and did not finish, as `AddMachine.kept` gives it, or null.
   ///
-  /// **Never a private key**: only where a kept key lives. Kept so a wizard that was canceled, or
+  /// **Never a password, a passphrase or a token.** Kept so a wizard that was canceled, or
   /// a window that was closed, picks up where it stopped rather than asking everything again.
   Map<String, Object?>? get setupDraft => _setupDraft;
   Map<String, Object?>? _setupDraft;
 
   /// Keeps [draft] as the unfinished setup, or forgets it when null.
+  ///
+  /// One that names another run than the draft before is on disk when this ends; where it is not, this throws and the
+  /// draft before stands. That run is started next, and nothing else could find it again.
   Future<void> setSetupDraft(Map<String, Object?>? draft) async {
+    final before = _setupDraft;
+    final run = draft?['run'];
     _setupDraft = draft;
     _link.notify();
-    await _link.write();
+    if (run == null || run == before?['run']) return _link.write();
+    try {
+      await _link.writeSurely();
+    } on Exception {
+      if (identical(_setupDraft, draft)) {
+        _setupDraft = before;
+        _link.notify();
+      }
+      rethrow;
+    }
   }
 
   final _keyRecoveries = <String, Map<String, Object?>>{};
@@ -130,8 +132,6 @@ class SetupSettings {
 
   /// Reads what an earlier run stored.
   void load(Map<String, Object?> stored) {
-    final user = stored['workUser'];
-    if (user is String && isUserName(user)) _workUser = user;
     final draft = stored['setupDraft'];
     if (draft is Map) _setupDraft = <String, Object?>{for (final e in draft.entries) '${e.key}': e.value};
     _keyRecoveries.clear();
@@ -169,7 +169,6 @@ class SetupSettings {
 
   /// What this part adds to the settings file.
   Map<String, Object?> get known => <String, Object?>{
-    'workUser': _workUser,
     'setupDraft': _setupDraft,
     'hostUps': {for (final entry in _hostUps.entries) entry.key: entry.value.stored},
     'keyRecoveries': {for (final entry in _keyRecoveries.entries) entry.key: entry.value},

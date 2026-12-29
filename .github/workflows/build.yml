@@ -304,7 +304,7 @@ jobs:
               env:
                   # The job's token, for a download from https://github.com alone; none on a host's forge.
                   PORELO_PINNED_GITHUB_TOKEN: ${{ github.server_url == 'https://github.com' && github.token || '' }}
-                  # Compiled into porelo-host, which then names the collection it carries.
+                  # Compiled into the window and into porelo-host, which then name the collection they carry.
                   PORELO_HOST_COLLECTION_VERSION: ${{ steps.collection.outputs.version }}
                   PORELO_HOST_COLLECTION_SHA256: ${{ steps.collection.outputs.digest }}
                   PORELO_HOST_COLLECTION_FILE: ${{ steps.collection.outputs.file }}
@@ -562,7 +562,10 @@ jobs:
                       *) version="$version~snapshot.$GITHUB_RUN_NUMBER" ;;
                   esac
                   echo "PORELO_WINDOW_VERSION=$version" >> "$GITHUB_ENV"
-                  flutter build macos --release "--dart-define=PORELO_VERSION=$version"
+                  # The window sets a server up from the collection it carries, so it is built with it, as porelo-host is.
+                  defines=$(tool/collection_defines.sh --dart-define=)
+                  # shellcheck disable=SC2086 # Split at the spaces: none of the values holds one.
+                  flutter build macos --release "--dart-define=PORELO_VERSION=$version" $defines
 
             # Built for Apple silicon alone; the script refuses an app whose signature does not verify, before it adds
             # the programs and after, in the disk image too.

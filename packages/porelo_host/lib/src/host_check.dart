@@ -23,6 +23,7 @@ const _mostAnswer = 1024 * 1024;
 
 const _scriptPath = 'roles/check/files/porelo-host-check';
 const _limitsPath = 'roles/check/files/limits.json';
+const _setupPath = 'roles/porelo/files/porelo-setup.sh';
 
 /// What a finding says of one thing about the machine.
 enum HostCheckState {
@@ -300,34 +301,68 @@ Future<CarriedHostCheck> readCarriedHostCheck({
   String? resolvedExecutable,
   ({String version, String fileName, String sha256}) release = hostCollection,
 }) async {
+  final carried = await _carried(collection, collectionSha256, resolvedExecutable, release);
+  final bytes = carried.bytes;
+  if (bytes == null) return CarriedHostCheck._(null, carried.why);
+  final files = readHostCheckFiles(bytes);
+  return CarriedHostCheck._(
+    files,
+    files == null ? 'The collection carried here holds no check, so preparing runs without one.' : null,
+  );
+}
+
+/// Porelo's setup script as the collection carried beside this command, or named by [collection], holds it, taken only
+/// by the collection's digest; otherwise why there is none.
+Future<({String? script, String? why})> readCarriedSetupScript({
+  String? collection,
+  String? collectionSha256,
+  String? resolvedExecutable,
+  ({String version, String fileName, String sha256}) release = hostCollection,
+}) async {
+  final carried = await _carried(collection, collectionSha256, resolvedExecutable, release);
+  final bytes = carried.bytes;
+  if (bytes == null) return (script: null, why: carried.why);
+  try {
+    final script = _tarFiles(Uint8List.fromList(gzip.decode(bytes)), const {_setupPath})[_setupPath];
+    if (script != null && script.isNotEmpty) return (script: utf8.decode(script), why: null);
+  } on FormatException {
+    // Said below.
+  }
+  return (script: null, why: "The collection carried here holds no setup script of Porelo's.");
+}
+
+/// The bytes of the collection carried beside this command, or of the one named by [collection], where they have the
+/// digest expected of them; otherwise why not.
+Future<({List<int>? bytes, String? why})> _carried(
+  String? collection,
+  String? collectionSha256,
+  String? resolvedExecutable,
+  ({String version, String fileName, String sha256}) release,
+) async {
   final source = collection ?? carriedCollection(release.fileName, executable: resolvedExecutable);
   final expected = collection == null ? release.sha256 : collectionSha256 ?? '';
   if (FileSystemEntity.typeSync(source, followLinks: false) != FileSystemEntityType.file) {
-    return CarriedHostCheck._(null, 'No collection is carried here: $source is not a file.');
+    return (bytes: null, why: 'No collection is carried here: $source is not a file.');
   }
   final List<int> bytes;
   try {
     bytes = await File(source).readAsBytes();
   } on FileSystemException catch (error) {
     final said = error.osError?.message;
-    return CarriedHostCheck._(
-      null,
-      'The collection carried here cannot be read by this account: $source${said == null ? '' : ' ($said)'}.',
+    return (
+      bytes: null,
+      why: 'The collection carried here cannot be read by this account: $source${said == null ? '' : ' ($said)'}.',
     );
   }
   if (sha256.convert(bytes).toString() != expected.toLowerCase()) {
-    return CarriedHostCheck._(
-      null,
-      collection == null
+    return (
+      bytes: null,
+      why: collection == null
           ? 'The collection at $source is not the one this porelo-host was built with: its digest differs.'
           : 'The collection at $source does not have the digest given.',
     );
   }
-  final files = readHostCheckFiles(bytes);
-  return CarriedHostCheck._(
-    files,
-    files == null ? 'The collection carried here holds no check, so preparing runs without one.' : null,
-  );
+  return (bytes: bytes, why: null);
 }
 
 /// The check's choices out of what the window and `up` hold.
@@ -337,8 +372,9 @@ Future<CarriedHostCheck> readCarriedHostCheck({
 /// with the VM pool it counts the pool's memory and reaches each system's image before the forge's jobs. Whether it
 /// gets the homeserver always goes along, since that one's memory is taken off before the people's is divided. gVisor
 /// goes along only where it is chosen: the check then asks for its processor, its room and the way to its download.
-Map<String, Object> hostCheckChoices(HostPreparationSettings settings) => {
-  'installation': 'host',
+Map<String, Object> hostCheckChoices(HostPreparationSettings settings, {int? personUid}) => {
+  'installation': personUid == null ? 'host' : 'local',
+  'person_uid': ?personUid,
   'forge': settings.has('forge'),
   'kvm': settings.has('kvm'),
   'matrix': settings.has('matrix'),

@@ -124,12 +124,13 @@ String wordsOf(String key) => find
 /// What the checks found, why the setup stopped, and the last lines of what it ran.
 String saidByTheSetup() => [
   for (final finding in find.byWidgetPredicate(_isAFinding).evaluate()) (finding.widget as SelectableText).data ?? '',
-  wordsOf('setup-stopped'),
-  wordsOf('setup-said').split('\n').reversed.take(12).toList().reversed.join(' / '),
+  wordsOf('install-problem'),
+  wordsOf('install-output').split('\n').reversed.take(12).toList().reversed.join(' / '),
 ].where((each) => each.isNotEmpty).join(' -- ');
 
 bool _isAFinding(Widget widget) => switch (widget) {
-  SelectableText(key: ValueKey<String>(:final value)) => value.startsWith('lima-finding '),
+  SelectableText(key: ValueKey<String>(:final value)) =>
+    value.startsWith('lima-finding ') || value.startsWith('install-check '),
   _ => false,
 };
 

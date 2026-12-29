@@ -268,7 +268,7 @@ class EntryWay {
 
   /// Whether the action asks the window for the administrator's password, which goes on its standard input; on this
   /// computer polkit asks it itself, and WSL's root and a Lima VM's user need none.
-  bool get asksPassword => _kind == _Kind.host;
+  bool get asksPassword => _kind == _Kind.host && !machine.rootLoginIsRoot;
 
   /// The account's own command listing [action]'s steps; it runs nothing.
   List<String>? plan(InstallationAction action) => _asTheAccount([installationEntry, 'plan', ...action.arguments]);
@@ -300,7 +300,10 @@ class EntryWay {
     return switch (_kind) {
       _Kind.local => ['pkexec', ...entry],
       // The password comes on standard input with no prompt of sudo's own, which would mix into the lines.
-      _Kind.host => onTheMachine(machine, ['sudo', '-S', '-p', '', ...entry], terminal: false),
+      _Kind.host => onTheMachine(machine.asRootLogin, [
+        if (!machine.rootLoginIsRoot) ...['sudo', '-S', '-p', ''],
+        ...entry,
+      ], terminal: false),
       _Kind.lima => onTheMachine(machine, ['sudo', '-n', ...entry], terminal: false),
       _Kind.wsl => ['wsl.exe', '-d', machine.distribution, '-u', 'root', '--exec', ...entry],
     };
@@ -853,6 +856,13 @@ class InstallationRun extends ChangeNotifier {
       case 0:
         return false;
       case 1:
+        // Sudo itself refused, before the first step: its words help nobody who does not know the machine's login.
+        if (steps.every((step) => step.state == RunStepState.toCome) && (_aside?.contains('sudo') ?? false)) {
+          final helps = way.machine.howItsLoginIsNamed;
+          if (helps.isNotEmpty) {
+            problem ??= 'The password was not taken, or your account on ${way.machine.name} may not use sudo. $helps';
+          }
+        }
         // The step that was going when the run failed is the one that failed, also where its own end was not said.
         if (runningStep case final step? when step.failure != null) step._end(RunStepState.failed, null);
         final failed = steps.where((step) => step.state == RunStepState.failed).lastOrNull;
@@ -867,7 +877,11 @@ class InstallationRun extends ChangeNotifier {
         _set(InstallationRunPhase.unchecked);
       case 77:
         problem ??=
-            _aside ?? 'Only an administrator of ${way.machine.name}, in its group sudo, can change its installation.';
+            _aside ??
+            [
+              'Only an administrator of ${way.machine.name}, in its group sudo, can change its installation.',
+              way.machine.howItsLoginIsNamed,
+            ].join(' ').trim();
         _set(InstallationRunPhase.refused);
       case 64:
         problem ??= _aside ?? 'The installation of ${way.machine.name} does not know what was asked of it.';

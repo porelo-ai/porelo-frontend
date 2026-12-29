@@ -150,9 +150,12 @@ void main() {
       await tester.tap(find.text(ways[system]!));
       await World.settle(tester);
       final dialog = find.byType(AlertDialog);
-      expect(find.descendant(of: dialog, matching: find.text('Set up Porelo on this computer')), findsOneWidget);
-      expect(find.descendant(of: dialog, matching: find.text('Watch another machine')), findsNothing);
-      expect(asked, system == 'windows' ? isPositive : isZero);
+      expect(find.descendant(of: dialog, matching: find.text('Add a machine')), findsOneWidget);
+      expect(asked, isZero, reason: 'where Porelo is to run is asked first');
+      if (system != 'windows') return;
+      await tester.tap(find.byKey(const Key('wizard-next')));
+      await World.settle(tester);
+      expect(asked, isPositive);
     });
   }
 

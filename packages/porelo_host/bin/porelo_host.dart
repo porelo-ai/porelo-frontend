@@ -20,6 +20,7 @@ porelo-host check --given ADDRESS --host-key "TYPE BASE64" --public-key "TYPE BA
             [--features LIST] [--vm-pool-systems LIST --vm-pool-accounts N] [--forge-runner-capacity N] [--forge-job-cpus N]
             [--forge-job-memory SIZE] [--collection FILE --collection-sha256 HEX]
 porelo-host check --available [--collection FILE --collection-sha256 HEX]
+porelo-host setup-script [--collection FILE --collection-sha256 HEX]
 porelo-host give-token --host-name NAME --ssh-config FILE --typed FORGE | --variable NAME | --keepassxc FILE
 porelo-host keep-identity --host-name NAME --ssh-config FILE --card-key "TYPE BASE64" --keepassxc FILE
 porelo-host show-code --host-name NAME --ssh-config FILE --card-key "TYPE BASE64"
@@ -36,6 +37,9 @@ porelo-host --collection-info
           ssh with only --public-key from the local SSH agent; it changes nothing on the machine. One JSON object on
           standard output. Exit: 0 passed, 1 has findings, 2 the check gave no answer. --available exits 0 when the
           carried collection holds a check, and 4 when not, printing why in one line.
+  setup-script
+          prints Porelo's setup script as the carried collection holds it. Exit: 4 when it holds none, with the reason on
+          standard error.
   give-token
           asks for the forge's token in this terminal, without showing it, and hands it to the host waiting for it, as
           root over ssh by the host's pinned SSH config: typed, from a variable of the environment, or from the entry
@@ -171,6 +175,9 @@ Future<int> runHostCommand(
       startSsh: startSsh,
       resolvedExecutable: resolvedExecutable,
     );
+  }
+  if (arguments.isNotEmpty && arguments.first == 'setup-script') {
+    return _setupScript(arguments.sublist(1), output: out, errors: err, resolvedExecutable: resolvedExecutable);
   }
   if (arguments.isEmpty || !<String>{'up', 'down'}.contains(arguments.first)) return wrong('up or down first');
   final verb = arguments.first;
@@ -383,6 +390,30 @@ Future<void> _takeAway(
     environment: environment,
     emit: emit,
   ).takeAway(plan, brought);
+}
+
+/// `setup-script`: Porelo's setup script out of the carried collection.
+Future<int> _setupScript(
+  List<String> arguments, {
+  required StringSink output,
+  required StringSink errors,
+  String? resolvedExecutable,
+}) async {
+  final named = arguments.length == 4 && arguments[0] == '--collection' && arguments[2] == '--collection-sha256';
+  if (arguments.isNotEmpty && !named) {
+    return _wrong('setup-script takes only --collection FILE --collection-sha256 HEX', errors: errors);
+  }
+  final carried = await readCarriedSetupScript(
+    collection: named ? arguments[1] : null,
+    collectionSha256: named ? arguments[3] : null,
+    resolvedExecutable: resolvedExecutable,
+  );
+  if (carried.script case final script?) {
+    output.write(script);
+    return Exit.done;
+  }
+  errors.writeln(carried.why);
+  return hostCheckNotCarried;
 }
 
 /// `check`: what the carried collection's check answers of a given machine, as one JSON object.

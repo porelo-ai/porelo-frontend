@@ -234,7 +234,7 @@ class Notifications extends ChangeNotifier {
   /// Tells somebody about decisions waiting on every machine — those there now and any added later.
   ///
   /// **Followed, not listed once.** Watching only the machines there at start left one added through
-  /// *Watch another machine…* asking questions nobody was told about.
+  /// *Add a machine…* asking questions nobody was told about.
   void watchMachines(Machines machines, {required void Function(Prompt prompt) open}) {
     _machines = machines;
     final watched = Expando<bool>();

@@ -304,6 +304,29 @@ void main() {
     });
   });
 
+  // Harm: the login that becomes root is asked for again each time, or the machine is listed twice or no longer watched.
+  test('the login that becomes root on a machine is kept with it', () async {
+    final machines = Machines(
+      Settings(MemorySettingsStore()),
+      reach: (machine) => FakeBackend(const <Task>[]),
+      tunnels: FakeTunnels(),
+    );
+    addTearDown(machines.dispose);
+    const remote = Machine(
+      name: 'elsewhere',
+      socketPath: '/unused',
+      host: 'agents@build.example.org',
+      remoteSocket: '/run/user/1000/porelo/porelod.sock',
+    );
+    await machines.add(remote);
+    await machines.keepRootLogin(remote, 'root@build.example.org');
+    final listed = machines.all.singleWhere((each) => each.name == remote.name);
+    expect(listed.asRootLogin.host, 'root@build.example.org');
+    expect(listed.host, remote.host);
+    expect(() => machines.of(listed), returnsNormally);
+    expect(Machine.fromStored(listed.stored), listed);
+  });
+
   // Harm: forgetting an entry as it was before a disconnect left the disconnected one listed with nothing watching it,
   // and the next page that read it failed to draw.
   test('forgetting an entry changed meanwhile leaves the entry as it is, still watched', () async {

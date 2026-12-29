@@ -11,10 +11,6 @@ import './step/the_machine_shown_is.dart';
 import './step/i_watch_another_machine_called.dart';
 import './step/i_switch_to_the_machine.dart';
 import './step/the_project_is_listed.dart';
-import './step/i_start_watching_another_machine.dart';
-import './step/i_name_the_socket.dart';
-import './step/i_copy_the_forwarding_command.dart';
-import './step/what_was_copied_is.dart';
 import './step/every_machine_is_being_watched.dart';
 import './step/i_add_another_machine_called.dart';
 import './step/the_machine_facts_stay_open_without_a_readiness_page.dart';
@@ -29,10 +25,12 @@ import './step/i_open_the_machine_list.dart';
 import './step/the_machine_is_shown_as_the_same_node_as.dart';
 import './step/no_machine_is_shown_as_the_same_node.dart';
 import './step/no_machine_can_say_which_node_it_is.dart';
+import './step/i_start_watching_another_machine.dart';
+import './step/the_forwarded_socket_is.dart';
+import './step/i_go_on.dart';
 import './step/i_say_it_is_called.dart';
-import './step/i_leave_the_name_field.dart';
-import './step/the_name_is_marked_as_taken_by.dart';
-import './step/the_machine_cannot_be_watched_yet.dart';
+import './step/the_name_is_said_to_be_taken_by.dart';
+import './step/the_machine_cannot_be_added_yet.dart';
 
 void main() {
   group('''Watching several machines at once, and telling nodes apart''', () {
@@ -52,16 +50,6 @@ void main() {
       await iSwitchToTheMachine(tester, 'elsewhere');
       await theMachineShownIs(tester, 'elsewhere');
       await theProjectIsListed(tester, 'shared');
-    });
-    testWidgets('''the command that forwards a socket is copied rather than retyped''', (tester) async {
-      await bddSetUp(tester);
-      await iStartWatchingAnotherMachine(tester);
-      await iNameTheSocket(tester, '/tmp/porelo-elsewhere.sock');
-      await iCopyTheForwardingCommand(tester);
-      await whatWasCopiedIs(
-        tester,
-        'ssh -L /tmp/porelo-elsewhere.sock:/run/user/<uid>/porelo/porelod.sock user@host -N',
-      );
     });
     testWidgets('''every machine is watched at once, not only the one being acted on''', (tester) async {
       await bddSetUp(tester);
@@ -103,20 +91,14 @@ void main() {
       await iOpenTheMachineList(tester);
       await noMachineIsShownAsTheSameNode(tester);
     });
-    testWidgets('''a name already watched is marked when the field is left, and nothing is added''', (tester) async {
+    testWidgets('''a name that would share the forward of a machine already listed cannot be added''', (tester) async {
       await bddSetUp(tester);
       await iStartWatchingAnotherMachine(tester);
-      await iSayItIsCalled(tester, 'this machine');
-      await iLeaveTheNameField(tester);
-      await theNameIsMarkedAsTakenBy(tester, 'this machine');
-      await theMachineCannotBeWatchedYet(tester);
-    });
-    testWidgets('''two names that would share one forward count as the same name''', (tester) async {
-      await bddSetUp(tester);
-      await iStartWatchingAnotherMachine(tester);
+      await theForwardedSocketIs(tester, '/tmp/porelo-elsewhere.sock');
+      await iGoOn(tester);
       await iSayItIsCalled(tester, 'this-machine');
-      await iLeaveTheNameField(tester);
-      await theNameIsMarkedAsTakenBy(tester, 'this machine');
+      await theNameIsSaidToBeTakenBy(tester, 'this machine');
+      await theMachineCannotBeAddedYet(tester);
     });
   });
 }

@@ -78,19 +78,21 @@ It prints a line such as `limactl version 2.3.2`.
 The app runs nothing before you press a button, and shows the commands behind it on *Show*.
 
 1. In the side bar, under *My machines*, open *this computer*. The page says *This computer has no Porelo*.
-2. Press *Set it up in a Lima VM…*. A guide of five steps opens.
+2. Press *Set it up in a Lima VM…*. The wizard *Add a machine* opens on its page for the VM; *Add a machine…* in the title
+   bar leads there too, with *This Mac*.
 3. **The VM.** Leave the name `Porelo` or type another one. Leave the memory proposed, half of what your Mac has, or
-   type another number; [this table](#how-much-memory-the-vm-needs) helps you choose. Press *Make the VM*.
-4. **Making the VM.** The app downloads Ubuntu and starts the VM, which Lima calls `porelo`. This can take a few
-   minutes, and the guide goes on by itself.
-5. **The agents.** Choose at least one, such as *Claude Code*, and press *Install Porelo*.
-6. **Installing Porelo.** At the end a terminal asks for a new passphrase, twice. Nothing shows while you type it. It
-   opens Porelo's vault, where your sign-ins are kept. Nobody can read it back to you, so keep it in your password
-   manager. Then press *Done*.
-7. **Done.** Press *Open Porelo*. *Whether a task's network is shut off* may still say *not known yet*: Porelo tells
+   type another number; [this table](#how-much-memory-the-vm-needs) helps you choose. A VM that Lima has already can be
+   used instead.
+4. **What it gets.** Choose at least one agent, such as *Claude Code*.
+5. **Check and start.** Read what will happen, and start. The app downloads Ubuntu, makes the VM, which Lima calls
+   `porelo`, and installs Porelo in it. This can take a few minutes. *Run the lines myself* shows them for a terminal
+   instead.
+6. **Install.** At the end a terminal asks for a new passphrase, twice. Nothing shows while you type it. It opens
+   Porelo's vault, where your sign-ins are kept. Nobody can read it back to you, so keep it in your password manager.
+   Then press *Open the machine*. *Whether a task's network is shut off* may still say *not known yet*: Porelo tells
    that once the first work was prepared.
 
-If you leave the guide after the VM was made, the VM stays. Open the guide again, and it goes on from there.
+If you leave the wizard after the VM was made, the VM stays. Open the wizard again, and it goes on from there.
 
 The VM sees no folder of your Mac.
 

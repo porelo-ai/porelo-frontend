@@ -84,9 +84,10 @@ mv "$work/porelo-client/porelo-client" "$helpers/porelo-client"
 mv "$work/porelo-adapters/adapters" "$helpers/adapters"
 mv "$client_licenses" "$resources/licenses/porelo-client"
 mv "$adapter_licenses" "$resources/licenses/porelo-adapters"
-dart compile exe "$here/packages/porelo_host/bin/porelo_host.dart" "-Dporelo_host.version=$version" \
-    "-Dporelo_host.collection.version=${collection[0]}" "-Dporelo_host.collection.sha256=${collection[1]}" \
-    "-Dporelo_host.collection.file=${collection[2]}" -o "$helpers/porelo-host"
+host_defines=$(bash "$here/tool/collection_defines.sh" -D)
+# shellcheck disable=SC2086 # Split at the spaces: none of the values holds one.
+dart compile exe "$here/packages/porelo_host/bin/porelo_host.dart" "-Dporelo_host.version=$version" $host_defines \
+    -o "$helpers/porelo-host"
 
 # Each program, whatever its name; the app last, since its signature covers them.
 find "$helpers" -type f -exec codesign --force --sign - {} +
@@ -97,6 +98,7 @@ said=$("$helpers/porelo-host" --version)
 [ "$said" = "$version" ] || fail "porelo-host says '$said', not $version"
 said=$("$helpers/porelo-host" --collection-info)
 [ "$said" = "${collection[*]}" ] || fail "porelo-host names the collection '$said', not '${collection[*]}'"
+bash "$here/tool/window_collection.sh" "$app/Contents/Frameworks/App.framework/App" "${collection[1]}" "${collection[2]}"
 "$helpers/porelo-host" check --available || fail 'porelo-host does not find the collection it carries'
 said=$("$helpers/porelo-client" --version) || fail 'porelo-client does not run'
 # An archive's version writes `-snapshot.` where the program says `~snapshot.`.

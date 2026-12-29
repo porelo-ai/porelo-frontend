@@ -684,7 +684,7 @@ class _WizardState extends State<Wizard> {
           ? _BlockTitle(title: '${widget.title} — $title', step: 'Step ${_index + 1} of $steps', head: _head())
           : Text(widget.titleAt?.call(_index) ?? widget.title),
       at: widget.marksSteps
-          ? _StepMarks(
+          ? StepMarks(
               titles: <String>[
                 for (final step in widget.steps) step.title,
                 'Check and start',
@@ -888,11 +888,18 @@ class WizardFrame extends StatelessWidget {
   }
 }
 
-/// A wizard's steps in a row, each a numbered mark that leads to it: those behind ticked, the one shown filled.
-class _StepMarks extends StatelessWidget {
-  const _StepMarks({required this.titles, required this.at, required this.onPressed});
+/// A wizard's steps in a row, each a numbered mark that leads to it: those behind ticked, the one shown filled. Up to
+/// [_beside] steps stand named beside their marks, more of them under their marks.
+class StepMarks extends StatelessWidget {
+  /// Constructor taking the steps' names, the one shown and what pressing a mark does.
+  const StepMarks({required this.titles, required this.at, required this.onPressed, super.key});
 
+  static const _beside = 5;
+
+  /// What the steps are called.
   final List<String> titles;
+
+  /// The step shown.
   final int at;
 
   /// What pressing the mark of a step does; null where it cannot be gone to now.
@@ -905,6 +912,7 @@ class _StepMarks extends StatelessWidget {
     label: 'Step ${at + 1} of ${titles.length}: ${titles[at]}',
     child: LayoutBuilder(
       builder: (context, room) {
+        if (titles.length > _beside) return _namesBelow(context);
         final every = _every(context) <= room.maxWidth;
         return Row(
           spacing: Space.small,
@@ -922,30 +930,65 @@ class _StepMarks extends StatelessWidget {
     ),
   );
 
-  Widget _step(BuildContext context, int index, {required bool named}) {
+  Widget _namesBelow(BuildContext context) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: <Widget>[
+      for (final (index, title) in titles.indexed)
+        Expanded(
+          child: _pressed(
+            index,
+            Column(
+              spacing: Space.tight,
+              children: <Widget>[
+                Row(
+                  spacing: Space.small,
+                  children: <Widget>[
+                    Expanded(child: index == 0 ? const SizedBox.shrink() : const Divider()),
+                    _mark(context, index),
+                    Expanded(child: index == titles.length - 1 ? const SizedBox.shrink() : const Divider()),
+                  ],
+                ),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: _style(context, index)?.copyWith(fontSize: Theme.of(context).textTheme.bodySmall?.fontSize),
+                ),
+              ],
+            ),
+          ),
+        ),
+    ],
+  );
+
+  Widget _step(BuildContext context, int index, {required bool named}) => _pressed(
+    index,
+    Row(
+      mainAxisSize: MainAxisSize.min,
+      spacing: Space.small,
+      children: <Widget>[
+        _mark(context, index),
+        if (named)
+          Flexible(
+            child: Text(titles[index], overflow: TextOverflow.ellipsis, style: _style(context, index)),
+          ),
+      ],
+    ),
+  );
+
+  /// The mark of the step [index] with its name, leading to it.
+  Widget _pressed(int index, Widget child) {
     final go = onPressed(index);
-    final title = titles[index];
     return Semantics(
       button: index != at,
       enabled: index == at ? null : go != null,
-      label: 'Step ${index + 1}: $title',
+      label: 'Step ${index + 1}: ${titles[index]}',
       excludeSemantics: true,
       onTap: go,
       child: InkWell(
         key: ValueKey<String>('wizard-step ${index + 1}'),
         onTap: go,
         borderRadius: BorderRadius.circular(Sizes.wizardMarkRadius),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          spacing: Space.small,
-          children: <Widget>[
-            _mark(context, index),
-            if (named)
-              Flexible(
-                child: Text(title, overflow: TextOverflow.ellipsis, style: _style(context, index)),
-              ),
-          ],
-        ),
+        child: child,
       ),
     );
   }

@@ -14,6 +14,7 @@ import 'fleet_model.dart';
 import 'host_progress.dart' show HostProgress;
 import 'host_runs.dart';
 import 'machine_functions.dart';
+import 'machine_ways.dart';
 import 'machines.dart';
 import 'notifications.dart';
 import 'operations.dart';
@@ -118,6 +119,8 @@ class ShellCommands {
             'machine.letRunOn',
             'machine.clear',
             'machine.addUser',
+            'machine.addDrive',
+            'machine.takeDown',
             'machine.providers',
             'machine.connections',
             'machine.destinations',
@@ -290,8 +293,10 @@ class ShellCommands {
     actOnTheVault: (act) => unawaited(ports.actOnTheVault(act)),
     askKeepResolved: () => unawaited(ports.askKeepResolved()),
     askReadyRelays: () => unawaited(ports.askReadyRelays()),
-    askTheWorkUser: () => unawaited(ports.askTheWorkUser()),
-    addAUser: () => unawaited(ports.addAUser()),
+    addAUser: () => unawaited(ports.addAUser(machines.current)),
+    whyNoFurtherUser: whyNoFurtherUser(machines.current, settings, organization?.view),
+    addADrive: () => unawaited(ports.addADrive(machines.current)),
+    whyNoDrive: whyNoDrive(machines.current),
     unlockWithThePassphrase: _canUnlockHere ? () => unawaited(ports.unlockMachine(machines.current)) : null,
     makeTheVault: _canMakeHere ? () => unawaited(ports.makeTheVault()) : null,
   );
@@ -376,7 +381,10 @@ class ShellCommands {
       clearTheMachine: () => unawaited(ports.clearTheMachine(on: machine)),
       vault: vault,
       actOnTheVault: (act) => unawaited(ports.actOnTheVault(act, on: machine)),
-      addAUser: () => unawaited(ports.addAUser(on: machine)),
+      addAUser: () => unawaited(ports.addAUser(machine)),
+      whyNoFurtherUser: whyNoFurtherUser(machine, settings, organization?.view),
+      addADrive: () => unawaited(ports.addADrive(machine)),
+      whyNoDrive: whyNoDrive(machine),
       unlockWithThePassphrase: unlockCommandFor(machine) != null ? () => unawaited(ports.unlockMachine(machine)) : null,
       makeTheVault: makeCommandFor(machine) != null ? () => unawaited(ports.makeTheVault(on: machine)) : null,
     );
@@ -450,6 +458,7 @@ class ShellCommands {
         settings: settings,
         hostRuns: hostRuns,
         takeDown: () => unawaited(ports.takeDown(machine)),
+        whyNotRoot: rootWayOf(machine, settings, organization?.view).why,
         giveUp: (host) => unawaited(ports.giveUpHost(host)),
         poreloHere: machines.poreloIsInstalledHere,
       ),

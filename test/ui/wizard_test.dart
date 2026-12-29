@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/src/ui/tokens.dart';
 import 'package:porelo_frontend/src/ui/wizard.dart';
 
 import '../features/support/world.dart';
+import '../support/real_letters.dart';
 
 void main() {
   late TextEditingController first;
@@ -526,5 +528,51 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await World.settle(tester);
     expect(on(4), isTrue, reason: 'the keyboard presses it as well');
+  });
+
+  // Harm: a person in a long wizard who does not see what is still asked of them, or which step a mark leads to.
+  testWidgets('every one of eight steps stands named under its mark, whichever is shown', (tester) async {
+    await tester.runAsync(loadRealLetters);
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const titles = <String>[
+      'Where',
+      'The machine',
+      'Its use',
+      'What it gets',
+      'Its login',
+      'Check and start',
+      'Install',
+      'Forge token',
+    ];
+    final pressed = <int>[];
+    for (var at = 0; at < titles.length; at++) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: Sizes.startWizard,
+                child: StepMarks(
+                  titles: titles,
+                  at: at,
+                  onPressed: (index) =>
+                      () => pressed.add(index),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      for (final (index, title) in titles.indexed) {
+        final mark = tester.getRect(find.byKey(ValueKey<String>('wizard-step ${index + 1}')));
+        final name = tester.getRect(find.text(title));
+        expect(mark.contains(name.center), isTrue, reason: '$title under its own mark at step ${at + 1}');
+        expect(name.height, lessThan(Sizes.wizardMark), reason: '$title on one line at step ${at + 1}');
+      }
+    }
+    await tester.tap(find.text('Its use'));
+    expect(pressed, <int>[2]);
   });
 }

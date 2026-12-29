@@ -1,27 +1,21 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/attention.dart';
 import 'package:porelo_frontend/src/app/host_access.dart';
-import 'package:porelo_frontend/src/app/host_progress.dart';
 import 'package:porelo_frontend/src/app/host_runs.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/pty.dart' show TerminalStillRunning, closeBound;
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/ui/attention_view.dart';
-import 'package:porelo_frontend/src/ui/host_dialog.dart';
 import 'package:porelo_frontend/src/ui/shell/server_identity.dart';
-import 'package:porelo_host/porelo_host.dart' as host show Step, StepState;
 import 'package:porelo_host/porelo_host.dart' show BroughtIdentity, PreparedHost;
 import 'package:xterm/xterm.dart';
 
 import '../features/support/world.dart' show FakeBackend, FakeTerminal, World;
 import '../support/host_organization.dart';
-import '../support/host_process.dart';
 import '../support/kept_host.dart';
 import '../support/signed_host.dart';
 
@@ -33,7 +27,6 @@ void main() {
   late HostAccess access;
   late HostRuns runs;
   late ServerIdentity identity;
-  late Machines machinesNow;
   late BuildContext inside;
   late List<FakeTerminal> terminals;
   late int picks;
@@ -49,7 +42,7 @@ void main() {
     picked = _file;
     choosing = null;
     settings = Settings(MemorySettingsStore());
-    final machines = machinesNow = Machines(settings, reach: (_) => FakeBackend(const []), tunnels: RecordingTunnels());
+    final machines = Machines(settings, reach: (_) => FakeBackend(const []), tunnels: RecordingTunnels());
     fixture = HostFixture()..cardHostKey = cardKey;
     access = await fixture.access(settings);
     runs = HostRuns(machines, hostAccess: access, environment: {'XDG_STATE_HOME': Directory.systemTemp.path});
@@ -322,70 +315,6 @@ void main() {
     expect(terminals, isEmpty);
   });
 
-  // Harm: a person who closes the file chooser takes Porelo off without a word that the server's keys go with it.
-  testWidgets('with no file chosen before a take-down the loss is said, and it can be kept or taken off', (
-    tester,
-  ) async {
-    await pump(tester);
-    picked = null;
-    final commands = <String>[];
-    openHostTakeDownDialog(
-      inside,
-      project: 'orchard',
-      machines: machinesNow,
-      settings: settings,
-      hostRuns: runs,
-      keepIdentity: identity.keep,
-      identityPlace: 'your KeePassXC file',
-      readHostProgress: (_) async => const HostProgress(),
-      start: (_, arguments) async {
-        commands.add(arguments.join(' '));
-        return HostProcess()
-          ..line(host.Step('org-status', host.StepState.done, words: jsonEncode({'persons': <Object>[]})))
-          ..end(0);
-      },
-    ).ignore();
-    await World.settle(tester);
-    expect(terminals, isEmpty);
-    expect(
-      find.text(
-        'The identity of orchard is not kept in your KeePassXC file: no file was chosen. Once Porelo is off, its keys '
-        'are gone from the server. If you wrote down its recovery code, a new server can still be set up as orchard '
-        'with it; the keys for its repositories are then made anew, with your forge token. Without it, a new server '
-        'gets a new key and a new card.',
-      ),
-      findsOneWidget,
-    );
-    final off = find.byKey(const Key('host-confirm-down'));
-    // Harm: the filled button under the words of the loss is the one that makes it real.
-    expect(tester.widget<OutlinedButton>(off).onPressed, isNotNull);
-    final keep = find.byKey(const Key('host-keep-identity-again'));
-    expect(tester.widget<FilledButton>(keep).onPressed, isNotNull);
-    expect(
-      find.descendant(of: keep, matching: find.text('Keep it in KeePassXC…')),
-      findsOneWidget,
-      reason: 'it was never kept',
-    );
-    final asked = commands.length;
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await World.settle(tester);
-    expect(picks, 2, reason: 'Enter asks for the file again');
-    expect(commands, hasLength(asked), reason: 'and takes nothing down');
-    picked = _file;
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await World.settle(tester);
-    terminals.single.endsWith(65);
-    await World.settle(tester);
-    await closeIt(tester);
-    expect(tester.widget<FilledButton>(off).onPressed, isNull, reason: 'a refusal still blocks');
-    picked = null;
-    await press(tester, find.byKey(const Key('host-keep-identity-again')));
-    await press(tester, off);
-    // Reading who holds an account runs first and again at the end; the one other run takes it off.
-    expect(commands.where((each) => each != commands.first), hasLength(1), reason: 'a tap takes it off');
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
   // Harm: closing the chooser of the offer is answered with a warning, or a window that went is taken for a choice.
   testWidgets('no file chosen says nothing at the offer, and a window gone meanwhile is no choice', (tester) async {
     await pump(tester);
@@ -400,37 +329,6 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     chosen.complete();
     expect(await keeping, isNull);
-  });
-
-  // Harm: with the file known the terminal never opens and Porelo can never be taken off, or a refusal sends the
-  // person to a vault this computer does not have.
-  testWidgets('before a take-down it goes to the known KeePassXC file, and a refusal names that place', (tester) async {
-    await pump(tester);
-    await runs.identityAnswered('orchard', file: _file);
-    openHostTakeDownDialog(
-      inside,
-      project: 'orchard',
-      machines: machinesNow,
-      settings: settings,
-      hostRuns: runs,
-      keepIdentity: identity.keep,
-      identityPlace: 'your KeePassXC file',
-      start: (_, _) async => HostProcess()..end(1),
-    ).ignore();
-    await World.settle(tester);
-    expect(tester.takeException(), isNull);
-    expect(terminals.single.command, containsAllInOrder(['keep-identity', '--keepassxc', _file]));
-    expect(find.textContaining('Keeping the identity of orchard in your KeePassXC file'), findsOneWidget);
-    terminals.single.endsWith(65);
-    await World.settle(tester);
-    await closeIt(tester);
-    expect(find.textContaining('The identity of orchard is not kept in your KeePassXC file:'), findsOneWidget);
-    expect(find.textContaining('Porelo-Vault'), findsNothing);
-    expect(find.textContaining("only once the identity is kept: the server's keys go with Porelo"), findsOneWidget);
-    expect(find.text('Keep it again…'), findsOneWidget, reason: 'an older entry is kept there');
-    final again = find.byKey(const Key('host-keep-identity-again'));
-    expect(tester.widget<TextButton>(again).onPressed, isNotNull);
-    await tester.pumpWidget(const SizedBox.shrink());
   });
 }
 

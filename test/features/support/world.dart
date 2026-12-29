@@ -29,6 +29,7 @@ import 'package:porelo_frontend/src/app/homeserver_forwards.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
 import 'package:porelo_frontend/src/app/host_keys.dart';
+import 'package:porelo_frontend/src/app/installation_run.dart' show StartEntry;
 import 'package:porelo_frontend/src/app/machine_setup.dart';
 import 'package:porelo_frontend/src/app/egress.dart';
 import 'package:porelo_frontend/src/app/agent_inventory.dart';
@@ -4480,6 +4481,9 @@ class World {
   /// The backend under test.
   static late FakeBackend backend;
 
+  /// What `known_hosts` holds, as the window asks it.
+  static late FakeHostKeys hostKeys;
+
   static final _planningSources = Expando<WindowPlanningSource>();
   static final _planningBackends = Expando<FleetBackend>();
 
@@ -4743,8 +4747,11 @@ class World {
   /// What `porelo` answers in it; the real one where null, which no test reaches.
   static RunHere? poreloHere;
 
-  /// Every login whose uid the interface asked, by where it is.
-  static final List<String> uidsAsked = <String>[];
+  /// Starts what runs on a machine as root or as its login there; until a test says otherwise nothing can start.
+  static StartEntry startAsRoot = _startsNothing;
+
+  static Future<Process> _startsNothing(List<String> command) async =>
+      throw ProcessException(command.first, command.sublist(1), 'No test starts a real program as root');
 
   /// What agents the machine has.
   static late AgentInventory inventory;
@@ -4771,10 +4778,7 @@ class World {
   static bool forwardsAnswer = true;
   static final forwardsClosed = <int>[];
 
-  /// What `known_hosts` holds, as the machine dialog sees it.
-  static late FakeHostKeys hostKeys;
-
-  /// Where a new machine's key goes, and what logging in to it as root answers.
+  /// Where a person's keys lie, and what running and storing on a machine answers.
   static late FakeMachineSetup setup;
 
   /// Whether a newer build has been installed underneath.
@@ -5190,10 +5194,10 @@ class World {
     stopsAsked.clear();
     stopFailsWith = null;
     loginUid = null;
-    uidsAsked.clear();
     poreloIsInstalledHere = poreloInstalled;
     World.distribution = distribution;
     World.poreloHere = poreloHere;
+    startAsRoot = _startsNothing;
     stopping = EmergencyStop();
     vault = Vault(keys: keys = MemoryDeviceKeyStore());
     newerVersion = NewerVersion(what: File('/tmp/porelo-not-a-build'));
@@ -5320,6 +5324,7 @@ class World {
           runGitHere: gitHere,
           thisComputer: () => here,
           poreloHere: poreloHere ?? runPorelo,
+          startAsRoot: (command) => startAsRoot(command),
           backups: backups,
           narrowing: narrowing,
           held: held,
@@ -5403,6 +5408,7 @@ class World {
           runGitHere: gitHere,
           thisComputer: () => here,
           poreloHere: poreloHere ?? runPorelo,
+          startAsRoot: (command) => startAsRoot(command),
           backups: backups,
           narrowing: narrowing,
           held: held,
@@ -5443,6 +5449,7 @@ class World {
           runGitHere: gitHere,
           thisComputer: () => here,
           poreloHere: poreloHere ?? runPorelo,
+          startAsRoot: (command) => startAsRoot(command),
           backups: backups,
           narrowing: narrowing,
           held: held,
@@ -5595,7 +5602,6 @@ class World {
 
   /// Chooses [words] — an option of whichever drop-down offers it, or else whatever says it.
   static Future<void> chooseWords(WidgetTester tester, String words) async {
-    if (fieldOffering(tester, words: words) == null) await _anAdministratorThere(tester);
     final field = fieldOffering(tester, words: words);
     if (field == null) {
       // Scrolled to first, as a person would: a tap below the fold misses without failing.
@@ -5607,23 +5613,6 @@ class World {
     }
     final choice = field.choices.firstWhere((each) => each.label == words);
     await _choose(tester, field.id, choice.id!);
-  }
-
-  /// Chooses the entry whose key is [choice] in whichever drop-down on screen offers it.
-  static Future<void> pick(WidgetTester tester, String choice) async {
-    if (fieldOffering(tester, id: choice) == null) await _anAdministratorThere(tester);
-    final field = fieldOffering(tester, id: choice);
-    expect(field, isNotNull, reason: 'nothing on screen offers $choice');
-    await _choose(tester, field!.id, Key(choice));
-  }
-
-  /// Answers the wizard's first question, where it asks and nothing answered it yet: an administrator,
-  /// to whom every way to reach a machine is offered. A scenario about one who is not says so.
-  static Future<void> _anAdministratorThere(WidgetTester tester) async {
-    final asked = find.byKey(const Key('machine-admin'));
-    if (asked.evaluate().isEmpty) return;
-    if (find.byKey(const Key('machine-kind-choice')).evaluate().isNotEmpty) return;
-    await choose(tester, 'machine-admin', 'machine-admin-yes');
   }
 
   /// Chooses the entry [choice] in the drop-down [field]: opened, then the entry pressed. The open
@@ -5687,15 +5676,6 @@ class World {
     await tester.ensureVisible(find.byKey(Key(key)));
     await tester.pump();
     await tester.tap(find.byKey(Key(key)));
-    await settle(tester);
-  }
-
-  /// Goes on to the machine wizard's second page when its first is still showing, so a step that
-  /// fills in where a machine is works whichever page a scenario left open.
-  static Future<void> onTheWizardsSecondPage(WidgetTester tester) async {
-    final next = find.byKey(const Key('wizard-next'));
-    if (next.evaluate().isEmpty) return;
-    await tester.tap(next);
     await settle(tester);
   }
 
@@ -5881,10 +5861,15 @@ class FakeHostKeys implements HostKeys {
     written.add(check.host);
     unknown.remove(check.destination);
   }
+
+  @override
+  Future<void> drop(HostKeyCheck check) async {
+    written.remove(check.host);
+    unknown.add(check.destination);
+  }
 }
 
-/// Preparing a new machine with the real `ssh-keygen`, into a home of its own, and a root login
-/// that does what the scenario says.
+/// Setting up a machine with the real local programs, in a home of its own, while nothing reaches a machine.
 class FakeMachineSetup extends MachineSetup {
   FakeMachineSetup(this.home) : super(home: home.path, run: _atOnce);
 
@@ -5919,18 +5904,6 @@ class FakeMachineSetup extends MachineSetup {
     return onTheMachine(command);
   }
 
-  /// What logging in as root answers, or null for a login that works.
-  String? rootLoginFails;
-
-  /// Every root login tried: the host, and the key it used.
-  final List<({String host, String key})> rootLogins = <({String host, String key})>[];
-
-  @override
-  Future<String?> loginAsRoot(String host, String keyFile) async {
-    rootLogins.add((host: host, key: keyFile));
-    return rootLoginFails;
-  }
-
   /// Every value stored on a machine: the command, and how long the value was — never the value.
   final List<({List<String> command, int length})> stored = <({List<String> command, int length})>[];
 
@@ -5943,108 +5916,17 @@ class FakeMachineSetup extends MachineSetup {
     return storingFails;
   }
 
-  /// Every script run as root, in order.
-  final List<String> asRootRan = <String>[];
-
-  /// What allowing the key for the work user says when it fails, or null when it works.
-  String? allowFails;
-
-  /// How the setup script's `--show` ends, and how running it ends.
-  int showEnds = 0;
-  int prepareEnds = 0;
-
-  /// What the setup script's `--list --json` prints.
-  String lists =
-      '{"packages": ['
-      '{"name": "porelo-agent-claude", "kind": "agent", "description": "Claude Code", '
-      '"installed": false, "version": "1.0.0~snapshot.12"}, '
-      '{"name": "porelo-agent-omp", "kind": "agent", "description": "oh-my-pi", '
-      '"installed": false, "version": ""}, '
-      '{"name": "porelo-message-transport-matrix", "kind": "transport", '
-      '"description": "Matrix transport", "installed": true, "version": "1.0.0"}, '
-      '{"name": "porelo-matrix-homeserver", "kind": "homeserver", '
-      '"description": "A Matrix homeserver on this machine", "installed": true, "version": "1.0.0"}]}';
-
-  /// What the setup script's `--show` prints.
-  String shows =
-      "The script shown has the SHA-256 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.\n"
-      "useradd --create-home agent\napt-get install -y porelo\nloginctl enable-linger agent";
-
-  @override
-  Future<ProcessResult> asRoot(String host, String keyFile, String script) async {
-    asRootRan.add(script);
-    if (script.contains('--list --json')) {
-      if (showEnds == 3) {
-        return ProcessResult(0, 3, '', 'This is Arch Linux, which this script does not know.');
-      }
-      return ProcessResult(0, 0, lists, lists.contains('[]') ? 'nothing yet - no package declares it' : '');
-    }
-    if (script.contains('--show')) {
-      return ProcessResult(
-        0,
-        showEnds,
-        showEnds == 3 ? '' : shows,
-        showEnds == 3 ? 'This is Arch Linux, which this script does not know.' : '',
-      );
-    }
-    if (script.contains('\nbash /root/porelo-setup.sh --user')) {
-      return ProcessResult(0, prepareEnds, 'agents exists\nporelo installed', '');
-    }
-    if (script.contains('authorized_keys') && allowFails != null) {
-      return ProcessResult(0, 1, '', allowFails!);
-    }
-    return ProcessResult(0, 0, '', '');
-  }
-
-  @override
-  Future<ProcessResult> asRootLive(
-    String host,
-    String keyFile,
-    String script,
-    void Function(String line) onLine,
-  ) async {
-    final hold = holdRoot;
-    if (hold != null) {
-      onLine('Reading package lists...');
-      await hold.future;
-    }
-    final result = await asRoot(host, keyFile, script);
-    for (final line in '${result.stdout}'.split('\n')) {
-      if (line.isNotEmpty) onLine(line);
-    }
-    return result;
-  }
-
-  /// Set to keep a root script running until it is completed.
-  Completer<void>? holdRoot;
-
-  /// What `porelo setup` says when it fails, or null when it works.
-  String? registeringFails;
-
-  /// What `porelo doctor` answers when it refuses, or null when it passes.
-  ProcessResult? doctorRefuses;
-
   /// Every command run as the work user.
   final List<String> asUserRan = <String>[];
-
-  /// Whether the package porelo-matrix-homeserver is installed, as its unit answers.
-  bool homeserverInstalled = true;
 
   @override
   Future<ProcessResult> asUser(String alias, String command) async {
     asUserRan.add(command);
-    return switch (command) {
-      'porelo setup' when registeringFails != null => ProcessResult(0, 1, '', registeringFails!),
-      'id -u' => ProcessResult(0, 0, '1001\n', ''),
-      'porelo doctor' => doctorRefuses ?? ProcessResult(0, 0, 'transports  OK  matrix\nready', ''),
-      'systemctl --user show porelo-matrix-homeserver -p LoadState --value' => ProcessResult(
-        0,
-        0,
-        homeserverInstalled ? 'loaded\n' : 'not-found\n',
-        '',
-      ),
-      _ => ProcessResult(0, 0, '', ''),
-    };
+    return ProcessResult(0, 0, switch (command) {
+      'id -u' => '1001\n',
+      'porelo doctor' => 'ready',
+      _ => '',
+    }, '');
   }
 }
 
@@ -6090,7 +5972,6 @@ class FakeTunnels extends Tunnels {
 
   @override
   Future<int?> loginUidAt(String host) async {
-    World.uidsAsked.add(host);
     return World.loginUid;
   }
 

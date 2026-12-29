@@ -108,8 +108,10 @@ List<Command> commandsFor({
   required void Function(VaultAct act) actOnTheVault,
   VoidCallback? askKeepResolved,
   VoidCallback? askReadyRelays,
-  required VoidCallback askTheWorkUser,
   required VoidCallback addAUser,
+  String? whyNoFurtherUser,
+  VoidCallback? addADrive,
+  String? whyNoDrive,
   VoidCallback? unlockWithThePassphrase,
   VoidCallback? makeTheVault,
 }) {
@@ -122,7 +124,7 @@ List<Command> commandsFor({
     // The title bar: machines, options, about. Everything else lives where it acts.
     Command(
       id: 'machines.add',
-      label: 'Watch another machine…',
+      label: 'Add a machine…',
       group: 'Machines',
       home: Home.appBar,
       run: watchAnotherMachine,
@@ -193,13 +195,6 @@ List<Command> commandsFor({
         unavailable: askReadyRelays == null ? 'options are unavailable here' : null,
       ),
     Command(
-      id: 'setup.workUser',
-      label: 'New machines run work as: ${settings.workUser}…',
-      group: 'Options',
-      home: Home.appBar,
-      run: askTheWorkUser,
-    ),
-    Command(
       id: 'refresh.all',
       label: 'Refresh every machine now',
       group: 'Machines',
@@ -251,6 +246,9 @@ List<Command> commandsFor({
       vault: vault,
       actOnTheVault: actOnTheVault,
       addAUser: addAUser,
+      whyNoFurtherUser: whyNoFurtherUser,
+      addADrive: addADrive,
+      whyNoDrive: whyNoDrive,
       unlockWithThePassphrase: unlockWithThePassphrase,
       makeTheVault: makeTheVault,
     ),

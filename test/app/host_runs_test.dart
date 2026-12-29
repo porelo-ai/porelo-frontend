@@ -896,6 +896,27 @@ void main() {
       await owner.keepingSettled;
     });
 
+    // Harm: a server is said to be kept that is not, or a vault that did not answer is taken for one that keeps it.
+    test('whether an identity is kept is read afresh, and not known where the vault does not say', () async {
+      await settings.rememberHostUp('orchard', given);
+      expect(await owner.keepsIdentityOf('orchard'), isFalse);
+      keeper.kept['orchard'] = _identity;
+      expect(await owner.keepsIdentityOf('orchard'), isNot(isTrue), reason: 'it may be of another server');
+      await owner.keepIdentity('orchard');
+      expect(await owner.keepsIdentityOf('orchard'), isTrue, reason: 'it was compared with the server now');
+      keeper.failure = const HostIdentityVaultShut();
+      expect(await owner.keepsIdentityOf('orchard'), isNull);
+      keeper
+        ..failure = null
+        ..keepFailure = const HostIdentityExists('orchard');
+      await owner.keepIdentity('orchard');
+      expect(await owner.keepsIdentityOf('orchard'), isFalse, reason: 'the one kept is of another server');
+      await owner.identityAnswered('orchard', file: '/home/anna/keys.kdbx');
+      expect(await owner.keepsIdentityOf('orchard'), isTrue, reason: 'KeePassXC keeps it');
+      await owner.identityGrew('orchard');
+      expect(await owner.keepsIdentityOf('orchard'), isFalse, reason: 'what KeePassXC keeps lacks the newer keys');
+    });
+
     // Harm: a second give-up starts while the first still waits for its result, or a host given up keeps its row
     // offering to keep an identity that is gone.
     test('a give-up running is said, and one that ended all gone leaves no keeping row', () async {

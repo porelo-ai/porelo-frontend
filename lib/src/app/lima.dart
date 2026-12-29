@@ -87,6 +87,9 @@ class Lima {
   final Duration _answersWithin;
   final RunHere? _run;
 
+  /// Runs a program of this Mac that is not Lima's own, as the one that says how much memory it has.
+  RunHere get beside => _run ?? runHere;
+
   /// Runs a program that may take long, as an installation.
   final RunLive live;
   final bool Function(String path) _isThere;

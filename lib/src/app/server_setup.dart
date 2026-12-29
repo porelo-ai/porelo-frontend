@@ -417,6 +417,14 @@ class ServerSetup extends ChangeNotifier {
     }
   }
 
+  /// Fetches the key, which counts as compared where [isKnown] says that this computer trusts exactly that one already.
+  Future<void> fetchKnownKey(Future<bool> Function(String address, String key) isKnown) async {
+    await fetchKey();
+    final (key, request, address) = (_key, _keyRequest, _address);
+    if (key == null || !await isKnown(address, key.key) || request != _keyRequest) return;
+    compared = true;
+  }
+
   /// Takes a pasted key and computes its fingerprint the same way.
   Future<void> pasteKey(String value) async {
     _dropKey();
@@ -472,6 +480,11 @@ class ServerSetup extends ChangeNotifier {
   }
 
   // ---- What it will run.
+
+  /// What the server was set up with before, as far as this computer knows it: the run started over, or the setup kept
+  /// for the machine chosen. Null for a new one, and for one another computer set up.
+  HostPreparationSettings? get chosenBefore =>
+      _startingOver?.record.preparationSettings ?? settings.hostUp(_name)?.preparationSettings;
 
   /// The choices.
   HostPreparationSettings get chosen => _choices;
@@ -621,6 +634,7 @@ class ServerSetup extends ChangeNotifier {
   String? get whyNotLogin {
     if (_runningBootstrap) return 'Running the bootstrap line on the server…';
     if (_tryingRoot) return 'Trying the root login…';
+    if (!_compared) return 'Compare the key first.';
     return switch (_root) {
       null => _bootstrapRun?.words ?? 'Run the bootstrap line on the server, then try the root login.',
       (state: RootLoginState.open, words: _) => null,

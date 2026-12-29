@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/forge_tokens.dart';
 import '../../app/host_token_sources.dart';
 import '../../app/session.dart';
-import '../server_setup_wizard.dart';
+import '../host_token_panel.dart';
 import '../tokens.dart';
 import '../unlock_terminal.dart';
 

@@ -154,7 +154,13 @@ class Settings extends ChangeNotifier {
 
   final SettingsStore _store;
 
-  late final _link = SettingsLink(write: _write, notify: notifyListeners, read: _store.read, loaded: () => _loaded);
+  late final _link = SettingsLink(
+    write: _write,
+    writeSurely: () => _write(surely: true),
+    notify: notifyListeners,
+    read: _store.read,
+    loaded: () => _loaded,
+  );
   late final _look = LookSettings(_link);
   late final _limits = LimitSettings(_link);
   late final _setup = SetupSettings(_link);
@@ -261,20 +267,14 @@ class Settings extends ChangeNotifier {
   /// Sets how many connections wait ready, 0 to 4, at once and for the next run; any other number is refused.
   Future<void> setReadyRelays(int count) => _limits.setReadyRelays(count);
 
-  /// The user a new machine runs work as, which the wizard asks Porelo's setup script to create.
-  String get workUser => _setup.workUser;
-
   /// Whether [name] can be a user on a Linux machine: what `useradd` accepts by default.
   static bool isUserName(String name) => SetupSettings.isUserName(name);
 
-  /// A machine setup the wizard started and did not finish, as `SetupRun` stores it, or null.
+  /// A machine setup the wizard started and did not finish, as `AddMachine.kept` gives it, or null.
   Map<String, Object?>? get setupDraft => _setup.setupDraft;
 
-  /// Keeps [draft] as the unfinished setup, or forgets it when null.
+  /// Keeps [draft] as the unfinished setup, or forgets it when null. Throws where it names a new run and is not on disk.
   Future<void> setSetupDraft(Map<String, Object?>? draft) => _setup.setSetupDraft(draft);
-
-  /// Sets the user new machines run work as, and keeps it for the next run.
-  Future<void> setWorkUser(String name) => _setup.setWorkUser(name);
 
   /// Reads what an earlier run stored. Safe to call before the first frame.
   Future<void> load() async {
@@ -485,9 +485,9 @@ class Settings extends ChangeNotifier {
   /// Whether the store itself holds [machine] as it is: a file store says nothing of a write that failed.
   Future<bool> holdsMachine(Machine machine) => _machines.holdsMachine(machine);
 
-  Future<void> _write() {
+  Future<void> _write({bool surely = false}) {
     final known = _known;
-    return _queued(() => _writeKnown(known));
+    return _queued(() => _writeKnown(known, surely: surely));
   }
 
   /// Runs [write] once every write asked for before has ended.

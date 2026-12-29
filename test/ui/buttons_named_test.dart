@@ -41,7 +41,7 @@ void main() {
       containsAll([
         'Stop everything on every machine',
         'Find a command (Ctrl+K)',
-        'Watch another machine…',
+        'Add a machine…',
         'Options',
         'About Porelo',
       ]),

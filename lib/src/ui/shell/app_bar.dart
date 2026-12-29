@@ -153,7 +153,7 @@ class ShellAppBar extends StatelessWidget implements PreferredSizeWidget {
           IconButton(tooltip: 'Find a command (Ctrl+K)', icon: const Icon(Icons.search), onPressed: onOpenFinder),
           IconButton(
             key: const Key('watch-another-machine'),
-            tooltip: 'Watch another machine…',
+            tooltip: 'Add a machine…',
             icon: const Icon(Icons.add_to_queue),
             onPressed: onAddMachine,
           ),
@@ -322,7 +322,7 @@ class BarOverflow extends StatelessWidget {
     },
     itemBuilder: (_) => [
       const PopupMenuItem(value: 'finder', child: Text('Find a command (Ctrl+K)')),
-      const PopupMenuItem(value: 'machines.add', child: Text('Watch another machine…')),
+      const PopupMenuItem(value: 'machines.add', child: Text('Add a machine…')),
       for (final command in commands)
         if (command.home == Home.appBar && command.group == 'Machines' && command.id != 'machines.add')
           PopupMenuItem(

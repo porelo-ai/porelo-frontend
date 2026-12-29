@@ -7,20 +7,10 @@ Feature: Raising and dropping the forward that reaches a machine
         And the app is running
         And I go to the work
 
-    Scenario: a machine is described by where it is, and the forward is raised here
-        When I start watching another machine
-        And I choose {'Connect over ssh for me'}
-        And I say it is called {'the build machine'}
-        And I say it is at {'user@build.example.test'}
-        And its socket there is {'/run/user/1001/porelo/porelod.sock'}
-        And I watch it
+    Scenario: a machine reached over ssh has its forward raised here
+        When the machine {'the build machine'} is added, reached over ssh as {'user@build.example.test'}
         Then the forward was raised for {'the build machine'}
         And the machine {'the build machine'} says the forward is raised here
-
-    Scenario: how it is reached is chosen, never assumed
-        When I open the machine dialog
-        And I say it is called {'the build machine'}
-        Then watching it is not offered yet
 
     Scenario: a machine whose socket is already forwarded has nothing raised for it
         When I watch another machine called {'elsewhere'}
@@ -29,23 +19,13 @@ Feature: Raising and dropping the forward that reaches a machine
 
     Scenario: a forward that cannot be raised says what the transport said
         Given raising a forward will fail with {'Host key verification failed.'}
-        When I start watching another machine
-        And I choose {'Connect over ssh for me'}
-        And I say it is called {'the build machine'}
-        And I say it is at {'user@build.example.test'}
-        And its socket there is {'/run/user/1001/porelo/porelod.sock'}
-        And I watch it
+        When the machine {'the build machine'} is added, reached over ssh as {'user@build.example.test'}
         Then the machine {'the build machine'} says {'This computer does not know user@build.example.test’s SSH host key yet, or it changed.'}
 
     # A machine that answered yesterday and does not today is usually a daemon nobody started.
     Scenario: a watched machine that is silent can be started from its menu, once somebody agrees
         Given nothing answers on that machine
-        When I start watching another machine
-        And I choose {'Connect over ssh for me'}
-        And I say it is called {'the build machine'}
-        And I say it is at {'user@build.example.test'}
-        And its socket there is {'/run/user/1001/porelo/porelod.sock'}
-        And I watch it
+        When the machine {'the build machine'} is added, reached over ssh as {'user@build.example.test'}
         And I switch to the machine {'the build machine'}
         And I ask to start Porelo on this machine
         Then nothing was started on that machine
@@ -56,12 +36,7 @@ Feature: Raising and dropping the forward that reaches a machine
 
     Scenario: a start nobody agreed to runs nothing
         Given nothing answers on that machine
-        When I start watching another machine
-        And I choose {'Connect over ssh for me'}
-        And I say it is called {'the build machine'}
-        And I say it is at {'user@build.example.test'}
-        And its socket there is {'/run/user/1001/porelo/porelod.sock'}
-        And I watch it
+        When the machine {'the build machine'} is added, reached over ssh as {'user@build.example.test'}
         And I switch to the machine {'the build machine'}
         And I ask to start Porelo on this machine
         And I do not agree to start it
@@ -69,13 +44,19 @@ Feature: Raising and dropping the forward that reaches a machine
         When the machine can answer again
         Then the machine {'the build machine'} answers again
 
+    # Harm: a start that failed is forgotten with the page it was asked on.
+    Scenario: a start that failed waits under what needs a person
+        Given nothing answers on that machine
+        And starting Porelo will fail with {'no porelod is installed there'}
+        When the machine {'the build machine'} is added, reached over ssh as {'user@build.example.test'}
+        And I switch to the machine {'the build machine'}
+        And I ask to start Porelo on this machine
+        And I agree to start it
+        And I go to what needs a person
+        Then a failed operation waits saying {'no porelod is installed there'}
+
     Scenario: a machine that answers is offered no start at all
-        When I start watching another machine
-        And I choose {'Connect over ssh for me'}
-        And I say it is called {'the build machine'}
-        And I say it is at {'user@build.example.test'}
-        And its socket there is {'/run/user/1001/porelo/porelod.sock'}
-        And I watch it
+        When the machine {'the build machine'} is added, reached over ssh as {'user@build.example.test'}
         And I switch to the machine {'the build machine'}
         And I open the command finder
         Then the command {'Start Porelo on this machine'} is unavailable because {'already answering'}
@@ -89,12 +70,7 @@ Feature: Raising and dropping the forward that reaches a machine
     # Stopping is the other half of starting: a console can do it, so the interface can too. Since the
     # tasks run on without their daemon, what it costs is the watching and the questions nobody answers.
     Scenario: a machine that answers can be stopped from its menu, told first what stopping costs
-        When I start watching another machine
-        And I choose {'Connect over ssh for me'}
-        And I say it is called {'the build machine'}
-        And I say it is at {'user@build.example.test'}
-        And its socket there is {'/run/user/1001/porelo/porelod.sock'}
-        And I watch it
+        When the machine {'the build machine'} is added, reached over ssh as {'user@build.example.test'}
         And I switch to the machine {'the build machine'}
         And I ask to stop Porelo on this machine
         Then it says {'What runs there goes on running'}
@@ -111,12 +87,7 @@ Feature: Raising and dropping the forward that reaches a machine
         Then the machine {'the build machine'} answers again
 
     Scenario: a stop nobody agreed to runs nothing
-        When I start watching another machine
-        And I choose {'Connect over ssh for me'}
-        And I say it is called {'the build machine'}
-        And I say it is at {'user@build.example.test'}
-        And its socket there is {'/run/user/1001/porelo/porelod.sock'}
-        And I watch it
+        When the machine {'the build machine'} is added, reached over ssh as {'user@build.example.test'}
         And I switch to the machine {'the build machine'}
         And I ask to stop Porelo on this machine
         And I do not agree to stop it
@@ -125,12 +96,7 @@ Feature: Raising and dropping the forward that reaches a machine
 
     Scenario: a machine that is not answering is offered no stop
         Given nothing answers on that machine
-        When I start watching another machine
-        And I choose {'Connect over ssh for me'}
-        And I say it is called {'the build machine'}
-        And I say it is at {'user@build.example.test'}
-        And its socket there is {'/run/user/1001/porelo/porelod.sock'}
-        And I watch it
+        When the machine {'the build machine'} is added, reached over ssh as {'user@build.example.test'}
         And I switch to the machine {'the build machine'}
         And I open the command finder
         Then the command {'Stop Porelo on this machine'} is unavailable because {'not answering'}
@@ -144,12 +110,7 @@ Feature: Raising and dropping the forward that reaches a machine
         Then the command {'Stop Porelo on this machine'} is unavailable because {'somebody else'}
 
     Scenario: closing the interface leaves no forward it raised still running
-        When I start watching another machine
-        And I choose {'Connect over ssh for me'}
-        And I say it is called {'the build machine'}
-        And I say it is at {'user@build.example.test'}
-        And its socket there is {'/run/user/1001/porelo/porelod.sock'}
-        And I watch it
+        When the machine {'the build machine'} is added, reached over ssh as {'user@build.example.test'}
         And I close the interface
         Then no forward this interface raised is still running
 
@@ -158,35 +119,19 @@ Feature: Raising and dropping the forward that reaches a machine
         And I close the interface
         Then nothing was torn down for {'elsewhere'}
 
-    Scenario: the socket on the other machine is asked for, never guessed
-        When I start watching another machine
-        And I choose {'Connect over ssh for me'}
-        Then its socket there is not filled in
-
-    # A person new to Porelo knows how they log in, not a uid: left empty, the machine is asked.
-    Scenario: a socket left empty is asked of the machine when it is watched, and the forward goes there
-        Given the account logs in as uid {1007}
-        When I start watching another machine
-        And I choose {'Connect over ssh for me'}
-        And I say it is called {'the build machine'}
-        And I say it is at {'user@build.example.test'}
-        And I watch it
-        Then the machine was asked who {'user@build.example.test'} logs in as
-        And the forward was raised through {'user@build.example.test'} to {'/run/user/1007/porelo/porelod.sock'}
-
-    # What setting a machine up wrote on this computer is offered for removal when it is forgotten, and
-    # only offered: the Host entry in exactly the form the wizard writes. A machine has no key of its own
+    # What adding a user to a machine wrote on this computer is offered for removal when it is forgotten, and
+    # only offered: the Host entry in exactly the form this window writes. A machine has no key of its own
     # any more; the person's one key stays.
-    Scenario: forgetting a machine the wizard set up offers its Host entry, and removes it not unasked
-        Given the wizard set up the machine {'build'}
+    Scenario: forgetting a machine offers the Host entry this window wrote for it, and removes it not unasked
+        Given the machine {'build'} is reached through a Host entry this window wrote
         And I switch to the machine {'build'}
         When I ask to forget this machine
         Then it says {'Also remove Host porelo-build from ~/.ssh/config'}
         When I forget it
         Then the ssh config still has the Host {'porelo-build'}
 
-    Scenario: forgetting a machine the wizard set up removes its Host entry when asked
-        Given the wizard set up the machine {'build'}
+    Scenario: forgetting a machine removes the Host entry this window wrote for it when asked
+        Given the machine {'build'} is reached through a Host entry this window wrote
         And I switch to the machine {'build'}
         When I ask to forget this machine
         And I also remove its Host entry
@@ -207,13 +152,13 @@ Feature: Raising and dropping the forward that reaches a machine
         Given the machine {'handmade'} is reached through a Host entry written by hand
         And I switch to the machine {'handmade'}
         When I ask to forget this machine
-        Then it says {'This interface stops watching it and takes down the tunnel it raised to it. Nothing on the machine changes: its Porelo, its work and its vault stay as they are, and Watch another machine… adds it again.'}
+        Then it says {'This interface stops watching it and takes down the tunnel it raised to it. Nothing on the machine changes: its Porelo, its work and its vault stay as they are, and Add a machine… adds it again.'}
         And the machine {'handmade'} is still watched
         When I forget it
         Then the machine {'handmade'} is no longer watched
 
     Scenario: a forward whose login is refused explains why beside the machine on the machines page
         Given raising a forward will fail with {'Permission denied (publickey).'}
-        When the wizard set up the machine {'build'}
+        When the machine {'build'} is reached through a Host entry this window wrote
         Then on the machines page {'build'} shows the refusal {'porelo-build accepted none of the keys your ssh agent offered'}
         And on the machines page {'build'} shows the refusal {'It would log in with ~/.ssh/porelo-build-agent'}
