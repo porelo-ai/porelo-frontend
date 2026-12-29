@@ -78,7 +78,7 @@ void main() {
                 for (final row in machineProjectRows(
                   machine: second,
                   machines: World.machines,
-                  view: null,
+                  organization: null,
                   onProject: (project) => opened.add((machine: second, project: project)),
                   projectCommands: (_) => const [],
                 ))

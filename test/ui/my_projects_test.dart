@@ -14,17 +14,20 @@ import '../support/said.dart';
 
 const _second = Machine(name: 'elsewhere', socketPath: '/unused');
 
-/// Project [name] as a machine lists it, [carried] for an organization or lying there on its own.
-Project _listed(String name, {bool carried = false, List<String> repositories = const ['app']}) => Project.from(
-  said(contract.Project.fromJson, {
-    'name': name,
-    'file': carried ? '' : '/srv/$name/project.yml',
-    'carried': carried,
-    'repositories': [
-      for (final each in repositories) {'name': each},
-    ],
-  }),
-);
+/// Project [name] as a machine lists it, [carried] for an organization or lying there on its own, its own repository at
+/// [address] where the machine names one.
+Project _listed(String name, {bool carried = false, List<String> repositories = const ['app'], String? address}) =>
+    Project.from(
+      said(contract.Project.fromJson, {
+        'name': name,
+        'file': carried ? '' : '/srv/$name/project.yml',
+        'carried': carried,
+        'repositories': [
+          if (address != null) {'name': name, 'own': true, 'upstream': address},
+          for (final each in repositories) {'name': each},
+        ],
+      }),
+    );
 
 /// The window at My projects, this computer holding [here] and, where given, a second machine holding [there].
 Future<void> _open(
@@ -110,7 +113,11 @@ void main() {
 
   // Harm: a person's own project is hidden, or shown as the organization's, for its name alone.
   testWidgets("an own project named as the organization's stands here, and the organization's there", (tester) async {
-    await _open(tester, here: [_listed('demo')], organization: FixtureOrganization(organizationFor('pat')));
+    await _open(
+      tester,
+      here: [_listed('demo', address: 'git@forge.example.org:pat/demo.git')],
+      organization: FixtureOrganization(organizationFor('pat')),
+    );
     expect(_rows(), {'$_here/demo'});
     await World.tapInView(tester, 'project $_here/demo');
     expect(find.byKey(ValueKey('own-project $_here/demo')), findsOneWidget);
@@ -119,16 +126,43 @@ void main() {
     expect(organizationProjectInList('demo'), findsOneWidget);
   });
 
-  // Harm: with the organization out of reach a person loses their own projects too, or its projects pass for theirs.
-  testWidgets('with the organization unreachable the own projects still stand here', (tester) async {
+  // Harm: a project the organization's machine never carried passes for the person's own, who then clears it.
+  testWidgets("the organization's project read on this computer is not the person's own", (tester) async {
+    await _open(
+      tester,
+      here: [_listed('demo', address: 'ssh://git@forge.example.org/acme/demo-project')],
+      organization: FixtureOrganization(organizationFor('pat')),
+    );
+    expect(_rows(), isEmpty);
+    _railCounts('0');
+    expect(find.text('No projects outside your organization.'), findsOneWidget);
+  });
+
+  // Harm: a machine that does not say where a project comes from makes the organization's pass for the person's own.
+  testWidgets('a project of an organization name without an address is named as not known', (tester) async {
+    await _open(tester, here: [_listed('demo')], organization: FixtureOrganization(organizationFor('pat')));
+    expect(_rows(), isEmpty);
+    expect(find.byKey(ValueKey('projects-not-known $_here/demo')), findsOneWidget);
+    expect(find.text('No projects outside your organization.'), findsNothing);
+  });
+
+  // Harm: with the organization never read its projects pass for the person's own, or theirs vanish without a word.
+  testWidgets('with the organization unreachable no project is called own, and each is named', (tester) async {
     await _open(
       tester,
       here: [_listed('notes'), _listed('demo', carried: true)],
       organization: FixtureOrganization(organizationFor('pat'))
         ..refuseReads = const OrganizationRefused('The organization could not be read.'),
     );
-    expect(_rows(), {'$_here/notes'});
-    _railCounts('1');
+    expect(_rows(), isEmpty);
+    expect(
+      find.descendant(
+        of: find.byKey(ValueKey('projects-not-known $_here/notes')),
+        matching: find.textContaining('the organization could not be read'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.descendant(of: find.byKey(const ValueKey('rail projects')), matching: find.text('0')), findsNothing);
   });
 
   // Harm: projects of a machine that is away are missing without a word, and read as lost.

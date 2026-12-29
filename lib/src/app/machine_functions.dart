@@ -291,6 +291,7 @@ const functionsOfCommands = <String, Set<String>>{
   'refresh.every': {},
   'repository.open': {},
   'repository.project': {},
+  'project.getHere': {},
   'project.putOnMachine': {},
   'project.takeOffMachine': {},
   'createOrganization': {},

@@ -2411,6 +2411,9 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
   /// How the next build ends.
   String theBuildEndsWith = 'PREPARED';
 
+  /// What a build that fails says.
+  String theBuildFailsWith = 'STEP 4/6: RUN apt-get install -y git returned 100';
+
   /// Every build asked for: the project, the depth, and whether it was a preview.
   final List<({String project, String? rebuild, bool preview})> builds =
       <({String project, String? rebuild, bool preview})>[];
@@ -2427,7 +2430,7 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
       image: theBuildEndsWith == 'PREPARED' ? 'porelo/checkout:latest' : '',
       // Read back rather than echoed: a depth the daemon did not recognize has to be visible.
       rebuild: rebuild ?? 'CACHED',
-      detail: theBuildEndsWith == 'FAILED' ? 'STEP 4/6: RUN apt-get install -y git returned 100' : '',
+      detail: theBuildEndsWith == 'FAILED' ? theBuildFailsWith : '',
     );
   }
 

@@ -5,6 +5,7 @@ import '../../app/host_runs.dart';
 import '../../app/identity.dart';
 import '../../app/machines.dart';
 import '../../app/organization_source.dart';
+import '../../app/project_getting.dart';
 import '../../app/settings.dart';
 import '../../app/shell_model.dart';
 import '../key_recovery_dialog.dart';
@@ -32,6 +33,8 @@ class OrganizationPages {
     required this.prepareMachine,
     required this.takeOff,
     required this.chooseTreePlace,
+    required this.getting,
+    required this.startHere,
   });
 
   /// What the pages remember.
@@ -79,6 +82,12 @@ class OrganizationPages {
   /// Goes to a place of the tree.
   final void Function(ShellPlace place, bool opened) chooseTreePlace;
 
+  /// Brings a project to this computer.
+  final ProjectGetting getting;
+
+  /// Starts work in a repository of a project on this computer.
+  final void Function(String project, String repository) startHere;
+
   /// The organization's people, projects, hosts and owners, [place] being shown.
   Widget page(
     Organization organization, {
@@ -105,5 +114,7 @@ class OrganizationPages {
     chooseTreePlace: chooseTreePlace,
     openMachine: (machine, from) => openPageMachine(machine, from: from),
     showHostOnMachines: showHostOnMachines,
+    getting: getting,
+    startHere: startHere,
   );
 }

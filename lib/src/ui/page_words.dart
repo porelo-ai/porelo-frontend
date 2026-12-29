@@ -114,9 +114,9 @@ const Map<String, PageWords> pageWords = {
     (
       title: "What is an organization's project?",
       words:
-          'One project of your organization: its repositories, each with the machine it is on, and its members with '
-          'their roles. A Project Admin changes them here, and a Machine Admin puts the project on a machine or takes '
-          'it off.',
+          'One project of your organization: its repositories, each with the machines it is on, your own computer among '
+          'them, and its members with their roles. Get the project on this machine to work on it here. A Project Admin '
+          'changes it, and a Machine Admin puts it on a machine of the organization or takes it off.',
     ),
   ],
   'organizations': [
@@ -131,8 +131,9 @@ const Map<String, PageWords> pageWords = {
     (
       title: "What is a project's page on a machine?",
       words:
-          'One project on this machine: which of its repositories are here, how main of each stands on the forge, '
-          'and which are not here. What can be done with it stands in its menu.',
+          'One project on this machine: which of its repositories are here, how each stands against the forge, and '
+          'which are not here. Your own computer copies a repository at the first start in it. What can be done with '
+          'the project stands in its menu.',
     ),
   ],
   'own-project': [

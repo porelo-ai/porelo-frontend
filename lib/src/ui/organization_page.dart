@@ -20,6 +20,7 @@ import '../client/models.dart' show defaultProject;
 import 'command_menu.dart';
 import 'identity_view.dart';
 import 'filtered_list_section.dart';
+import '../app/project_getting.dart';
 import '../app/settings.dart';
 import 'page_explanation.dart';
 import 'project_part_row.dart';
@@ -100,6 +101,8 @@ class OrganizationPage extends StatefulWidget {
     this.refresh = 0,
     required this.organization,
     this.onProject,
+    this.machinesOf,
+    this.getHere,
     this.onHost,
     this.connections,
     this.onGiveToken,
@@ -136,6 +139,12 @@ class OrganizationPage extends StatefulWidget {
 
   /// Opens a project's page.
   final void Function(String project)? onProject;
+
+  /// The machines a project lies on, the person's own among them; absent, those the organization names.
+  final List<String> Function(String project)? machinesOf;
+
+  /// How a project comes to this computer; null where that is not offered.
+  final GetProjectHere? Function(String project)? getHere;
 
   /// Opens a host's page for its host admin.
   final void Function(String host)? onHost;
@@ -566,7 +575,7 @@ class _OrganizationPageState extends State<OrganizationPage> {
       sorts: [
         SectionSort('Name', (row) => shown[row].name),
         SectionSort('State', (row) => _standingIn(view, shown[row])),
-        SectionSort('Machine', (row) => view.machinesOf(shown[row].name).join(' ')),
+        SectionSort('Machine', (row) => _machinesOf(view, shown[row].name).join(' ')),
       ],
       commands: [
         if (view.isOrganizationAdmin)
@@ -604,6 +613,9 @@ class _OrganizationPageState extends State<OrganizationPage> {
     );
   }
 
+  List<String> _machinesOf(OrganizationView view, String project) =>
+      widget.machinesOf?.call(project) ?? view.machinesOf(project);
+
   Future<void> _readProjectsAgain() async {
     await widget.organization.refresh();
     if (mounted) await widget.organization.countRepositories();
@@ -633,6 +645,7 @@ class _OrganizationPageState extends State<OrganizationPage> {
     final waits = projectWaits(view, widget.connections, project.name);
     final forge = organizationForgeName(view);
     final unopened = view.saysNoRepository(project);
+    final here = widget.getHere?.call(project.name);
     final carrying = [
       for (final host in hostsAdministeredBy(view))
         if (host.name == project.host || host.projects.contains(project.name)) host.name,
@@ -640,6 +653,16 @@ class _OrganizationPageState extends State<OrganizationPage> {
     final open = unopened || widget.onProject == null ? null : () => widget.onProject!(project.name);
     final actions = [
       if (open != null) _command('goToProject/${project.name}', 'Go to the project', open),
+      if (here != null)
+        _Action(
+          organizationCommand(
+            id: 'getHere/${project.name}',
+            label: getOnThisMachine,
+            run: here.get,
+            unavailable: here.busy ? 'It is on its way.' : here.whyNot,
+          ),
+          danger: false,
+        ),
       // It files what a checkout holds in the project's own repository, so that comes first.
       if (!unopened && (view.isOrganizationAdmin || (view.holdsRoles && project.admins.contains(view.me))))
         _command(
@@ -766,10 +789,11 @@ class _OrganizationPageState extends State<OrganizationPage> {
       key: ValueKey('organization-project-row ${project.name}'),
       icon: Icons.folder_outlined,
       title: project.name,
-      subtitle: _projectWords(view, project),
+      subtitle: _projectWords(view, project, _machinesOf(view, project.name)),
       chip: _standingIn(view, project),
       below: [
         for (final wait in waits) Text('${wait.host} ${waitingWords(wait.said, forge)}'),
+        if (here?.refused case final why?) Text(why, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         if (unopened) _noRepository(view, organization, project, show),
       ],
       menu: actions.isEmpty
@@ -1199,8 +1223,7 @@ _Tone _toneOf(CardStanding standing) => switch (standing) {
 };
 
 /// What a project has, who is in it and where it is, with why its number of repositories is not this moment's.
-String _projectWords(OrganizationView view, OrganizationProject project) {
-  final machines = view.machinesOf(project.name);
+String _projectWords(OrganizationView view, OrganizationProject project, List<String> machines) {
   final cause = project.repositoriesCause;
   return [
     if (project.repositories case final count?)

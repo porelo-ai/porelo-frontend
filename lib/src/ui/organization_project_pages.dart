@@ -7,6 +7,9 @@ import '../app/organization_source.dart';
 import '../app/repository_address.dart';
 import '../app/run_here.dart' show WorkspaceRefused;
 import '../app/run_porelo.dart' show asSentence;
+import '../app/project_getting.dart';
+import '../app/project_here.dart' show machineOfRepository;
+import '../app/project_origin.dart' show thisMachineWords;
 import '../app/settings.dart';
 import '../app/shown_address.dart' show addressInShort;
 import 'field_column.dart';
@@ -68,6 +71,10 @@ class OrganizationProjectPage extends StatefulWidget {
     required this.project,
     required this.onBack,
     this.path = const [],
+    this.machinesOf,
+    this.getHere,
+    this.getMissing,
+    this.onStartHere,
     this.connections,
     this.onGiveToken,
     this.settings,
@@ -86,6 +93,18 @@ class OrganizationProjectPage extends StatefulWidget {
 
   /// The organization.
   final Organization organization;
+
+  /// The machines a repository lies on, the person's own among them; absent, the one the organization names.
+  final List<String> Function(String repository)? machinesOf;
+
+  /// How the project comes to this computer; null where that is not offered.
+  final GetProjectHere? getHere;
+
+  /// How the repositories this computer lacks come to it; null where that is not offered.
+  final GetProjectHere? getMissing;
+
+  /// Starts work in a repository on this computer; null where it cannot from here.
+  final void Function(String repository)? onStartHere;
 
   /// How this computer reaches the machines, to follow one the project was just put on; null where it cannot.
   final HostConnections? connections;
@@ -277,6 +296,14 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
             if ((_unconfirmed || readRole == null ? listedRole : readRole) case final role?)
               Flexible(child: StateChip(_roleWords(role))),
           ],
+          action: switch (widget.getHere) {
+            final here? when view != null && view.opened => OutlinedButton(
+              key: const Key('project-get-here'),
+              onPressed: here.busy || here.whyNot != null ? null : here.get,
+              child: Text(here.busy ? 'Getting it…' : getOnThisMachine),
+            ),
+            _ => null,
+          },
           menu: commands.isEmpty
               ? null
               : CommandMenu(tooltip: 'What can be done with ${widget.project}', commands: commands),
@@ -285,6 +312,17 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
         ),
         if (widget.settings case final settings? when widget.explanation.isNotEmpty)
           PageExplanation(id: OrganizationProjectPage.explanationId, settings: settings, parts: widget.explanation),
+        if (widget.getHere?.whyNot case final why? when view != null && view.opened)
+          Text(why, key: const Key('project-get-here-why')),
+        if (widget.getMissing case final here? when view != null && view.opened) ...[
+          if (here.came case final words?) Text(words, key: const Key('project-came')),
+          if (here.refused case final why?)
+            Text(
+              why,
+              key: const Key('project-get-here-refused'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+        ],
         if (_problem case final problem?) _Problem(problem, onRetry: () => unawaited(_read())),
         if (_reading && _lastRead)
           Text('Reading ${widget.project} again…', key: const Key('organization-project-reading-again'))
@@ -482,8 +520,11 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
     );
   }
 
+  List<String> _machinesOf(ProjectView view, OrganizationView? organization, String repository) =>
+      widget.machinesOf?.call(repository) ?? [?organization?.machineOf(view.name, repository)];
+
   Widget _repository(ProjectView view, OrganizationView? organization, ProjectRepository repository, bool isAdmin) {
-    final machine = organization?.machineOf(view.name, repository.name);
+    final machines = _machinesOf(view, organization, repository.name);
     return ProjectPartRow(
       key: ValueKey('repository ${repository.name}'),
       icon: Icons.book_outlined,
@@ -494,10 +535,10 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
       },
       chip: organization == null
           ? null
-          : machine == null
+          : machines.isEmpty
           ? 'on no machine yet'
-          : 'on $machine',
-      tone: machine == null ? 'waiting' : null,
+          : 'on ${machines.join(' and ')}',
+      tone: machines.isEmpty ? 'waiting' : null,
       below: [
         if (repository.namesNoCentral)
           Text(
@@ -511,6 +552,9 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
       ],
       menu: CommandMenu(
         commands: [
+          if (widget.onStartHere != null && machines.contains(thisMachineWords))
+            repositoryStartCommand(repository: repository.name, onStart: widget.onStartHere),
+          if (!machines.contains(thisMachineWords)) ..._missingHere(view, organization, repository.name),
           if (!isAdmin) _reviewSaid(repository.review, repository: repository.name),
           if (isAdmin) ...[
             for (final policy in ['required', 'optional'])
@@ -554,6 +598,52 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
         tooltip: 'What can be done with ${repository.name}',
       ),
     );
+  }
+
+  /// What brings [repository] to this computer, and to a machine of the organization, where it is on neither.
+  List<Command> _missingHere(ProjectView view, OrganizationView? organization, String repository) {
+    final here = widget.getMissing;
+    if (here == null || organization == null) return const [];
+    final none = organization.hosts.isEmpty;
+    final alone =
+        view.repositories
+            .where((each) => !_machinesOf(view, organization, each.name).contains(thisMachineWords))
+            .length ==
+        1;
+    final placed = machineOfRepository(organization, view.name, repository) != null;
+    return [
+      Command(
+        id: 'organization.getHere/$repository',
+        label: getOnThisMachine,
+        detail: alone ? null : getsAllMissing,
+        group: 'Organization',
+        home: Home.organizationRow,
+        run: () => here.get([repository]),
+        unavailable: here.busy ? 'It is on its way.' : here.whyNot,
+      ),
+      if (none || !placed && hostsAdministeredBy(organization).isNotEmpty)
+        Command(
+          id: 'organization.putOnMachine/$repository',
+          label: 'Put it on a machine…',
+          group: 'Organization',
+          home: Home.organizationRow,
+          unavailable: none
+              ? '${organization.name} has no machine yet'
+              : widget.organization.busy
+              ? 'Another change is still being asked for.'
+              : null,
+          run: () => unawaited(
+            putProjectOnAMachine(
+              context,
+              organization: widget.organization,
+              project: view.name,
+              repository: repository,
+              connections: widget.connections,
+              onGiveToken: widget.onGiveToken,
+            ),
+          ),
+        ),
+    ];
   }
 
   Widget _members(ProjectView view, OrganizationView? organization, bool isAdmin) {

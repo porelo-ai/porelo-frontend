@@ -71,7 +71,7 @@ void main() {
               for (final row in machineProjectRows(
                 machine: machine,
                 machines: World.machines,
-                view: null,
+                organization: null,
                 onProject: (_) {},
                 projectCommands: (_) => const [],
                 takeOff: (project) => [

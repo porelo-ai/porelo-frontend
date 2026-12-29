@@ -9,7 +9,14 @@ import 'project_origin.dart';
 /// Which of a project's repositories lie on one machine, as far as the machine and the organization say it.
 class ProjectHere {
   /// Constructor taking the three parts, and whether the machine lists the project's repositories at all.
-  const ProjectHere({required this.here, required this.away, required this.unknown, required this.listed});
+  const ProjectHere({
+    required this.here,
+    required this.away,
+    required this.unknown,
+    required this.listed,
+    this.gone = const {},
+    this.asRead = false,
+  });
 
   /// Those on the machine.
   final List<Repository> here;
@@ -23,8 +30,17 @@ class ProjectHere {
   /// Whether the machine lists every repository named here: without it, how many there are is not known.
   final bool listed;
 
+  /// The names of those on the machine that the project does not name any more.
+  final Set<String> gone;
+
+  /// Whether the machine is a person's own, which knows the project as it was when the machine last read it.
+  final bool asRead;
+
+  /// How many of the project's repositories are on the machine.
+  int get count => here.length - gone.length;
+
   /// How many repositories the project has, where that is known.
-  int? get total => listed ? here.length + away.length + unknown.length : null;
+  int? get total => listed ? count + away.length + unknown.length : null;
 }
 
 /// The states in which a host says of a repository that it has not taken it.
@@ -34,7 +50,8 @@ const _notTaken = {'waiting', 'no-central', 'not-carried'};
 ///
 /// [said] is the host's own word on the project, null where it was not read, and [waits] whether the machine waits
 /// for something, as its token, before it takes more of it. What the machine says stands before what the organization
-/// planned for it.
+/// planned for it. [now] are the repositories the organization's project names now, null where they were not read: a
+/// person's own computer lists them as they were when it last read the project.
 ProjectHere projectHere({
   required Machine machine,
   required ProjectOnScreen project,
@@ -42,10 +59,25 @@ ProjectHere projectHere({
   required OrganizationView? view,
   HostProjectProgress? said,
   bool waits = false,
+  List<String>? now,
 }) {
   final states = project.project.repositoryStates;
   final all = workRepositoriesOf(project.name, states);
   final ofOrganization = origin == ProjectOrigin.organization && view != null;
+  if (ofOrganization && !isMachineOf(view, machine) && !project.project.carried) {
+    final has = {for (final each in all) each.name};
+    return ProjectHere(
+      here: all,
+      away: [
+        for (final name in now ?? const <String>[])
+          if (!has.contains(name)) Repository(name: name),
+      ],
+      unknown: const [],
+      listed: now != null && all.isNotEmpty,
+      gone: now == null ? const {} : has.difference(now.toSet()),
+      asRead: true,
+    );
+  }
   final named = <String>{
     if (ofOrganization)
       for (final host in view.hosts) ...?host.repositories[project.name],
@@ -73,8 +105,10 @@ ProjectHere projectHere({
       // A word of a later host says nothing this window can count.
       return row.state == 'taken' ? true : (_notTaken.contains(row.state) ? false : null);
     }
-    if (origin == ProjectOrigin.own || origin == ProjectOrigin.standing) return true;
+    if (const {ProjectOrigin.own, ProjectOrigin.standing, ProjectOrigin.notKnown}.contains(origin)) return true;
     if (!ofOrganization) return null;
+    // Carried by no machine the organization names: what it holds is not known.
+    if (!isMachineOf(view, machine)) return null;
     if (host?.carriesWhole(project.name) ?? false) return true;
     if (host?.repositories[project.name] case final some?) return some.contains(name);
     final on = machineOfRepository(view, project.name, name);

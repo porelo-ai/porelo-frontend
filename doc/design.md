@@ -742,8 +742,14 @@ asked first who the account is; one that is neither root nor in a group that may
 - **The numbers of repositories are read with `porelo org --repositories`** when the page is opened and on *Refresh*,
   since that asks each project's forge. A number that could not be read now stands with the time it was read and why it
   is not new; one never read says why, and is never shown as 0.
-- **A project's page names for each repository the machine it is on**, or that it is on none yet, from the
-  organization's word; a machine that carries the whole project counts for each of its repositories.
+- **A project's page names for each repository the machines it is on**, or that it is on none yet: *this machine*
+  first, where the person's own computer has it, then those the organization names, then the person's other machines the
+  window is connected to. A machine that carries the whole project counts for each of its repositories.
+- **A person who works in the project gets it on this machine from here**, on its page and in its row's menu, and on
+  its page the repositories still missing. This machine reads the project anew (`Prepare` as a dry run, so no image is
+  built) and its list afterwards says what came. A project is read whole, so one repository comes with every other one
+  missing. A refusal stands with the machine's words, and nothing is offered on a machine of the organization, whose
+  projects its Machine Admin puts there.
 
 ### Project page reads
 
@@ -758,6 +764,13 @@ asked first who the account is; one that is neither root nor in a group that may
   repositories that are here ("2 of its 4 repositories: api, web"), of the person's own that it is in no organization,
   of one whose organization this computer does not read exactly that. *Default* stands last, and the line under the
   title counts it apart.
+- **Whose a project is, is told by where it comes from**, never by its name alone: it is the organization's where the
+  machine's project file comes from the organization's address for it, and the person's own where it comes from
+  elsewhere. Where that cannot be told, because the organization or the project's address could not be read, *My
+  projects* names it below its list as not known, with the reason, and counts it nowhere.
+- **The person's own computer lists a project's repositories as it last read the project.** What the organization names
+  now and the computer lacks stands as missing, with what gets it; what the organization no longer names is marked so and
+  counted in no number. A repository is copied at the first start in it, which the page says until then.
 - **The project's page there lists the repositories on the machine**, each with how its main stands on the forge, in
   words, and its open pull requests; below them those that are not here, each with the machine it is on. One on no
   machine has *Put it here…* for the machine's Machine Admin alone, which opens the dialog of *Put it on a machine…*

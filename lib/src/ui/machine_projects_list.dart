@@ -17,17 +17,20 @@ import 'tokens.dart';
 import 'window_size.dart';
 
 /// What of a project of this [origin] is on the machine, as [here] knows it: never a count of what the
-/// machine does not say.
-String projectHereWords(ProjectOrigin origin, ProjectHere here) {
+/// machine does not say. [organization] is the name of the one this computer reads.
+String projectHereWords(ProjectOrigin origin, ProjectHere here, {String? organization}) {
   if (origin == ProjectOrigin.standing) return 'Always there, for work in no project';
   final whose = switch (origin) {
     ProjectOrigin.own => 'Your own, in no organization',
     ProjectOrigin.otherOrganization => 'Of an organization this computer does not read',
+    ProjectOrigin.notKnown => "Not known whether it is an organization's",
+    ProjectOrigin.organization when organization != null => 'Of $organization',
     _ => null,
   };
   final names = here.here.map((each) => each.name).join(', ');
   final unknown = here.unknown.map((each) => each.name).join(', ');
-  final words = switch ((here.here.length, here.total)) {
+  final words = switch ((here.count, here.total)) {
+    (final count, null) when here.asRead => '${counted(count, 'repository', 'repositories')}: $names',
     _ when here.here.isEmpty && (here.total == null || unknown.isNotEmpty) =>
       'which repositories are here is not known',
     (_, null) => 'here: $names; how many repositories it has is not known',
@@ -42,21 +45,23 @@ String projectHereWords(ProjectOrigin origin, ProjectHere here) {
 }
 
 /// The rows of the projects [machine] itself lists, from its last answer: the organization's, those of another one, the
-/// person's own, and Default last, each with its name. [heard] is the host's own word on a project. [takeOff] takes something of a project off the machine, after
+/// not known to be one's, the person's own, and Default last, each with its name. [heard] is the host's own word on a project. [takeOff] takes something of a project off the machine, after
 /// everything else its menu offers.
 List<({String name, Widget row})> machineProjectRows({
   required Machine machine,
   required Machines machines,
-  required OrganizationView? view,
+  required Organization? organization,
   required void Function(String project) onProject,
   required List<Command> Function(ProjectOnScreen project) projectCommands,
   HostProjectProgress? Function(ProjectOnScreen project)? heard,
   String? Function(ProjectOnScreen project)? waits,
   List<Command> Function(ProjectOnScreen project)? takeOff,
 }) {
+  final view = organization?.view;
   const order = [
     ProjectOrigin.organization,
     ProjectOrigin.otherOrganization,
+    ProjectOrigin.notKnown,
     ProjectOrigin.own,
     ProjectOrigin.standing,
   ];
@@ -64,7 +69,7 @@ List<({String name, Widget row})> machineProjectRows({
     for (final project in projectsOnMachine(machines, machine))
       // One that only a task names is none the machine carries.
       if (project.listed || project.name == defaultProject)
-        (project: project, origin: projectOrigin(machine, project, view)),
+        (project: project, origin: projectOrigin(machine, project, organization)),
   ];
   return [
     for (final origin in order)
@@ -82,6 +87,7 @@ List<({String name, Widget row})> machineProjectRows({
             commands: [...projectCommands(each.project), ...?takeOff?.call(each.project)],
             said: heard?.call(each.project),
             waits: waits?.call(each.project),
+            now: organization?.addressOf(each.project.name, ask: false)?.repositories,
           ),
         ),
   ];
@@ -96,6 +102,7 @@ Widget _row({
   required List<Command> commands,
   required HostProjectProgress? said,
   required String? waits,
+  required List<String>? now,
 }) {
   final standing = origin == ProjectOrigin.standing;
   final identity = '${machine.name}/${project.name}';
@@ -105,7 +112,16 @@ Widget _row({
     title: project.label,
     subtitle: projectHereWords(
       origin,
-      projectHere(machine: machine, project: project, origin: origin, view: view, said: said, waits: waits != null),
+      projectHere(
+        machine: machine,
+        project: project,
+        origin: origin,
+        view: view,
+        said: said,
+        waits: waits != null,
+        now: now,
+      ),
+      organization: view?.name,
     ),
     below: [if (waits != null) Text('The machine $waits')],
     onTap: onOpen,
@@ -171,7 +187,9 @@ class MachineProjectsList extends StatelessWidget {
           path: head.path,
           pathKey: head.pathKey,
           read: read,
-          subtitle: 'What ${machine.name} carries: ${counted(projects, 'project', 'projects')}$standing',
+          subtitle:
+              '${machine.hostCard == null ? 'On ${machine.name}' : 'What ${machine.name} carries'}: '
+              '${counted(projects, 'project', 'projects')}$standing',
           search: head.filter,
           staleRows: head.stale,
           beforeRows: head.notices,

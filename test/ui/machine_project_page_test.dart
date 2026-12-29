@@ -157,7 +157,7 @@ void main() {
     final rows = [for (final row in tester.widgetList<ProjectPartRow>(find.byType(ProjectPartRow))) row.title];
     expect(rows, ['shop', 'ledger', 'recipes', 'Default']);
     String line(String project) => _line(tester, find.byKey(ValueKey('project build/$project')));
-    expect(line('shop'), '2 of its 4 repositories: api, web');
+    expect(line('shop'), 'Of acme · 2 of its 4 repositories: api, web');
     expect(line('ledger'), startsWith('Of an organization this computer does not read'));
     expect(line('recipes'), startsWith('Your own, in no organization'));
 

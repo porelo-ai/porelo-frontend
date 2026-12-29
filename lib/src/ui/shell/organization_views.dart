@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../../app/host_runs.dart';
 import '../../app/machines.dart';
 import '../../app/organization_source.dart';
+import '../../app/project_origin.dart';
+import '../../app/project_getting.dart';
 import '../../app/settings.dart';
 import '../../app/shell_model.dart';
 import '../key_recovery_dialog.dart';
@@ -39,6 +41,8 @@ class OrganizationPageView extends StatelessWidget {
     required this.chooseTreePlace,
     required this.openMachine,
     required this.showHostOnMachines,
+    required this.getting,
+    required this.startHere,
     super.key,
   });
 
@@ -99,6 +103,12 @@ class OrganizationPageView extends StatelessWidget {
   /// Shows a host that no machine's card names, on the machines page, which the person comes back from to a place.
   final void Function(String host, ShellPlace from) showHostOnMachines;
 
+  /// Brings a project to this computer.
+  final ProjectGetting getting;
+
+  /// Starts work in a repository of a project on this computer.
+  final void Function(String project, String repository) startHere;
+
   ShellPlace _projects([String? project]) => ShellPlace(
     Section.organization,
     organization: organization.view?.name ?? place.organization,
@@ -117,8 +127,37 @@ class OrganizationPageView extends StatelessWidget {
     ),
   ];
 
+  // The machines first: which of them are watched changes too, and each one watched is then followed.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge(<Listenable?>[machines, organization, getting]),
+    builder: (context, _) => ListenableBuilder(
+      listenable: Listenable.merge(<Listenable?>[for (final machine in machines.all) machines.watching(machine)]),
+      builder: (context, _) => _page(),
+    ),
+  );
+
+  /// How [project] comes to this computer; null where that is not offered.
+  GetProjectHere? _getHere(String project, {bool missing = false}) {
+    final why = gettingHere(machines, organization, project, missing: missing);
+    final machine = thisMachine(machines);
+    if (why == null || machine == null) return null;
+    return (
+      whyNot: why.isEmpty ? null : why,
+      busy: getting.busy(machine, project),
+      refused: getting.refused(machine, project),
+      came: getting.came(machine, project),
+      get: ([missing = const []]) => unawaited(
+        getting.get(
+          machine,
+          project,
+          repositories: {...?organization.addressOf(project, ask: false)?.repositories, ...missing}.toList(),
+        ),
+      ),
+    );
+  }
+
+  Widget _page() {
     final project = place.project;
     if (project == null) return _section();
     void back() => chooseTreePlace(_projects(), false);
@@ -126,7 +165,11 @@ class OrganizationPageView extends StatelessWidget {
       key: ValueKey((project, refresh)),
       organization: organization,
       project: project,
+      machinesOf: (repository) => machinesWith(machines, organization, project, repository: repository),
       path: [..._path, (label: OrganizationSection.projects.label, go: back)],
+      getHere: _getHere(project),
+      getMissing: _getHere(project, missing: true),
+      onStartHere: (repository) => startHere(project, repository),
       connections: connections,
       onGiveToken: onGiveToken,
       onBack: back,
@@ -155,6 +198,8 @@ class OrganizationPageView extends StatelessWidget {
       takeOff: hostRuns.hostAccess == null ? null : takeOff,
       keys: keys,
       onProject: (name) => chooseTreePlace(_projects(name), false),
+      machinesOf: (project) => machinesWith(machines, organization, project),
+      getHere: _getHere,
       onHost: (host) {
         final machine = machines.all.where((machine) => machine.hostCard?.name == host).firstOrNull;
         if (machine != null) return openMachine(machine, place);

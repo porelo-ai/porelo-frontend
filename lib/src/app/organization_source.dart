@@ -594,10 +594,13 @@ class ListedProject {
 @immutable
 class KnownAddress {
   /// Keeps the address, or why there is none to show.
-  const KnownAddress({this.address, this.problem});
+  const KnownAddress({this.address, this.repositories, this.problem});
 
   /// The address of its project repository, absent where none is filed or none could be read.
   final String? address;
+
+  /// The repositories its file names now, absent where they could not be read.
+  final List<String>? repositories;
 
   /// Why it could not be read, in Porelo's words, where it could not.
   final String? problem;
@@ -2018,7 +2021,15 @@ class Organization extends ChangeNotifier {
 
   Future<void> _readAddress(String project, _Kept<KnownAddress> kept) => _keeping(kept, () async {
     try {
-      kept.value = KnownAddress(address: (await source.readProject(project)).address);
+      final read = await source.readProject(project);
+      final named = read.stale || read.repositoriesProblem != null || read.repositoriesCause != null
+          ? null
+          : [
+              for (final each in read.repositories)
+                // The repository that holds the project's file is none to work in, beside others.
+                if (read.repositories.length == 1 || each.address == null || each.address != read.address) each.name,
+            ];
+      kept.value = KnownAddress(address: read.address, repositories: named);
     } on OrganizationRefused catch (refused) {
       kept.value = KnownAddress(problem: refused.words);
     } on Exception {

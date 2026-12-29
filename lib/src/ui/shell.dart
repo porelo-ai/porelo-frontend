@@ -68,6 +68,7 @@ import '../app/default_sources.dart' show takeOutOfDefault;
 import '../app/machine_page_start.dart';
 import '../app/needs_you_acts.dart';
 import '../app/page_project.dart';
+import '../app/project_getting.dart';
 import '../app/project_origin.dart';
 import '../app/plan_chat.dart' show ChatRefused;
 import '../app/provider_import.dart';
@@ -853,7 +854,21 @@ class _ShellState extends State<Shell> {
         _commandBuilder.all().where((command) => command.id == 'host.prepare' && command.visible).firstOrNull,
     takeOff: (host) => _commandBuilder.takeOffCommand(host),
     chooseTreePlace: _treePlace.choose,
+    getting: _projectGetting,
+    startHere: _startOnThisMachine,
   );
+
+  /// Brings an organization's project to this computer without starting work.
+  late final ProjectGetting _projectGetting = ProjectGetting(widget.services.machines);
+
+  /// Starts work in [repository] of [project] on this computer, from a page that belongs to no machine.
+  void _startOnThisMachine(String project, String repository) {
+    final machine = thisMachine(widget.services.machines);
+    if (machine == null) return;
+    widget.services.machines.select(machine);
+    widget.services.machines.watching(machine)?.selectProject(project);
+    unawaited(_startForm.startWork(repository: repository));
+  }
 
   Future<void> _takeDown(Machine machine) =>
       _projectActs.takeDown(machine, openDialog: (_) => _machineWays.takeOff(machine));
@@ -2142,7 +2157,7 @@ class _ShellState extends State<Shell> {
       machine: machine,
       machines: widget.services.machines,
       onProject: (project) => _pageProject.open(machine, project, onMachine: true),
-      view: _organization?.view,
+      organization: _organization,
       projectCommands: (project) => _commandBuilder.pageProjectCommands(machine, project),
       heard: (project) => _hostTokenSteps.heardFrom(machine)?.of(project.name),
       waits: (project) => _hostTokenSteps.waitWords(machine, project.name),
@@ -2607,7 +2622,7 @@ class _ShellState extends State<Shell> {
     machines: widget.services.machines,
     shell: widget.services.shell,
     pageMachine: _pageMachine,
-    originOf: (machine, project) => projectOrigin(machine, project, _organization?.view),
+    originOf: (machine, project) => projectOrigin(machine, project, _organization),
     organization: () => _organization?.view?.name,
     goTo: (place) => _treePlace.choose(place, false),
   );
@@ -2764,6 +2779,7 @@ class _ShellState extends State<Shell> {
       openEgress: _openEgress,
       startWork: ({repository}) => _startForm.startWork(repository: repository),
       tryAgain: (machine, fleet) => _tryTheSectionAgain(machine, MachineSection.projects, fleet),
+      getting: _projectGetting,
       putHere: _putRepositoryHere,
     ),
     from: from,
@@ -2931,6 +2947,7 @@ class _ShellState extends State<Shell> {
     _wiring.dispose();
     widget.services.blocks?.levelRefusals.removeListener(_levelRefusalsChanged);
     widget.services.machines.removeListener(_followTheList);
+    _projectGetting.dispose();
     _optionsFocus.dispose();
     _firstChoiceFocus.dispose();
     _needsYouLead.dispose();

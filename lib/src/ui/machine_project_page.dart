@@ -7,6 +7,7 @@ import '../app/fleet_model.dart';
 import '../app/host_progress.dart';
 import '../app/machines.dart';
 import '../app/organization_source.dart';
+import '../app/project_getting.dart';
 import '../app/project_here.dart';
 import '../app/project_origin.dart';
 import '../app/settings.dart';
@@ -30,6 +31,16 @@ String mainBranchWords(CentralStanding? standing, String forge) => switch (stand
   CentralStanding(state: 'moved-on') => 'main on $forge has moved on',
   CentralStanding(state: 'no-central') || CentralStanding(state: 'cannot-say', why: 'local') => 'no central forge',
   _ => 'how main stands on $forge is not known',
+};
+
+/// How the copy of [repository] on a person's own computer stands against [forge], in words. Porelo copies a repository
+/// there at the first start in it, and compares its main with the forge only on a machine an organization uses.
+String copyWords(Repository repository, String forge) => switch (repository) {
+  Repository(mirror: '') => 'not copied yet',
+  Repository(behindReason: 'MEASURED', behind: 0) => 'copied, up to date with $forge',
+  Repository(behindReason: 'MEASURED', behind: 1) => 'copied, 1 commit behind $forge',
+  Repository(behindReason: 'MEASURED', :final behind) => 'copied, $behind commits behind $forge',
+  Repository(:final behindWords) => 'copied; ${behindWords[0].toLowerCase()}${behindWords.substring(1)}',
 };
 
 /// How one project stands on one machine: which of its repositories are there, and where the others are.
@@ -58,6 +69,10 @@ class MachineProjectPage extends StatelessWidget {
     required this.onStartProject,
     required this.putHere,
     required this.repositoryMenu,
+    this.readAgain,
+    this.readingAgain = false,
+    this.notReadAgain,
+    this.came,
     this.highlight,
     this.onShown,
     super.key,
@@ -129,6 +144,18 @@ class MachineProjectPage extends StatelessWidget {
   /// The menu of one repository.
   final List<Command> Function(Repository repository, OnTheMachine? held) repositoryMenu;
 
+  /// Has a person's own computer read the project anew from the organization, or null where that is not offered.
+  final VoidCallback? readAgain;
+
+  /// Whether it is reading it now.
+  final bool readingAgain;
+
+  /// Why it could not the last time, or null.
+  final String? notReadAgain;
+
+  /// What the last reading brought, or null.
+  final String? came;
+
   /// The command the finder went to.
   final String? highlight;
 
@@ -138,6 +165,9 @@ class MachineProjectPage extends StatelessWidget {
   bool get _answering => fleet?.reachability == Reachability.connected;
 
   bool get _isDefault => origin == ProjectOrigin.standing;
+
+  /// Whether no organization uses the machine, so nothing on it is compared with the central forge.
+  bool get _aPersonsOwn => machine.hostCard == null;
 
   OrganizationView? get _view => origin == ProjectOrigin.organization ? organization?.view : null;
 
@@ -171,8 +201,11 @@ class MachineProjectPage extends StatelessWidget {
           if (from.isNotEmpty) from,
           if (held?.central != null) mainBranchWords(held?.central, _forge),
           if (repository.behindReason.isNotEmpty) repository.behindWords,
-        ] else
+        ] else if (held?.central == null && _aPersonsOwn)
+          copyWords(repository, _forge)
+        else
           mainBranchWords(held?.central, _forge),
+        if (here.gone.contains(name)) 'no longer in the project',
         ?_openPullRequests(name),
       ].join(' · '),
       menu: CommandMenu(
@@ -195,6 +228,7 @@ class MachineProjectPage extends StatelessWidget {
     final lastKnown = view?.stale ?? false ? ' as last known' : '';
     final words = switch (elsewhere) {
       _ when view == null => 'Where it is, is not known',
+      final other? when here.asRead => 'On $other$lastKnown',
       final other? => 'On $other$lastKnown. A repository is on one machine at a time: take it off there first.',
       null when row?.state == 'no-central' => 'Not taken: it names no central address',
       null when planned => waits == null ? 'Not taken by ${machine.name} yet' : 'Not here yet: the machine $waits',
@@ -219,6 +253,24 @@ class MachineProjectPage extends StatelessWidget {
               child: const Text('Put it here…'),
             )
           : null,
+      menu: readAgain == null
+          ? null
+          : CommandMenu(
+              key: Key('repository-menu $name'),
+              enabled: _answering,
+              tooltip: 'What can be done with $name',
+              commands: [
+                Command(
+                  id: 'project.getHere/$name',
+                  label: getOnThisMachine,
+                  detail: here.away.length == 1 ? null : getsAllMissing,
+                  group: 'Repositories',
+                  home: Home.repositoryRow,
+                  run: readAgain!,
+                  unavailable: readingAgain ? 'It is on its way.' : null,
+                ),
+              ],
+            ),
       below: [if (offered && _answering && busy) const Text('Another change is still being asked for.')],
     );
   }
@@ -242,6 +294,8 @@ class MachineProjectPage extends StatelessWidget {
         ),
         if (origin == ProjectOrigin.otherOrganization)
           Text('Of an organization this computer does not read.', style: theme.textTheme.bodySmall),
+        if (whyOriginNotKnown(machine, project, organization) case final why?)
+          Text("Not known whether it is an organization's, since $why.", style: theme.textTheme.bodySmall),
         if (whole != null)
           InkWell(
             key: const Key('project-general-page'),
@@ -347,6 +401,11 @@ class MachineProjectPage extends StatelessWidget {
             padding: const EdgeInsets.only(top: Space.small),
             child: Align(alignment: AlignmentDirectional.centerStart, child: notice),
           ),
+        if (came case final words?)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.small),
+            child: Text(words, key: const Key('project-came')),
+          ),
         const SizedBox(height: Space.small),
         if (here.here.isNotEmpty || !_isDefault && here.unknown.isEmpty)
           ProjectPartsSection(
@@ -354,7 +413,9 @@ class MachineProjectPage extends StatelessWidget {
             title: _isDefault
                 ? 'Repositories (${here.here.length})'
                 : known
-                ? 'Repositories here (${here.here.length} of $total)'
+                ? 'Repositories here (${here.count} of $total)'
+                : here.asRead
+                ? 'Repositories here (${here.count})'
                 : 'Repositories here',
             rows: [for (final each in here.here) _onIt(each)],
             empty: known
@@ -371,6 +432,29 @@ class MachineProjectPage extends StatelessWidget {
           ProjectPartsSection(
             key: const Key('project-repositories-not-here'),
             title: 'Not on this machine (${here.away.length})',
+            action: readAgain == null
+                ? null
+                : OutlinedButton(
+                    key: const Key('project-read-again'),
+                    onPressed: _answering && !readingAgain ? readAgain : null,
+                    child: Text(
+                      readingAgain
+                          ? 'Getting ${here.away.length == 1 ? 'it' : 'them'}…'
+                          : getMissingOnThisMachine(here.away.length),
+                    ),
+                  ),
+            notes: [
+              if (here.asRead)
+                const Text(
+                  'This machine read the project before these were added. They come together: a project is read whole.',
+                ),
+              if (notReadAgain case final why?)
+                Text(
+                  why,
+                  key: const Key('project-not-read-again'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+            ],
             rows: [for (final each in here.away) _notOnIt(each)],
           ),
       ],

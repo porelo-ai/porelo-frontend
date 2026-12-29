@@ -8,7 +8,6 @@ import '../../app/host_runs.dart';
 import '../../app/machine_functions.dart' as functions;
 import '../../app/machines.dart';
 import '../../app/organization_source.dart';
-import '../../app/project_origin.dart';
 import '../../app/shell_model.dart';
 import '../block_shell.dart';
 import '../machines_page.dart';
@@ -200,7 +199,7 @@ class RailPanel extends StatelessWidget {
             listedMachines(services.machines)
                 .where((row) => !rows.preparations.any((run) => run.name == row.name))
                 .length,
-        projects: ownProjectsRead(services.machines) ? ownProjects(services.machines, organization?.view).length : null,
+        projects: ownProjectCount(services.machines, organization),
         forges: _forges(),
         machinesNotRead: _forgesNotRead(),
         width: width,

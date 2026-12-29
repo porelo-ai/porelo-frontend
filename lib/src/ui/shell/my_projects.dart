@@ -59,7 +59,7 @@ class MyProjectsPage extends StatelessWidget {
             ]),
             builder: (context, _) => ProjectsPage(
               machines: services.machines,
-              view: organization?.view,
+              organization: organization,
               onProject: onProject,
               menuFor: menuFor,
             ),
