@@ -8,6 +8,7 @@ import 'identity.dart' show mayHaveMade;
 import 'run_here.dart';
 import 'run_porelo.dart';
 import 'shown_text.dart';
+import 'window_log.dart' show windowLog;
 import '../wire/limit_factors.dart';
 
 /// How long a stale answer's check is waited for before the kept state is shown.
@@ -25,12 +26,15 @@ const _declined = 'host-key-declined';
 /// Porelo says goes to the person as it came; what it wrote on standard error does only where it refused without JSON.
 class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, CountsRepositories, FoundingChecks {
   /// Runs `porelo-client` through [run], and `porelo` for what the vault of this computer gives through [runVault].
-  PoreloOrganizationSource({RunHere? run, RunHere? runVault})
+  /// [clock] supplies the beginning and end of each command for tests.
+  PoreloOrganizationSource({RunHere? run, RunHere? runVault, DateTime Function()? clock})
     : _run = run ?? runPoreloClient,
-      _runVault = runVault ?? run ?? runPorelo;
+      _runVault = runVault ?? run ?? runPorelo,
+      _clock = clock ?? DateTime.now;
 
   final RunHere _run;
   final RunHere _runVault;
+  final DateTime Function() _clock;
 
   /// Prepares the local vault for an operation that needs the central forge's API token, at the adapter the person
   /// chose for that forge where they were asked.
@@ -61,12 +65,15 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Co
   /// How many organization reads were begun, so one that ends after a newer one leaves the cards as that one stood them.
   var _organizationReads = 0;
 
-  Future<Map<String, Object?>> _ask(List<String> arguments, {bool mayTrust = true, bool byTheVault = false}) async {
+  Future<Map<String, Object?>> _ask(
+    List<String> arguments, {
+    bool mayTrust = true,
+    bool byTheVault = false,
+    Duration? limit,
+  }) async {
     final Ran ran;
     try {
-      ran = byTheVault
-          ? await _runVault('porelo', [...arguments, '--json'])
-          : await _run(poreloClient, [...arguments, '--json']);
+      ran = await _runCommand(arguments, byTheVault: byTheVault, limit: limit);
     } on ProcessException {
       throw const OrganizationRefused(
         "Porelo's command line could not be started here, so nothing was asked.",
@@ -88,7 +95,9 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Co
         final host = hint?.group(1);
         if (host != null) {
           CoreCredentials.host(host);
-          if (await confirmForgeHost!(host)) return _ask(arguments, mayTrust: false, byTheVault: byTheVault);
+          if (await confirmForgeHost!(host)) {
+            return _ask(arguments, mayTrust: false, byTheVault: byTheVault, limit: limit);
+          }
           throw const OrganizationRefused(
             'The SSH host key was not trusted, so the request did not continue. Refresh asks again.',
             answered: false,
@@ -103,6 +112,183 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Co
       throw const OrganizationRefused('Porelo gave an answer that could not be read.', answered: false);
     }
     return answer;
+  }
+
+  Future<Ran> _runCommand(List<String> arguments, {required bool byTheVault, Duration? limit}) =>
+      _measured(arguments, () {
+        final running = byTheVault
+            ? _runVault('porelo', [...arguments, '--json'])
+            : _run(poreloClient, [...arguments, '--json']);
+        return limit == null ? running : running.timeout(limit);
+      }, (ran) => ran.code == 0 ? 'done' : 'refused ${_reasonWord(ran.out)}');
+
+  Future<ForgeTokenRun?> _runWithToken(List<String> arguments, AskForgeToken ask, {bool changes = false}) => _measured(
+    arguments,
+    () => ask(arguments, changes: changes),
+    (ran) => ran == null
+        ? null
+        : ran.code == 0
+        ? 'done'
+        : 'refused ${_reasonWord(ran.answer ?? '')}',
+  );
+
+  Future<T> _measured<T>(List<String> arguments, Future<T> Function() run, String? Function(T) outcome) async {
+    final began = _clock().toUtc();
+    final command = _commandWords([...arguments, '--json']);
+    String? ended = 'not started';
+    try {
+      final ran = await run();
+      ended = outcome(ran);
+      return ran;
+    } on TimeoutException {
+      ended = 'timed out';
+      rethrow;
+    } on PoreloNotStarted {
+      rethrow;
+    } on WorkspaceRefused {
+      ended = 'timed out';
+      rethrow;
+    } finally {
+      final milliseconds = _clock().toUtc().difference(began).inMilliseconds;
+      if (ended != null) {
+        windowLog.info(
+          'porelo $command began=${began.toIso8601String()} ms=$milliseconds $ended',
+          sent: 'A Porelo command ended.',
+        );
+      }
+    }
+  }
+
+  // Positional values are consumed before options, since even a known option word can be somebody's value.
+  static const _commandPositions = {
+    'org': 0,
+    'org create': 1,
+    'org person revoke': 1,
+    'org person replace': 1,
+    'org owner add': 1,
+    'org owner remove': 1,
+    'org admin add': 1,
+    'org admin remove': 1,
+    'org project add': 1,
+    'org project admin': 2,
+    'org project remove': 1,
+    'org host refresh': 1,
+    'org host add': 1,
+    'org host remove': 1,
+    'org host change': 1,
+    'org host admin add': 2,
+    'org host admin remove': 2,
+    'org host carry': 2,
+    'org host uncarry': 2,
+    'setup': 0,
+    'identity show': 0,
+    'identity keys': 0,
+    'identity create': 0,
+    'identity rotate': 0,
+    'project list': 0,
+    'project show': 1,
+    'project create-repository': 1,
+    // Review's variable number of values makes option parsing unsafe.
+    'project review': -1,
+    'project init': 1,
+    'project address': 2,
+    'project member add': 2,
+    'project member role': 3,
+    'project member remove': 2,
+    'project member lock': 2,
+    'project member unlock': 2,
+    'project repository add': 2,
+    'project repository change': 2,
+    'project repository remove': 2,
+  };
+
+  static const _switches = {
+    '--json',
+    '--refresh',
+    '--repositories',
+    '--replace',
+    '--check',
+    '--create-repository',
+    '--no-services',
+  };
+  static const _valuedOptions = {
+    '--organization',
+    '--forge-adapter',
+    '--login',
+    '--name',
+    '--email',
+    '--key',
+    '--card',
+    '--admin',
+    '--review',
+    '--address',
+    '--ssh-port',
+    '--host-key',
+    '--service',
+    '--repository',
+    '--project',
+    '--central',
+    '--upstream',
+    '--role',
+    '--base',
+    '--id',
+  };
+
+  static String _commandWords(List<String> arguments) {
+    final forms = _commandPositions.keys.where((form) {
+      final words = form.split(' ');
+      return arguments.length >= words.length &&
+          List.generate(words.length, (index) => arguments[index] == words[index]).every((same) => same);
+    }).toList()..sort((a, b) => b.length.compareTo(a.length));
+    if (forms.isEmpty) return '…';
+    final form = forms.first;
+    final words = form.split(' ');
+    final positions = _commandPositions[form]!;
+    var index = words.length;
+    if (positions < 0) return '$form … --json';
+    for (var position = 0; position < positions && index < arguments.length; position++, index++) {
+      words.add('…');
+    }
+    while (index < arguments.length) {
+      final option = arguments[index++];
+      if (_switches.contains(option)) {
+        words.add(option);
+      } else if (_valuedOptions.contains(option)) {
+        words.add(option);
+        if (index < arguments.length) {
+          words.add('…');
+          index++;
+        }
+      } else {
+        // An unknown form has unknown arity; nothing after it can safely be called an option.
+        words.add('…');
+        break;
+      }
+    }
+    return words.join(' ');
+  }
+
+  static const _reasonWords = {
+    'usage',
+    'cannot-say',
+    'unknown-host-key',
+    'forge-token-needed',
+    'no-token',
+    'several-forge-adapters',
+    'address-needs-ssh',
+    'by-hand',
+    'moved-on',
+    'exists',
+    'unavailable',
+    'refused-state',
+    'not-found',
+    'not-allowed',
+  };
+
+  static String _reasonWord(String answer) {
+    final reason = _object(answer)?['reason'];
+    // A reason is outside input too; a future or malformed one must never become a name or secret in the log.
+    return reason is String && _reasonWords.contains(reason) ? reason : '…';
   }
 
   /// The Organization Admins, null only where the answer holds none; any other form cannot be said, as it must not
@@ -204,7 +390,8 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Co
     // Asked once: what the token decided is kept, so the next read needs none. A read overtaken by a newer one leaves
     // the question to that one.
     if (read == _organizationReads && _needsAToken(answer) && mayAskForAToken) {
-      final run = await askForgeToken?.call(const ['org', '--refresh']);
+      final ask = askForgeToken;
+      final run = ask == null ? null : await _runWithToken(const ['org', '--refresh'], ask);
       if (run?.code == 0) {
         (answer, notChecked) = await _checkedAgain(['org'], await _ask(['org']));
       } else if (run != null) {
@@ -225,7 +412,8 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Co
     if (!_reading(() => _flag(kept, 'stale'))) return (kept, null);
     try {
       // A check left behind is ended by the command's own limit.
-      return (await _ask([...arguments, '--refresh']).timeout(serviceWait(refreshLimit)), null);
+      final limit = serviceWait(refreshLimit);
+      return (await _ask([...arguments, '--refresh'], limit: limit).timeout(limit), null);
     } on TimeoutException {
       return (kept, 'the check did not end within ${serviceWait(refreshLimit).inSeconds} seconds');
     } on OrganizationRefused catch (refused) {
@@ -732,7 +920,7 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Co
       if (refused.reason != forgeTokenNeeded || ask == null || !identical(ask, askForgeToken) || !mayAskForAToken) {
         rethrow;
       }
-      final run = await ask(command, changes: !setsUp);
+      final run = await _runWithToken(command, ask, changes: !setsUp);
       if (run == null) rethrow;
       if (run.code == 0) return;
       if (refusedWithTheToken(run) != null) {

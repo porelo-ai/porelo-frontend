@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/app/porelo_organization_source.dart';
 import 'package:porelo_frontend/src/app/run_here.dart';
+import 'package:porelo_frontend/src/app/run_porelo.dart' show PoreloNotStarted;
+import 'package:porelo_frontend/src/app/window_log.dart';
 
 /// The fields `porelo org --json` writes.
 const _org = {
@@ -118,6 +120,19 @@ const _project = {
   },
 };
 
+class _CommandLog extends WindowLog {
+  _CommandLog() : super.off();
+
+  final lines = <String>[];
+  final sent = <String?>[];
+
+  @override
+  void write(LogLevel at, String words, {String? machine, String? sent, Object? error}) {
+    lines.add(words);
+    this.sent.add(sent);
+  }
+}
+
 void main() {
   late List<List<String>> asked;
   late FutureOr<Ran> Function(List<String>) answer;
@@ -143,6 +158,224 @@ void main() {
     asked = [];
     answer = (_) => says(_org);
     source = PoreloOrganizationSource(run: run);
+  });
+
+  group('commands leave one safe ending line', () {
+    late _CommandLog log;
+    late WindowLog previous;
+    final began = DateTime.utc(2026, 11, 11, 9, 30, 5);
+
+    setUp(() {
+      previous = windowLog;
+      log = _CommandLog();
+      windowLog = log;
+      var tick = 0;
+      source = PoreloOrganizationSource(
+        run: run,
+        clock: () => began.add(Duration(milliseconds: 37 * tick++)),
+      );
+    });
+    tearDown(() => windowLog = previous);
+
+    test('a name, address or secret never reaches the log, even when it looks like a fixed option', () async {
+      answer = (_) => says(_project);
+      for (final name in ['private-project', '--refresh', '--json', 'https://example.org/private', 'ghp_private']) {
+        await source.readProject(name);
+      }
+      expect(log.lines, hasLength(5));
+      for (final line in log.lines) {
+        expect(line, startsWith('porelo project show … --json began='));
+        expect(line, contains(' ms=37 done'));
+        expect(line, isNot(contains('--refresh')));
+        for (final value in ['private-project', 'https://', 'example.org', 'ghp_private']) {
+          expect(line, isNot(contains(value)));
+        }
+      }
+      expect(log.lines.first, contains('began=2026-11-11T09:30:05.000Z'));
+      expect(log.sent, everyElement('A Porelo command ended.'));
+    });
+
+    test('option values cannot become option names in the log of a read or a change', () async {
+      answer = (_) => says({'needs': <Object?>[]});
+      await source.checkFounding('https://example.org/private', replace: true, forgeAdapter: 'git');
+      answer = (_) => says(_org);
+      await source.apply(
+        const OrganizationWrite(
+          change: OrganizationChange.addCard,
+          input: {
+            'login': '--refresh',
+            'name': '--repositories',
+            'email': 'private@example.org',
+            'key': '/private/key',
+          },
+          person: 'private-person',
+          base: '--check',
+          id: 'private-id',
+        ),
+      );
+      expect(log.lines, hasLength(2));
+      expect(log.lines.first, startsWith('porelo org create … --check --replace --forge-adapter … --json began='));
+      expect(
+        log.lines.last,
+        startsWith('porelo identity create --login … --name … --email … --key … --base … --id … --json began='),
+      );
+      for (final line in log.lines) {
+        for (final value in ['--refresh', '--repositories', 'private', 'example.org']) {
+          expect(line, isNot(contains(value)));
+        }
+      }
+      expect(log.sent, everyElement('A Porelo command ended.'));
+    });
+
+    test('a refusal logs only a known reason word and never its answer or standard error', () async {
+      for (final reason in ['cannot-say', 'https://example.org/private', 'ghp_private', 'cannot-say\nforged']) {
+        answer = (_) => (
+          code: 69,
+          out: jsonEncode({'reason': reason, 'words': 'private answer', 'entry': 'private entry'}),
+          err: 'private standard error',
+        );
+        await expectLater(source.read(), throwsA(isA<OrganizationRefused>()));
+      }
+      expect(log.lines, hasLength(4));
+      expect(log.lines.first, endsWith(' ms=37 refused cannot-say'));
+      for (final line in log.lines.skip(1)) {
+        expect(line, endsWith(' ms=37 refused …'));
+      }
+      for (final line in log.lines) {
+        for (final value in ['private', 'example.org', 'ghp_', 'forged', '\n']) {
+          expect(line, isNot(contains(value)));
+        }
+      }
+      expect(log.sent, everyElement('A Porelo command ended.'));
+    });
+
+    test('a command that throws or times out never loses its ending line', () async {
+      for (final (error, end) in [
+        (const ProcessException('porelo', [], 'private failure'), 'not started'),
+        (const PoreloNotStarted('private failure'), 'not started'),
+        (const WorkspaceRefused('private timeout'), 'timed out'),
+        (TimeoutException('private timeout'), 'timed out'),
+        (StateError('private failure'), 'not started'),
+      ]) {
+        answer = (_) => throw error;
+        await expectLater(source.read(), throwsA(isA<Object>()));
+        expect(log.lines.last, endsWith(' ms=37 $end'));
+      }
+      expect(log.lines, hasLength(5));
+      expect(log.lines, everyElement(isNot(contains('private'))));
+      expect(log.sent, everyElement('A Porelo command ended.'));
+    });
+
+    test('a refresh timeout leaves its line at once and a later answer never adds a second line', () async {
+      final oldLimit = refreshLimit;
+      addTearDown(() => refreshLimit = oldLimit);
+      refreshLimit = Duration.zero;
+      final late = Completer<Ran>();
+      answer = (arguments) => arguments.contains('--refresh') ? late.future : says({..._org, 'stale': true});
+      await source.read();
+      expect(log.lines, hasLength(2));
+      expect(log.lines.last, startsWith('porelo org --refresh --json began='));
+      expect(log.lines.last, endsWith(' ms=37 timed out'));
+      late.complete(says(_org));
+      await pumpEventQueue();
+      expect(log.lines, hasLength(2));
+    });
+
+    test('a pending host-key confirmation cannot leave a refresh running past its limit', () async {
+      final oldLimit = refreshLimit;
+      addTearDown(() => refreshLimit = oldLimit);
+      refreshLimit = Duration.zero;
+      final trust = Completer<bool>();
+      source.confirmForgeHost = (_) => trust.future;
+      answer = (arguments) => arguments.contains('--refresh')
+          ? (
+              code: 70,
+              out: jsonEncode({
+                'reason': 'unknown-host-key',
+                'words': "Run 'porelo credentials trust-host forge.example.org' to trust it.",
+              }),
+              err: '',
+            )
+          : says({..._org, 'stale': true});
+      final view = await source.read();
+      expect(view.stale, isTrue);
+      expect(view.staleWhy?.words, contains('did not end within'));
+      expect(log.lines, hasLength(2));
+      expect(log.lines.last, endsWith(' ms=37 refused unknown-host-key'));
+      trust.complete(false);
+      await pumpEventQueue();
+      expect(log.lines, hasLength(2));
+    });
+
+    test('a command retried with a token never loses its safe line, even when it throws', () async {
+      const write = OrganizationWrite(
+        change: OrganizationChange.changeCard,
+        input: {'key': 'private-key'},
+        person: 'private-person',
+        base: 'private-base',
+        id: 'private-id',
+      );
+      answer = (_) => (code: 77, out: '{"reason":"forge-token-needed","words":"private answer"}', err: '');
+      source.askForgeToken = (arguments, {changes = false}) async => (code: 0, answer: 'private answer');
+      await source.apply(write);
+      expect(log.lines, hasLength(2));
+      expect(log.lines.last, endsWith(' ms=37 done'));
+      source.askForgeToken = (arguments, {changes = false}) async => throw TimeoutException('private timeout');
+      await expectLater(source.apply(write), throwsA(isA<TimeoutException>()));
+      expect(log.lines, hasLength(4));
+      expect(log.lines.last, endsWith(' ms=37 timed out'));
+      source.askForgeToken = (arguments, {changes = false}) async => null;
+      await expectLater(source.apply(write), throwsA(isA<OrganizationRefused>()));
+      expect(log.lines, hasLength(5), reason: 'no command ran when the terminal was not opened');
+      for (final line in log.lines) {
+        expect(line, startsWith('porelo identity rotate --key … --base … --id … --json began='));
+        expect(line, isNot(contains('private')));
+      }
+      expect(log.sent, everyElement('A Porelo command ended.'));
+    });
+
+    test('a read retried with a token leaves one safe line for the terminal command too', () async {
+      var terminalRan = false;
+      answer = (_) => says(
+        terminalRan
+            ? _org
+            : {
+                ..._org,
+                'stale': true,
+                'stale_why': {'cause': 'forge-token-needed'},
+              },
+      );
+      source.askForgeToken = (arguments, {changes = false}) async {
+        terminalRan = true;
+        return (code: 0, answer: null);
+      };
+      await source.read();
+      expect(log.lines, hasLength(4));
+      expect(log.lines[2], startsWith('porelo org --refresh --json began='));
+      expect(log.lines[2], endsWith(' ms=37 done'));
+      expect(log.sent, everyElement('A Porelo command ended.'));
+    });
+
+    test('a host-key retry records each command once without the host or refusal words', () async {
+      var calls = 0;
+      source.confirmForgeHost = (_) async => true;
+      answer = (_) => calls++ == 0
+          ? (
+              code: 70,
+              out: jsonEncode({
+                'reason': 'unknown-host-key',
+                'words': "Run 'porelo credentials trust-host forge.example.org' to trust it.",
+              }),
+              err: 'private standard error',
+            )
+          : says(_org);
+      await source.read();
+      expect(log.lines, hasLength(2));
+      expect(log.lines.first, endsWith(' ms=37 refused unknown-host-key'));
+      expect(log.lines.last, endsWith(' ms=37 done'));
+      expect(log.lines, everyElement(isNot(contains('forge.example.org'))));
+      expect(log.sent, everyElement('A Porelo command ended.'));
+    });
   });
 
   // Harm: a number nobody could read reads as none, or a kept one as new.

@@ -1144,6 +1144,14 @@ still show that of a machine forgotten since.
   in UTC, its level, the machine where there is one, and its words, never a credential's value. Past 10 MB a new file
   is started and three older ones are kept. A folder that cannot be written is said once on standard error, and the
   window goes on without its log.
+- **Every command for an organization, a project or its repositories leaves one INFO line**, for reads and changes:
+  the fixed command words and option names, when it began in UTC, milliseconds elapsed and whether it was done,
+  refused with a known reason word, timed out or not started. Values, addresses, answers and standard error never go
+  into this line. Known command forms consume positional and option values even when a value looks like an option;
+  an unknown form or reason reads `…`. A collector gets only *A Porelo command ended.* A refresh that times out leaves
+  its one line then; its later answer adds no second line. The whole refresh keeps its deadline while host-key
+  confirmation waits too. A command rerun in the forge-token terminal is measured at the same place; no terminal run
+  means no command line. The source takes a clock for tests.
 - **Its words stay on this computer.** Each place that logs names a sentence of its own with nothing put into it, and
   that alone goes to a collector (*Traces*); a line written while a trace runs ends with the trace's id, which leads
   from the collector to the line.
