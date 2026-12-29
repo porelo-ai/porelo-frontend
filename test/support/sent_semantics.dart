@@ -96,6 +96,10 @@ extension SentToTheEngine on WidgetTester {
   bool sentAsUsable(String label) =>
       (binding as SentSemantics).sentNodes.singleWhere((node) => node.label == label).flags.isEnabled != Tristate.none;
 
+  /// The names of the buttons sent.
+  Iterable<String> get sentButtons =>
+      (binding as SentSemantics).sentNodes.where((node) => node.flags.isButton).map((node) => node.label);
+
   /// Every name sent.
   Iterable<String> get sentNames => (binding as SentSemantics).sentNodes.map((node) => node.label);
 }

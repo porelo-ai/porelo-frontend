@@ -279,48 +279,65 @@ class _CommandMenuState extends State<CommandMenu> {
 
     return MediaQuery(
       data: keptOffTheEdges(MediaQuery.of(context)),
-      child: MenuAnchor(
-        controller: _controller,
-        consumeOutsideTap: true,
-        crossAxisUnconstrained: false,
-        childFocusNode: _button,
-        onOpen: _onOpen,
-        onClose: _onClose,
-        menuChildren: [
-          for (final (name, commands) in commandMenuLayout(_shown()))
-            if (name == null)
-              entry(commands.single, focusNode: firstOf(focusable: commands.single.available))
-            else
-              _submenu(
-                context,
-                name,
-                commands,
-                controller: _submenus.putIfAbsent(name, MenuController.new),
-                focusNode: firstOf(focusable: true),
-                entries: [for (final command in commands) entry(command)],
+      child: MenuReadOut(
+        child: MenuAnchor(
+          controller: _controller,
+          consumeOutsideTap: true,
+          crossAxisUnconstrained: false,
+          childFocusNode: _button,
+          onOpen: _onOpen,
+          onClose: _onClose,
+          menuChildren: [
+            for (final (name, commands) in commandMenuLayout(_shown()))
+              if (name == null)
+                entry(commands.single, focusNode: firstOf(focusable: commands.single.available))
+              else
+                _submenu(
+                  context,
+                  name,
+                  commands,
+                  controller: _submenus.putIfAbsent(name, MenuController.new),
+                  focusNode: firstOf(focusable: true),
+                  entries: [for (final command in commands) entry(command)],
+                ),
+          ],
+          builder: (context, controller, _) => Listener(
+            key: _anchor,
+            onPointerDown: (_) => _byPointer = true,
+            // The press's tap, which opens the menu, runs right after its release; a press that opens nothing leaves no
+            // mark for the keyboard's next opening.
+            onPointerUp: (_) => scheduleMicrotask(() => _byPointer = false),
+            onPointerCancel: (_) => _byPointer = false,
+            // Whoever opened it, the arrows lead from the button into the open menu, never to the page behind it.
+            child: Actions(
+              actions: {DirectionalFocusIntent: _IntoTheMenu(this)},
+              child: IconButton(
+                focusNode: _button,
+                tooltip: widget.tooltip,
+                icon: const Icon(Icons.more_vert, size: Sizes.rowIcon),
+                onPressed: widget.enabled ? _toggle : null,
               ),
-        ],
-        builder: (context, controller, _) => Listener(
-          key: _anchor,
-          onPointerDown: (_) => _byPointer = true,
-          // The press's tap, which opens the menu, runs right after its release; a press that opens nothing leaves no
-          // mark for the keyboard's next opening.
-          onPointerUp: (_) => scheduleMicrotask(() => _byPointer = false),
-          onPointerCancel: (_) => _byPointer = false,
-          // Whoever opened it, the arrows lead from the button into the open menu, never to the page behind it.
-          child: Actions(
-            actions: {DirectionalFocusIntent: _IntoTheMenu(this)},
-            child: IconButton(
-              focusNode: _button,
-              tooltip: widget.tooltip,
-              icon: const Icon(Icons.more_vert, size: Sizes.rowIcon),
-              onPressed: widget.enabled ? _toggle : null,
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// Hands on to a screen reader what [child] opens over the page.
+///
+/// Flutter hangs what is open on a mark at the place it was opened from. The marks of several such places in one list
+/// run together into one, and what the others open is then left out. In a node of its own each place keeps its mark.
+class MenuReadOut extends StatelessWidget {
+  /// Constructor taking what opens something over the page.
+  const MenuReadOut({required this.child, super.key});
+
+  /// The menu or the list to choose from, with the button that opens it.
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(container: true, child: child);
 }
 
 /// [window] with a strip along each edge that a menu keeps clear of: Flutter pushes a menu flush against the edge, where
@@ -401,22 +418,26 @@ Widget _entry(
     onPressed: command.available ? onPressed : null,
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: Sizes.menuEntry),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: Space.tight),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              command.label,
-              style: command.danger && command.available ? TextStyle(color: theme.colorScheme.error) : null,
-            ),
-            if (command.detail case final detail? when command.available)
-              Text(detail, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-            if (command.unavailable case final reason?)
-              // Without a color of its own, so it is drawn as grey as the entry it explains.
-              Text('Unavailable: $reason', style: TextStyle(fontSize: theme.textTheme.bodySmall?.fontSize)),
-          ],
+      child: Semantics(
+        // Flutter hands an entry on as a mere text.
+        button: true,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: Space.tight),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                command.label,
+                style: command.danger && command.available ? TextStyle(color: theme.colorScheme.error) : null,
+              ),
+              if (command.detail case final detail? when command.available)
+                Text(detail, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+              if (command.unavailable case final reason?)
+                // Without a color of its own, so it is drawn as grey as the entry it explains.
+                Text('Unavailable: $reason', style: TextStyle(fontSize: theme.textTheme.bodySmall?.fontSize)),
+            ],
+          ),
         ),
       ),
     ),
@@ -439,6 +460,6 @@ Widget _submenu(
     focusNode: focusNode,
     style: grey ? SubmenuButton.styleFrom(foregroundColor: Theme.of(context).disabledColor) : null,
     menuChildren: entries,
-    child: Semantics(hint: grey ? _allUnavailable : null, child: Text(name)),
+    child: Semantics(button: true, hint: grey ? _allUnavailable : null, child: Text(name)),
   );
 }

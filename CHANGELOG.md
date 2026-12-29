@@ -260,6 +260,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A screen reader is given every entry of an open menu and of its submenus as a button with its name, a locked one with its reason. In a list only the first row's menu reached it, and its entries were read as mere texts.
 - *Try again* on a page of a machine that does not answer connects to it anew; it only read again over the lost connection, so the page went on saying that the machine does not answer.
 - A message the filter refused or held stays under *Needs you*, and is counted there, until you decide on it or it no longer waits on its machine. Opening it, or *Leave it for now*, no longer moves it to *Recently resolved*.
 - *Installation* says of gVisor what it does for a task and that it is chosen in the project, and names its limit to projects of the class offline as one.

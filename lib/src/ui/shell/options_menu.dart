@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderProxyBox;
 
 import '../../app/commands.dart';
-import '../command_menu.dart' show keptOffTheEdges;
+import '../command_menu.dart' show MenuReadOut, keptOffTheEdges;
 import '../../app/settings.dart';
 import '../tokens.dart';
 
@@ -149,7 +149,12 @@ class _OptionsMenuState extends State<OptionsMenu> {
       leadingIcon: mark == null ? null : Icon(mark ? Icons.check : null),
       trailingIcon: on ? const Icon(Icons.check) : null,
       onPressed: command.available ? command.run : null,
-      child: Text(label),
+      // Flutter hands an entry on as a mere text.
+      child: Semantics(
+        button: true,
+        hint: command.available ? null : 'Unavailable: ${command.unavailable}',
+        child: Text(label),
+      ),
     );
     String after(Command command) {
       final at = command.label.indexOf(': ');
@@ -165,12 +170,15 @@ class _OptionsMenuState extends State<OptionsMenu> {
       child: _NoWidthOfItsOwn(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: Space.tight),
-          child: Text(after(command)),
+          child: Semantics(button: true, child: Text(after(command))),
         ),
       ),
     );
 
-    Widget submenu(String name, List<Widget> children) => SubmenuButton(menuChildren: children, child: Text(name));
+    Widget submenu(String name, List<Widget> children) => SubmenuButton(
+      menuChildren: children,
+      child: Semantics(button: true, child: Text(name)),
+    );
     String fileOf(Command command) => logFileWords(command);
 
     final appearance = options.where((command) => startsWith(command, 'appearance.')).toList();
@@ -182,38 +190,40 @@ class _OptionsMenuState extends State<OptionsMenu> {
 
     return MediaQuery(
       data: keptOffTheEdges(MediaQuery.of(context)),
-      child: MenuAnchor(
-        menuChildren: [
-          ZoomRow(settings: widget.settings, focus: widget.firstChoiceFocus),
-          if (appearance.isNotEmpty)
-            submenu('Appearance', [for (final c in appearance) entry(c, after(c), mark: c.checked ?? false)]),
-          if (refresh.isNotEmpty)
-            submenu('Refresh automatically', [for (final c in refresh) entry(c, after(c), mark: c.checked ?? false)]),
-          for (final c in others) entry(c, c.label, on: c.checked ?? false),
-          if (levels.isNotEmpty)
-            submenu('Log level', [
-              for (final c in levels)
-                if (startsWith(c, 'log.level.kept ')) reason(c) else entry(c, after(c), mark: c.checked ?? false),
-            ]),
-          if (traces.isNotEmpty)
-            submenu('Traces', [for (final c in traces) entry(c, after(c), mark: c.checked ?? false)]),
-          if (files.isNotEmpty) submenu(logsGroup, [for (final c in files) entry(c, fileOf(c))]),
-        ],
-        // Opened from the keyboard, the arrows walk the menu from its button, never the page behind it.
-        childFocusNode: widget.optionsFocus,
-        onOpen: _opened,
-        builder: (context, controller, _) => Listener(
-          onPointerDown: (_) => _byPointer = true,
-          // The press's tap, which opens the menu, runs right after its release; a press that opens nothing, as one slid
-          // off the button, leaves no mark for the keyboard's next opening.
-          onPointerUp: (_) => scheduleMicrotask(() => _byPointer = false),
-          onPointerCancel: (_) => _byPointer = false,
-          child: IconButton(
-            key: const Key('options-menu'),
-            focusNode: widget.optionsFocus,
-            tooltip: 'Options',
-            icon: const Icon(Icons.tune),
-            onPressed: () => controller.isOpen ? controller.close() : controller.open(),
+      child: MenuReadOut(
+        child: MenuAnchor(
+          menuChildren: [
+            ZoomRow(settings: widget.settings, focus: widget.firstChoiceFocus),
+            if (appearance.isNotEmpty)
+              submenu('Appearance', [for (final c in appearance) entry(c, after(c), mark: c.checked ?? false)]),
+            if (refresh.isNotEmpty)
+              submenu('Refresh automatically', [for (final c in refresh) entry(c, after(c), mark: c.checked ?? false)]),
+            for (final c in others) entry(c, c.label, on: c.checked ?? false),
+            if (levels.isNotEmpty)
+              submenu('Log level', [
+                for (final c in levels)
+                  if (startsWith(c, 'log.level.kept ')) reason(c) else entry(c, after(c), mark: c.checked ?? false),
+              ]),
+            if (traces.isNotEmpty)
+              submenu('Traces', [for (final c in traces) entry(c, after(c), mark: c.checked ?? false)]),
+            if (files.isNotEmpty) submenu(logsGroup, [for (final c in files) entry(c, fileOf(c))]),
+          ],
+          // Opened from the keyboard, the arrows walk the menu from its button, never the page behind it.
+          childFocusNode: widget.optionsFocus,
+          onOpen: _opened,
+          builder: (context, controller, _) => Listener(
+            onPointerDown: (_) => _byPointer = true,
+            // The press's tap, which opens the menu, runs right after its release; a press that opens nothing, as one slid
+            // off the button, leaves no mark for the keyboard's next opening.
+            onPointerUp: (_) => scheduleMicrotask(() => _byPointer = false),
+            onPointerCancel: (_) => _byPointer = false,
+            child: IconButton(
+              key: const Key('options-menu'),
+              focusNode: widget.optionsFocus,
+              tooltip: 'Options',
+              icon: const Icon(Icons.tune),
+              onPressed: () => controller.isOpen ? controller.close() : controller.open(),
+            ),
           ),
         ),
       ),
