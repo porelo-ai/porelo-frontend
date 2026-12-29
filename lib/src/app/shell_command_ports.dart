@@ -367,7 +367,7 @@ class ShellCommandPorts {
   final void Function([Machine? machine]) notWatchedYet;
 
   /// Opens a project's page on a machine.
-  final void Function(Machine machine, String project, {ShellPlace? from}) openPageProject;
+  final void Function(Machine machine, String project, {bool onMachine}) openPageProject;
 
   /// The command to give a project's host the person's token, where it waits for one.
   final Command? Function(Machine machine, String project) giveTokenFor;

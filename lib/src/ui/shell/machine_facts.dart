@@ -114,7 +114,7 @@ class MachineFacts extends StatefulWidget {
   final void Function(Machine machine) onStartWork;
 
   /// Opens the projects a person can put on a machine.
-  final VoidCallback onProjects;
+  final void Function(Machine machine) onProjects;
 
   @override
   State<MachineFacts> createState() => _MachineFactsState();
@@ -250,7 +250,7 @@ class _MachineFactsState extends State<MachineFacts> {
           widget.checkAgain(machine);
         },
         open: (section) => widget.onOpen(machine, section),
-        openProjects: widget.onProjects,
+        openProjects: () => widget.onProjects(machine),
         openMachines: widget.onMyMachines,
         lookAtItsKey: machine.isLima ? () => widget.onLookAtItsKey(machine) : null,
         setUpInLima: machine.isLima ? () => widget.onSetUpInLima(machine) : null,

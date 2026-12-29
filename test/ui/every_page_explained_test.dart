@@ -137,6 +137,7 @@ void main() {
       sections.add(section);
       final id = switch (section) {
         Section.attention => 'needs-you',
+        Section.project => 'own-project',
         _ => section.name,
       };
       final visit = section == Section.machine
@@ -311,9 +312,14 @@ void main() {
     });
     expect(find.byKey(const ValueKey('machine-page spare')), findsOneWidget);
     await guard.visit('a project of the organization', 'organization-project', () async {
-      World.shell.goTo(Section.projects);
-      await World.settle(tester);
-      await World.tapInView(tester, 'my-project other');
+      World.shell.choosePlace(
+        ShellPlace(
+          Section.organization,
+          organization: view.name,
+          organizationSection: OrganizationSection.projects,
+          project: 'other',
+        ),
+      );
     });
     expect(find.byKey(const ValueKey('organization-project other')), findsOneWidget);
 

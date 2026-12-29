@@ -14,7 +14,7 @@ Feature: Watching several machines at once, and telling nodes apart
         When I watch another machine called {'elsewhere'}
         And I switch to the machine {'elsewhere'}
         Then the machine shown is {'elsewhere'}
-        And the project {'shared'} is listed
+        And the work {'porelo-shared-shell'} is listed
 
     Scenario: every machine is watched at once, not only the one being acted on
         When I watch another machine called {'elsewhere'}

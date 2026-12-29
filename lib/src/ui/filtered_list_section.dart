@@ -69,6 +69,7 @@ class FilteredListSection extends StatefulWidget {
     this.onRetry,
     this.readAt,
     this.beforeRows = const [],
+    this.actionAtEdge = false,
     this.pathKeys = const {},
     this.titleKey,
     this.pathKey,
@@ -119,6 +120,9 @@ class FilteredListSection extends StatefulWidget {
 
   /// Public facts that stand after the head and before the list.
   final List<Widget> beforeRows;
+
+  /// Whether the leaf's button stands at the page's edge.
+  final bool actionAtEdge;
 
   /// The last successful observation, when the source provides it.
   final DateTime? readAt;
@@ -531,6 +535,7 @@ class _FilteredListSectionState extends State<FilteredListSection> {
             pathKeys: widget.pathKeys,
             pathKey: widget.pathKey ?? const Key('leaf-path'),
             titleKey: widget.titleKey,
+            actionAtEdge: widget.actionAtEdge,
             id: scope?.id,
             settings: scope?.settings,
             subtitle: read == null ? total : '$total · read $read ago',

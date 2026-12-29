@@ -166,4 +166,25 @@ void main() {
     expect(window.shell.place.machine, isNot(window.machines.current));
     expect(window.steps, <String>['ask', 'before machine']);
   });
+
+  // Harm: the environment of another project, or on another machine, is built because the selection moved meanwhile.
+  test("a project's command not on its own page is shown on the machine it was found for", () async {
+    final window = await _open();
+    final here = window.machines.current;
+    window.machines.watching(here)!.selectProject('checkout');
+    const other = Machine(name: 'other', socketPath: '/tmp/other.sock');
+    await window.machines.add(other);
+    await window.machines.of(other).untilAsked();
+    window.machines.of(other).selectProject('billing');
+    final finding = window.finder.openFinder();
+    window.machines.select(other);
+    window.choice.complete(
+      Command(id: 'project.prepare', label: 'Build', group: 'Project', home: Home.projectMenu, run: () {}),
+    );
+    await finding;
+    expect(window.shell.itemMachine, here);
+    expect(window.shell.itemProject, 'checkout');
+    expect(window.shell.place.machineSection, MachineSection.projects);
+    expect(window.shell.highlight, 'project.prepare');
+  });
 }

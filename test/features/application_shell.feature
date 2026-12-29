@@ -77,7 +77,7 @@ Feature: Moving around the frame by keyboard and by pointer
     Scenario: the title says where you are
         Then the title is {'this machine'}
         When I select the project {'checkout'}
-        Then the title is {'this machine › checkout'}
+        Then the title is {'checkout'}
         When I go to the place {'work'}
         Then the title is {'Work'}
 

@@ -1,22 +1,19 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:porelo_frontend/client.dart' show defaultProject;
 
 import '../app/commands.dart';
-import '../app/fleet_model.dart' show ProjectOnScreen;
-import '../app/host_progress.dart';
-import '../app/machines.dart';
 import '../app/organization_source.dart';
 import '../app/repository_address.dart';
 import '../app/run_here.dart' show WorkspaceRefused;
+import '../app/run_porelo.dart' show asSentence;
 import '../app/settings.dart';
+import '../app/shown_address.dart' show addressInShort;
 import 'field_column.dart';
 import 'command_menu.dart';
-import 'filtered_list_section.dart';
 import 'page_explanation.dart';
+import 'project_part_row.dart';
 import 'organization_dialogs.dart';
-import 'organization_host_pages.dart';
 import 'organization_token_words.dart';
 import 'placing_project_dialog.dart' show GiveHostToken;
 import 'tokens.dart';
@@ -36,306 +33,6 @@ String? _listedRole(OrganizationView view, OrganizationProject project, ListedPr
   if (project.admins.contains(view.me)) return 'Project Admin';
   return listed?.role == ProjectView.adminRole ? null : listed?.role;
 }
-
-/// The machines' projects *My projects* lists beside the organization's: *Default* once on each machine, and each
-/// project a machine holds that is no project of the organization, local to that machine. An organization project a
-/// machine carries stands in its own row where the person holds a role in it, and otherwise only on that machine's
-/// page.
-List<({Machine machine, ProjectOnScreen project})> myMachineProjects(OrganizationView view, Machines machines) => [
-  for (final machine in listedMachines(machines))
-    for (final project in projectsOnMachine(machines, machine))
-      if (project.name == defaultProject || !view.projects.any((each) => each.name == project.name))
-        (machine: machine, project: project),
-];
-
-/// The projects a person is a project admin or a member of, each with the one host carrying it.
-class OrganizationProjectsPage extends StatefulWidget {
-  /// Lists [organization]'s projects for the person reading.
-  const OrganizationProjectsPage({
-    required this.organization,
-    required this.onProject,
-    this.onHost,
-    this.menuFor,
-    this.connections,
-    this.onGiveToken,
-    this.tokenBusy,
-    this.machineRows,
-    this.machinesChanged,
-    super.key,
-  });
-
-  /// Gives a machine waiting for one this person's token; null where it cannot be given from here.
-  final GiveHostToken? onGiveToken;
-
-  /// Why a machine cannot be given the token now, as while it is being given it; null where it can.
-  final String? Function(String host)? tokenBusy;
-
-  /// The rows of the machines' own projects, below the organization's: *Default* on each machine and each project a
-  /// machine holds that is no project of the organization, as [myMachineProjects] names them.
-  final List<({String words, Widget child})> Function(OrganizationView view)? machineRows;
-
-  /// Tells when what the machines hold changed, so their rows are drawn again.
-  final Listenable? machinesChanged;
-
-  /// The organization.
-  final Organization organization;
-
-  /// Opens a project's page.
-  final void Function(String project) onProject;
-
-  /// Opens the project on its host, where work, agents and messages start.
-  final void Function(String project, String host)? onHost;
-
-  /// What can be done with a project on its host from here: a host lists a project only after the person's first start
-  /// there, so no machine's list holds these until then.
-  final List<Command> Function(String project, String host)? menuFor;
-
-  /// Asks a connected machine's daemon how a project stands with the central forge, absent where this computer cannot.
-  final HostConnections? connections;
-
-  @override
-  State<OrganizationProjectsPage> createState() => _OrganizationProjectsPageState();
-}
-
-class _OrganizationProjectsPageState extends State<OrganizationProjectsPage> {
-  /// What `project list` answered; a refusal is said by the organization's own read, so this stays as it was.
-  List<ListedProject> _listed = const [];
-  final _central = <String, CentralState>{};
-
-  /// The ask of each project's central state on its way or answered, by the host it was asked of.
-  final _centralAsked = <String, ({String host, int number})>{};
-  int _centralAsks = 0;
-  final _connecting = <String>{};
-  final _refusals = <String, String>{};
-
-  Future<void> _connect(String host) async {
-    if (!_connecting.add(host)) return;
-    setState(() => _refusals.remove(host));
-    String? refusal;
-    try {
-      await widget.connections!.connect(host);
-    } on OrganizationRefused catch (refused) {
-      refusal = refused.words;
-    }
-    if (!mounted) return;
-    setState(() {
-      _connecting.remove(host);
-      if (refusal case final words?) _refusals[host] = words;
-    });
-  }
-
-  /// Asks once per project and connection, once it is up: the machine's own answer only changes at its follow, and its
-  /// daemon is asked through that connection. Nothing is said while it is asked, and a connection gone, or a project
-  /// moved to another host, forgets the answer and the ask, whose late answer then stands for nothing.
-  void _askCentral(OrganizationProject project) {
-    final connections = widget.connections;
-    final host = project.host;
-    final name = project.name;
-    if (connections == null || host == null || !connections.up(host)) {
-      _central.remove(name);
-      _centralAsked.remove(name);
-      return;
-    }
-    if (_centralAsked[name]?.host == host) return;
-    _central.remove(name);
-    final ask = (host: host, number: ++_centralAsks);
-    _centralAsked[name] = ask;
-    unawaited(
-      connections.central(host, name).then((state) {
-        if (!mounted || _centralAsked[name] != ask || !connections.up(host)) return;
-        setState(() => _central[name] = state);
-      }),
-    );
-  }
-
-  /// Why a grey button of [project]'s row is grey, said on the row: the same buttons, the same terms.
-  String _greyWords(OrganizationProject project, OrganizationView view) {
-    final host = project.host;
-    if (host == null || _isLocked(project)) return '';
-    final connects = view.holdsRoles && !(widget.connections?.connected(host) ?? false);
-    return <String>[
-      if (connects && widget.connections == null) 'This computer has no way to connect yet.',
-      if (connects && _connecting.contains(host)) 'Connecting to $host…',
-    ].map((words) => ' · $words').join();
-  }
-
-  String? _centralWords(OrganizationView view, CentralState? state) {
-    if (state == null) return null;
-    final age = state.readAt == null ? null : DateTime.now().toUtc().difference(state.readAt!.toUtc()).inMinutes;
-    return [
-      state.words(view.forge ?? 'the central forge'),
-      if (age != null && age >= 0)
-        'read ${age == 0
-            ? 'just now'
-            : age == 1
-            ? 'a minute ago'
-            : '$age minutes ago'}',
-    ].join(', ');
-  }
-
-  bool _isLocked(OrganizationProject project) => _listed.any((listed) => listed.name == project.name && listed.locked);
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(widget.organization.refresh());
-    unawaited(_list());
-  }
-
-  Future<void> _list() async {
-    try {
-      final listed = await widget.organization.source.myProjects();
-      // A project's page opened from here says the person's role in its head while it reads.
-      widget.organization.keepListed(listed);
-      if (mounted) setState(() => _listed = listed);
-    } on OrganizationRefused {
-      // Said by the organization's own read, whose words are the same.
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([widget.organization, ?widget.connections, ?widget.machinesChanged]),
-    builder: (context, _) {
-      final view = widget.organization.view;
-      final mine = view == null
-          ? const <OrganizationProject>[]
-          : [
-              for (final project in view.projects)
-                if (view.isMine(project)) project,
-            ];
-      for (final project in mine) {
-        _askCentral(project);
-      }
-      final machines = view == null
-          ? const <({String words, Widget child})>[]
-          : widget.machineRows?.call(view) ?? const [];
-      return ListView(
-        key: const Key('organization-projects-page'),
-        padding: const EdgeInsets.all(Space.normal),
-        children: [
-          OrganizationChangeMark(widget.organization),
-          if (view == null)
-            FilteredListSection(
-              title: 'My projects',
-              titleInAppBar: true,
-              storageId: 'my-projects',
-              leaf: true,
-              read: false,
-              rows: const [],
-              subtitle: 'not read',
-              busy: widget.organization.problem == null,
-              problem: widget.organization.problem,
-              onRetry: () => unawaited(widget.organization.refresh()),
-              emptyWords: 'No organization has been read.',
-            ),
-          // The organization's projects first, then each machine's Default and its local projects, said as local.
-          if (view != null)
-            FilteredListSection(
-              title: 'My projects',
-              titleInAppBar: true,
-              leaf: true,
-              subtitle: counted(mine.length + machines.length, 'project', 'projects'),
-              busy: widget.organization.busy,
-              readAt: widget.organization.readAt,
-              problem: widget.organization.problem,
-              onRetry: () => unawaited(widget.organization.refresh()),
-              storageId: 'my-projects',
-              rows: [for (final project in mine) (words: project.name, child: _row(view, project)), ...machines],
-            ),
-          if (view != null && mine.isEmpty)
-            const Text(
-              'You are in no project yet. Nobody joins on their own: a Project Admin adds you. Every project of the '
-              'Porelo organization is listed under Organization.',
-            ),
-        ],
-      );
-    },
-  );
-
-  /// One of the person's projects: where it is, how it stands with central, and what its machine waits for.
-  Widget _row(OrganizationView view, OrganizationProject project) {
-    final waits = projectWaits(view, widget.connections, project.name);
-    final forge = organizationForgeName(view);
-    final tokens = [
-      for (final wait in waits)
-        if (wait.said.waitsForToken)
-          giveTokenCommand(
-            host: wait.host,
-            project: project.name,
-            forge: forge,
-            give: widget.onGiveToken == null ? null : (host) => unawaited(widget.onGiveToken!(host)),
-            busy: () => widget.tokenBusy?.call(wait.host),
-            hidden: !hostsAdministeredBy(view).any((host) => host.name == wait.host),
-          ),
-    ];
-    return LeafListRow(
-      key: ValueKey('my-project ${project.name}'),
-      state: _listedRole(view, project, _listed.where((listed) => listed.name == project.name).firstOrNull) ?? 'member',
-      leading: const Icon(Icons.folder_outlined),
-      title: project.name,
-      subtitle: Text(
-        '${project.repositories == null ? '' : '${_count(project.repositories!, 'repository', 'repositories')} · '}'
-        '${peopleOf(project)} · '
-        '${project.host == null ? 'not on a machine yet · a Machine Admin puts it on one' : 'on ${project.host}'}'
-        '${[for (final wait in waits) ' · ${wait.host} ${waitingWords(wait.said, forge)}'].join()}'
-        '${_centralWords(view, _central[project.name]) == null ? '' : ' · ${_centralWords(view, _central[project.name])}'}'
-        '${_refusals[project.host] == null ? '' : ' · ${_refusals[project.host]}'}'
-        '${_greyWords(project, view)}',
-      ),
-      trailing: Wrap(
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: Space.normal,
-        children: [
-          if (project.host case final host? when !_isLocked(project))
-            if (view.holdsRoles && !(widget.connections?.connected(host) ?? false))
-              Tooltip(
-                message: widget.connections == null
-                    ? 'This computer has no way to connect yet.'
-                    : _connecting.contains(host)
-                    ? 'Connecting to $host…'
-                    : 'Connect to $host',
-                child: FilledButton(
-                  key: ValueKey('organization.connectToHost ${project.name}'),
-                  onPressed: widget.connections == null || _connecting.contains(host)
-                      ? null
-                      : () => unawaited(_connect(host)),
-                  child: Text('Connect to $host'),
-                ),
-              ),
-          if (project.host case final host? when !_isLocked(project))
-            if (widget.connections case final held? when _refusals[host] != null && !_connecting.contains(host))
-              LastConnectAttempt(held, host),
-          if (project.host case final host? when !_isLocked(project))
-            CommandMenu(
-              key: ValueKey('organization.projectMenu ${project.name}'),
-              commands: [
-                if (widget.onHost != null && view.holdsRoles && (widget.connections?.up(host) ?? false))
-                  organizationCommand(
-                    id: 'openOnHost ${project.name}',
-                    label: 'Work on it',
-                    run: () => widget.onHost!(project.name, host),
-                  ),
-                ...?widget.menuFor?.call(project.name, host),
-                ...tokens,
-              ],
-              tooltip: 'What can be done with ${project.name}',
-            )
-          // Carried in part, it names no one machine, yet one that waits for the token is offered it here too.
-          else if (tokens.isNotEmpty && !_isLocked(project))
-            CommandMenu(
-              key: ValueKey('organization.projectMenu ${project.name}'),
-              commands: tokens,
-              tooltip: 'What can be done with ${project.name}',
-            ),
-        ],
-      ),
-      onTap: () => widget.onProject(project.name),
-    );
-  }
-}
-
-String _count(int count, String one, String many) => counted(count, one, many);
 
 class _Problem extends StatelessWidget {
   const _Problem(this.words, {required this.onRetry});
@@ -547,21 +244,24 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
         // A last read claims no Project Admin the organization's list does not name.
         (!_unconfirmed || listedRole == 'Project Admin');
     final readRole = view == null || organization == null ? null : _myRole(view, organization);
+    final busy = widget.organization.busy ? 'Another change is still being asked for.' : null;
     // Before it is opened there is no project.yml to change: opening it is all there is to do.
     final changes = isAdmin && view.opened && !_unconfirmed;
     final commands = [
-      if (changes)
+      if (view != null && view.opened && !changes) _reviewSaid(view.review),
+      if (changes) ...[
         for (final policy in ['required', 'optional'])
           if (view.review != policy) _reviewCommand(view, policy),
+        organizationCommand(
+          id: 'changeAddress',
+          label: 'Change the address of its own repository…',
+          unavailable: busy,
+          run: () => _show(_AddressDialog(widget.organization, view)),
+        ),
+      ],
       // A last read not yet confirmed offers no change, a machine's neither.
       if (!_unconfirmed) ..._machineCommands(organization),
     ];
-    final repositoryWords = view == null || !view.opened
-        ? 'not read'
-        // The whole sentence stands above the list; the head only says that.
-        : view.repositoriesProblem != null
-        ? 'repositories not read'
-        : '${view.repositories.length} repositories';
     return ListView(
       key: ValueKey('organization-project ${widget.project}'),
       padding: const EdgeInsets.all(Space.normal),
@@ -569,24 +269,15 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
         PageHead(
           title: widget.project,
           titleInAppBar: false,
-          path: widget.path.isEmpty ? [(label: 'My projects', go: widget.onBack)] : widget.path,
-          pathKeys: const {
-            'My projects': Key('organization-project-back'),
-            'Projects': Key('organization-project-back'),
-          },
-          // Until its first read lands, the head says what the organization's list holds of it, as its row there does.
-          subtitle: view != null
-              ? '$repositoryWords · ${counted(view.members.length, 'member', 'members')}'
-              : listed != null
-              ? '${listed.repositories == null ? '' : '${_count(listed.repositories!, 'repository', 'repositories')} · '}'
-                    '${peopleOf(listed)}'
-              : 'not read',
+          path: widget.path,
+          pathKeys: const {'Projects': Key('organization-project-back')},
+          subtitle: 'What belongs to the project and who works in it.',
           // A last read's role may have changed since: the head says the list's, or none where it has not said it.
-          status: switch (_unconfirmed || readRole == null ? listedRole : readRole) {
-            final role? => StateChip(role),
-            null => null,
-          },
-          action: commands.isEmpty
+          beside: [
+            if ((_unconfirmed || readRole == null ? listedRole : readRole) case final role?)
+              Flexible(child: StateChip(_roleWords(role))),
+          ],
+          menu: commands.isEmpty
               ? null
               : CommandMenu(tooltip: 'What can be done with ${widget.project}', commands: commands),
           id: widget.settings == null ? null : OrganizationProjectPage.explanationId,
@@ -629,21 +320,22 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
             ),
         if (view != null && !view.opened) _notOpened(view),
         if (view != null && view.opened) ...[
-          Text(_reviewWords(view.review)),
-          // A last read's Project Admins may have changed since: the list's are named where it holds the project.
-          if (!isAdmin)
-            Text(
-              '${_adminsWords(_unconfirmed && listed != null ? listed.admins : view.admins)} Only they change this project.',
-            ),
-          const SizedBox(height: Space.normal),
-          _address(view, changes),
-          _repositories(view, changes),
+          _repositories(view, organization, changes),
           _members(view, organization, changes),
-          if (isAdmin) const Text('A change is signed with your key.'),
         ],
       ],
     );
   }
+
+  /// [role] as the head says it of the person reading.
+  static String _roleWords(String role) => switch (role) {
+    'Project Admin' => 'you are its admin',
+    'not a member' => 'you are not a member',
+    'no role' => 'your card holds no role',
+    'locked' => 'you are locked',
+    'developer' => 'you are a member',
+    _ => role,
+  };
 
   /// Putting the project on a machine and taking it off, as its row on the Organization page offers them: to whoever
   /// administers a machine to put it on, or the one carrying it.
@@ -651,6 +343,10 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
     final project = organization?.projects.where((each) => each.name == widget.project).firstOrNull;
     if (organization == null || project == null) return const [];
     final hosts = hostsAdministeredBy(organization);
+    final carrying = [
+      for (final host in hosts)
+        if (host.name == project.host || host.projects.contains(project.name)) host.name,
+    ];
     // Its placing waiting for the token on a machine of this person's is followed again from here, as it was put on.
     final waits = projectWaits(organization, widget.connections, project.name);
     return [
@@ -673,10 +369,11 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
             ),
           ),
         ),
-      if (project.host case final machine? when hosts.any((host) => host.name == machine))
+      // A project divided among machines names no single one, and each of this person's gives up its own part.
+      for (final machine in carrying)
         Command(
-          id: 'project.takeOffMachine',
-          label: 'Take it off the machine…',
+          id: carrying.length == 1 ? 'project.takeOffMachine' : 'project.takeOffMachine/$machine',
+          label: carrying.length == 1 ? 'Take it off the machine…' : 'Take it off $machine…',
           group: 'Organization',
           home: Home.organizationRow,
           unavailable: widget.organization.busy ? 'Another change is still being asked for.' : null,
@@ -686,16 +383,22 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
     ];
   }
 
-  String _reviewWords(String? review) => switch (review) {
-    'required' => 'Review is required.',
-    'optional' => 'Review is optional.',
-    null => 'Porelo does not name the current review policy, so this page cannot say whether review is required.',
-    final word => 'Porelo calls the review policy “$word”; this page cannot say whether review is required.',
-  };
-
-  String _adminsWords(List<String> admins) => admins.isEmpty
-      ? 'It has no Project Admin.'
-      : '${admins.length == 1 ? 'Project Admin' : 'Project Admins'} ${admins.join(', ')}.';
+  /// The review policy as it stands, for a reader who is offered no change of it.
+  Command _reviewSaid(String? review, {String? repository}) => organizationCommand(
+    id: repository == null ? 'projectReviewSaid' : 'repositoryReviewSaid/$repository',
+    label: switch (review) {
+      'required' => 'Review is required',
+      'optional' => 'Review is optional',
+      _ => 'Review: not known',
+    },
+    unavailable: switch (review) {
+      'required' => 'Work must be reviewed before it leaves the gate.',
+      'optional' => 'Work may leave the gate without a review.',
+      null => 'Porelo does not name the review policy, so this page cannot say whether review is required.',
+      final word => 'Porelo calls the review policy “$word”; this page cannot say whether review is required.',
+    },
+    run: () {},
+  );
 
   Command _reviewCommand(ProjectView view, String policy, {String? repository}) {
     final target = repository == null ? view.name : '$repository in ${view.name}';
@@ -717,30 +420,6 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
       ),
     );
   }
-
-  Widget _address(ProjectView view, bool isAdmin) => Padding(
-    padding: const EdgeInsets.only(bottom: Space.normal),
-    child: Wrap(
-      crossAxisAlignment: WrapCrossAlignment.center,
-      spacing: Space.normal,
-      runSpacing: Space.small,
-      children: [
-        Text('Project repository: ${view.address ?? 'none named yet'}'),
-        if (isAdmin)
-          CommandMenu(
-            tooltip: 'What can be done with the project address',
-            commands: [
-              organizationCommand(
-                id: 'changeAddress',
-                label: 'Change the address…',
-                unavailable: widget.organization.busy ? 'Another change is still being asked for.' : null,
-                run: () => _show(_AddressDialog(widget.organization, view)),
-              ),
-            ],
-          ),
-      ],
-    ),
-  );
 
   /// A page reached with an old link or a stale list: its repository is made on the Organization page.
   Widget _notOpened(ProjectView view) => Padding(
@@ -773,114 +452,109 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
     return me.role == ProjectView.adminRole ? 'Project Admin' : me.role;
   }
 
-  static String _repositoryState(ProjectRepository repository) => repository.namesNoCentral
-      ? 'central not named'
-      : switch (repository.review) {
-          'required' => 'review required',
-          'optional' => 'review optional',
-          _ => 'review not read',
-        };
-
-  Widget _repositories(ProjectView view, bool isAdmin) =>
-      FilteredListSection(
-        title: 'Repositories',
-        leaf: true,
-        subtitle: counted(view.repositories.length, 'repository', 'repositories'),
-        read: view.opened,
-        busy: _reading,
-        // A refusal of the read is said once, at the top: what is shown is the last read.
-        problem: view.repositoriesProblem,
-        onRetry: () => unawaited(_read()),
-        storageId: 'project-repositories ${view.name}',
-        emptyWords: isAdmin ? 'No repositories yet. Add one with Add.' : 'No repositories yet.',
-        actions: [
-          if (isAdmin)
-            OutlinedButton.icon(
+  Widget _repositories(ProjectView view, OrganizationView? organization, bool isAdmin) {
+    final problem = switch (view.repositoriesCause) {
+      final cause? when !view.stale =>
+        '${asSentence(repositoriesCauseWords(cause, organizationForgeName(organization)))}.',
+      _ => view.repositoriesProblem,
+    };
+    return ProjectPartsSection(
+      // A list that was not read has no number.
+      title: problem == null ? 'Repositories (${view.repositories.length})' : 'Repositories',
+      notes: [if (problem != null) _Problem(problem, onRetry: () => unawaited(_read()))],
+      empty: problem == null ? 'No repositories yet.' : null,
+      action: isAdmin
+          ? OutlinedButton(
               key: const ValueKey('organization.addRepository'),
-              onPressed: () => _show(_AddRepositoryDialog(widget.organization, view)),
-              icon: const Icon(Icons.add),
-              label: const Text('Add'),
-            ),
-        ],
+              onPressed: widget.organization.busy ? null : () => _show(_AddRepositoryDialog(widget.organization, view)),
+              child: const Text('Add a repository'),
+            )
+          : null,
+      rows: rowsWithOrganizationChanges(
+        widget.organization,
+        scope: 'project-repositories ${view.name}',
+        onReview: () => unawaited(_read()),
         rows: [
           for (final repository in view.repositories)
-            (
-              words: '${repository.name} ${repository.address ?? ''}',
-              child: LeafListRow(
-                leading: const Icon(Icons.book_outlined),
-                title: repository.name,
-                state: _repositoryState(repository),
-                ends: RowEnds(states: [for (final each in view.repositories) _repositoryState(each)]),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('${repository.address ?? 'no upstream named'} · ${_reviewWords(repository.review)}'),
-                    if (repository.namesNoCentral)
-                      Text(
-                        'It names no central address, so a machine takes nothing from it. '
-                        '${(repository.address ?? '').isEmpty
-                            ? 'It names no address to take either, so it has to be removed and added again.'
-                            : isAdmin
-                            ? 'Name one from its menu.'
-                            : 'Its Project Admin can name one.'}',
-                      ),
-                  ],
+            (name: repository.name, row: _repository(view, organization, repository, isAdmin)),
+        ],
+      ),
+    );
+  }
+
+  Widget _repository(ProjectView view, OrganizationView? organization, ProjectRepository repository, bool isAdmin) {
+    final machine = organization?.machineOf(view.name, repository.name);
+    return ProjectPartRow(
+      key: ValueKey('repository ${repository.name}'),
+      icon: Icons.book_outlined,
+      title: repository.name,
+      subtitle: switch (repository.address) {
+        final address? when address.isNotEmpty => addressInShort(address),
+        _ => 'no address named',
+      },
+      chip: organization == null
+          ? null
+          : machine == null
+          ? 'on no machine yet'
+          : 'on $machine',
+      tone: machine == null ? 'waiting' : null,
+      below: [
+        if (repository.namesNoCentral)
+          Text(
+            'It names no central address, so a machine takes nothing from it. '
+            '${(repository.address ?? '').isEmpty
+                ? 'It names no address to take either, so it has to be removed and added again.'
+                : isAdmin
+                ? 'Name one from its menu.'
+                : 'Its Project Admin can name one.'}',
+          ),
+      ],
+      menu: CommandMenu(
+        commands: [
+          if (!isAdmin) _reviewSaid(repository.review, repository: repository.name),
+          if (isAdmin) ...[
+            for (final policy in ['required', 'optional'])
+              if (repository.review != policy) _reviewCommand(view, policy, repository: repository.name),
+            if (repository.namesNoCentral && (repository.address ?? '').isNotEmpty)
+              organizationCommand(
+                id: 'nameCentral/${repository.name}',
+                label: 'Name its central address…',
+                run: () => _show(
+                  OrganizationConfirmDialog(
+                    widget.organization,
+                    title: 'Name where a machine takes ${repository.name} from?',
+                    words:
+                        'A machine takes it from ${repository.address}, its own address. '
+                        '$_byHandWords',
+                    confirm: _showTheEntry,
+                    change: OrganizationChange.nameRepositoryCentral,
+                    input: {'project': view.name, 'repository': repository.name, 'central': repository.address!},
+                  ),
                 ),
-                trailing: isAdmin
-                    ? CommandMenu(
-                        commands: [
-                          for (final policy in ['required', 'optional'])
-                            if (repository.review != policy) _reviewCommand(view, policy, repository: repository.name),
-                          if (repository.namesNoCentral && (repository.address ?? '').isNotEmpty)
-                            organizationCommand(
-                              id: 'nameCentral/${repository.name}',
-                              label: 'Name its central address…',
-                              run: () => _show(
-                                OrganizationConfirmDialog(
-                                  widget.organization,
-                                  title: 'Name where a machine takes ${repository.name} from?',
-                                  words:
-                                      'A machine takes it from ${repository.address}, its own address. '
-                                      '$_byHandWords',
-                                  confirm: _showTheEntry,
-                                  change: OrganizationChange.nameRepositoryCentral,
-                                  input: {
-                                    'project': view.name,
-                                    'repository': repository.name,
-                                    'central': repository.address!,
-                                  },
-                                ),
-                              ),
-                            ),
-                          organizationCommand(
-                            id: 'removeRepository/${repository.name}',
-                            label: 'Remove…',
-                            danger: true,
-                            run: () => _show(
-                              OrganizationConfirmDialog(
-                                widget.organization,
-                                title: 'Remove ${repository.name} from ${view.name}?',
-                                words:
-                                    'It is no longer part of the project. The repository itself stays where it is. '
-                                    '$_byHandWords',
-                                confirm: _showTheEntry,
-                                change: OrganizationChange.removeProjectRepository,
-                                input: {'project': view.name, 'repository': repository.name},
-                              ),
-                            ),
-                          ),
-                        ],
-                        tooltip: 'What can be done with ${repository.name}',
-                      )
-                    : null,
+              ),
+            organizationCommand(
+              id: 'removeRepository/${repository.name}',
+              label: 'Remove…',
+              danger: true,
+              run: () => _show(
+                OrganizationConfirmDialog(
+                  widget.organization,
+                  title: 'Remove ${repository.name} from ${view.name}?',
+                  words:
+                      'It is no longer part of the project. The repository itself stays where it is. '
+                      '$_byHandWords',
+                  confirm: _showTheEntry,
+                  change: OrganizationChange.removeProjectRepository,
+                  input: {'project': view.name, 'repository': repository.name},
+                ),
               ),
             ),
+          ],
         ],
-      ).withOrganizationChanges(
-        widget.organization,
-        names: [for (final repository in view.repositories) repository.name],
-        reviewProject: (_) => unawaited(_read()),
-      );
+        tooltip: 'What can be done with ${repository.name}',
+      ),
+    );
+  }
 
   Widget _members(ProjectView view, OrganizationView? organization, bool isAdmin) {
     final have = {for (final member in view.members) member.login};
@@ -889,87 +563,82 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
         for (final person in organization.holdingRoles)
           if (!have.contains(person.login)) person.login,
     ];
-    return FilteredListSection(
-      title: 'Members',
-      leaf: true,
-      subtitle: counted(view.members.length, 'member', 'members'),
-      busy: _reading,
-      onRetry: () => unawaited(_read()),
-      storageId: 'project-members ${view.name}',
-      greyWords: [
+    return ProjectPartsSection(
+      title: 'Members (${view.members.length})',
+      notes: [
         if (isAdmin && view.roles.isEmpty)
-          'Add a member: ${view.name} has no role to give yet.'
+          Text('Add a member: ${view.name} has no role to give yet.')
         else if (isAdmin && candidates.isEmpty)
-          'Add a member: everyone holding a role in the organization is in ${view.name} already.',
+          Text('Add a member: everyone holding a role in the organization is in ${view.name} already.'),
       ],
-      actions: [
-        if (isAdmin)
-          OutlinedButton.icon(
-            key: const ValueKey('organization.addMember'),
-            onPressed: candidates.isEmpty || view.roles.isEmpty
-                ? null
-                : () => _show(
-                    OrganizationPersonDialog(
-                      widget.organization,
-                      base: view.revision,
-                      people: candidates,
-                      title: 'Add a member to ${view.name}',
-                      personLabel: 'Person',
-                      words:
-                          'They are admitted on its machine, as ${view.roles.firstOrNull ?? 'a member'}; '
-                          'the role can be changed in their row.',
-                      confirm: 'Add',
-                      change: OrganizationChange.addProjectMember,
-                      input: (_, person) => {
-                        'project': view.name,
-                        'login': person,
-                        'role': view.roles.firstOrNull ?? '',
-                      },
+      action: isAdmin
+          ? OutlinedButton(
+              key: const ValueKey('organization.addMember'),
+              onPressed: candidates.isEmpty || view.roles.isEmpty || widget.organization.busy
+                  ? null
+                  : () => _show(
+                      OrganizationPersonDialog(
+                        widget.organization,
+                        base: view.revision,
+                        people: candidates,
+                        title: 'Add a member to ${view.name}',
+                        personLabel: 'Person',
+                        words:
+                            'They are admitted on its machine, as ${view.roles.firstOrNull ?? 'a member'}; '
+                            'the role can be changed in their row.',
+                        confirm: 'Add',
+                        change: OrganizationChange.addProjectMember,
+                        input: (_, person) => {
+                          'project': view.name,
+                          'login': person,
+                          'role': view.roles.firstOrNull ?? '',
+                        },
+                      ),
                     ),
+              child: const Text('Add a member'),
+            )
+          : null,
+      rows: rowsWithOrganizationChanges(
+        widget.organization,
+        scope: 'project-members ${view.name}',
+        onReview: () => unawaited(_read()),
+        rows: [
+          for (final member in view.members)
+            (
+              name: member.login,
+              row: _MemberRow(
+                key: ValueKey('member ${member.login}'),
+                member: member,
+                me: organization?.me,
+                // Removing or demoting the last project admin is the store's to refuse.
+                // A developer is their Project Admin's; an admin, or a role to or from it, the Organization Admin's.
+                // A last read not yet confirmed offers no change: it would carry that read's revision.
+                changes:
+                    !_unconfirmed && (organization?.mayChangeMember(member.role, isProjectAdmin: isAdmin) ?? isAdmin),
+                roles: [
+                  for (final role in view.roles)
+                    if (!_unconfirmed && (organization?.mayChangeMember(role, isProjectAdmin: isAdmin) ?? isAdmin))
+                      role,
+                ],
+                organization: widget.organization,
+                view: view,
+                onRemove: () => _show(
+                  OrganizationConfirmDialog(
+                    widget.organization,
+                    base: view.revision,
+                    title: 'Remove ${member.login} from ${view.name}?',
+                    words:
+                        '${member.login} is out of this project, and its machine locks them when it takes the change: '
+                        'within five minutes, or at once on its Refresh.',
+                    confirm: 'Remove',
+                    change: OrganizationChange.removeProjectMember,
+                    input: {'project': view.name, 'login': member.login},
                   ),
-            icon: const Icon(Icons.add),
-            label: const Text('Add'),
-          ),
-      ],
-      rows: [
-        for (final member in view.members)
-          (
-            words: '${member.login} ${member.role}',
-            child: _MemberRow(
-              key: ValueKey('member ${member.login}'),
-              member: member,
-              me: organization?.me,
-              // Removing or demoting the last project admin is the store's to refuse.
-              // A developer is their Project Admin's; an admin, or a role to or from it, the Organization Admin's.
-              // A last read not yet confirmed offers no change: it would carry that read's revision.
-              changes:
-                  !_unconfirmed && (organization?.mayChangeMember(member.role, isProjectAdmin: isAdmin) ?? isAdmin),
-              roles: [
-                for (final role in view.roles)
-                  if (!_unconfirmed && (organization?.mayChangeMember(role, isProjectAdmin: isAdmin) ?? isAdmin)) role,
-              ],
-              organization: widget.organization,
-              view: view,
-              onRemove: () => _show(
-                OrganizationConfirmDialog(
-                  widget.organization,
-                  base: view.revision,
-                  title: 'Remove ${member.login} from ${view.name}?',
-                  words:
-                      '${member.login} is out of this project, and its machine locks them when it takes the change: '
-                      'within five minutes, or at once on its Refresh.',
-                  confirm: 'Remove',
-                  change: OrganizationChange.removeProjectMember,
-                  input: {'project': view.name, 'login': member.login},
                 ),
               ),
             ),
-          ),
-      ],
-    ).withOrganizationChanges(
-      widget.organization,
-      names: [for (final member in view.members) member.login],
-      reviewProject: (_) => unawaited(_read()),
+        ],
+      ),
     );
   }
 }
@@ -1054,62 +723,60 @@ class _MemberRowState extends State<_MemberRow> {
   Widget build(BuildContext context) {
     final member = widget.member;
     final colors = Theme.of(context).colorScheme;
-    final standing = switch (member.standing) {
-      CardStanding.trusted => ('trusted', colors.primary),
-      CardStanding.notYet => ('not yet', colors.tertiary),
-      CardStanding.refused => ('refused', colors.error),
-      CardStanding.revoked => ('revoked', colors.error),
+    final card = switch (member.standing) {
+      CardStanding.trusted => 'Card trusted',
+      CardStanding.notYet => 'Card not yet vouched for',
+      CardStanding.refused => 'Card refused',
+      CardStanding.revoked => 'Card revoked',
     };
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: Space.small),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: Space.normal,
-            runSpacing: Space.small,
-            children: [
-              const Icon(Icons.person_outline),
-              Text(member.login == widget.me ? '${member.login} (you)' : member.login),
-              Text(member.role),
-              StateChip(standing.$1),
-              if (member.locked) Text('locked', style: TextStyle(color: colors.error)),
-              if (widget.changes)
-                CommandMenu(
-                  commands: [
-                    organizationCommand(
-                      id: 'lockMember/${member.login}',
-                      label: member.locked ? 'Unlock' : 'Lock',
-                      run: () => unawaited(_lock(!member.locked)),
-                      unavailable: widget.organization.busy ? 'A change is being written.' : null,
-                    ),
-                    organizationCommand(
-                      id: 'removeMember/${member.login}',
-                      label: 'Remove…',
-                      danger: true,
-                      run: widget.onRemove,
-                    ),
-                    if (widget.roles.contains(member.role))
-                      organizationCommand(
-                        id: 'memberRole/${member.login}',
-                        label: 'Change the role…',
-                        run: _changeRole,
-                        unavailable: widget.organization.busy ? 'Another change is still being asked for.' : null,
-                      ),
-                  ],
-                  tooltip: 'What can be done with ${member.login}',
-                ),
-            ],
-          ),
-          if (_refusal case final refusal?) ...[
-            Text(refusal, style: TextStyle(color: colors.error)),
-            if (_tryAgain case final again?)
-              OutlinedButton(onPressed: widget.organization.busy ? null : again, child: const Text('Try again')),
-            OrganizationVaultShut(widget.organization, key: ValueKey('vault-shut $refusal')),
-          ],
+    final me = member.login == widget.me;
+    return ProjectPartRow(
+      icon: Icons.person_outline,
+      title: member.login,
+      subtitle: [
+        if (me) 'You',
+        if (!me || member.standing != CardStanding.trusted) card,
+        if (member.locked) 'locked',
+      ].join(' · '),
+      chip: switch (member.role) {
+        ProjectView.adminRole => 'Project Admin',
+        'developer' => 'Developer',
+        final other => other,
+      },
+      below: [
+        if (_refusal case final refusal?) ...[
+          Text(refusal, style: TextStyle(color: colors.error)),
+          if (_tryAgain case final again?)
+            OutlinedButton(onPressed: widget.organization.busy ? null : again, child: const Text('Try again')),
+          OrganizationVaultShut(widget.organization, key: ValueKey('vault-shut $refusal')),
         ],
-      ),
+      ],
+      menu: widget.changes
+          ? CommandMenu(
+              commands: [
+                organizationCommand(
+                  id: 'lockMember/${member.login}',
+                  label: member.locked ? 'Unlock' : 'Lock',
+                  run: () => unawaited(_lock(!member.locked)),
+                  unavailable: widget.organization.busy ? 'A change is being written.' : null,
+                ),
+                organizationCommand(
+                  id: 'removeMember/${member.login}',
+                  label: 'Remove…',
+                  danger: true,
+                  run: widget.onRemove,
+                ),
+                if (widget.roles.contains(member.role))
+                  organizationCommand(
+                    id: 'memberRole/${member.login}',
+                    label: 'Change the role…',
+                    run: _changeRole,
+                    unavailable: widget.organization.busy ? 'Another change is still being asked for.' : null,
+                  ),
+              ],
+              tooltip: 'What can be done with ${member.login}',
+            )
+          : null,
     );
   }
 }

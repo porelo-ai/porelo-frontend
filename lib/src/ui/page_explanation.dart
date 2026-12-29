@@ -225,8 +225,16 @@ class PageHead extends StatelessWidget {
     this.pathKeys = const {},
     this.pathKey = const Key('leaf-path'),
     this.beside = const [],
+    this.pathEnd,
+    this.actionAtEdge = false,
     super.key,
   });
+
+  /// Whether [action] stands at the page's edge instead of sharing the free room with the title.
+  final bool actionAtEdge;
+
+  /// The path's last word, where it is not the title.
+  final String? pathEnd;
 
   /// What stands right beside the title at every width, as a machine's own information button and menu.
   final List<Widget> beside;
@@ -337,7 +345,7 @@ class PageHead extends StatelessWidget {
                       Text(step.label),
                     const Text('›'),
                   ],
-                  Text(title),
+                  Text(pathEnd ?? title),
                 ],
               ),
             ),
@@ -389,7 +397,7 @@ class PageHead extends StatelessWidget {
                       if (action != null) ...[
                         const SizedBox(width: Space.small),
                         // Right beside the menu, taking no share of the free room.
-                        if (menu == null) Flexible(child: action!) else action!,
+                        if (menu == null && !actionAtEdge) Flexible(child: action!) else action!,
                       ],
                       if (menu != null) ...[const SizedBox(width: Space.small), menu!],
                     ],

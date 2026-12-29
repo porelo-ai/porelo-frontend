@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:porelo_frontend/client.dart' show defaultProject;
 
 import '../../app/commands.dart';
 import '../../app/fleet_model.dart';
@@ -6,8 +9,11 @@ import '../../app/host_progress.dart';
 import '../../app/machines.dart';
 import '../../app/organization_source.dart';
 import '../../app/shell_model.dart';
+import '../machine_not_answering.dart';
 import '../organization_host_pages.dart';
+import '../page_explanation.dart';
 import '../shell_services.dart';
+import '../tokens.dart';
 
 /// A project's page on one machine.
 class MachineBody extends StatelessWidget {
@@ -20,10 +26,9 @@ class MachineBody extends StatelessWidget {
     required this.services,
     required this.organization,
     required this.hostConnections,
-    required this.projectOpenedAt,
-    required this.projectFrom,
+    required this.listOf,
+    required this.goTo,
     required this.shellMounted,
-    required this.selectedProjectName,
     required this.pageProjectCommands,
     required this.projectPage,
     required this.onOrganizationsPage,
@@ -48,17 +53,14 @@ class MachineBody extends StatelessWidget {
   /// This person's connections to the hosts, where there are any.
   final HostConnections? hostConnections;
 
-  /// The place the project's page was opened at.
-  final ShellPlace? projectOpenedAt;
+  /// The list a project's open page belongs to, or was opened from where the project is gone.
+  final ShellPlace Function(Machine machine, ProjectOnScreen? project) listOf;
 
-  /// The machine place the project's page was opened from, where it was.
-  final ShellPlace? projectFrom;
+  /// Goes to a place of the window.
+  final void Function(ShellPlace place) goTo;
 
   /// Whether the frame still stands, for what runs after a frame.
   final bool Function() shellMounted;
-
-  /// The name of the project the selected machine has selected, where it has one.
-  final String? Function() selectedProjectName;
 
   /// The menu of a project on a machine.
   final List<Command> Function(Machine machine, ProjectOnScreen project) pageProjectCommands;
@@ -81,27 +83,34 @@ class MachineBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final machine = services.shell.itemMachine ?? selected;
-    final projectName = services.shell.itemProject ?? fleet?.selectedProject?.name;
-    final project = projectsOnMachine(
+    final openProject = services.shell.itemProject;
+    final projectName = openProject ?? fleet?.selectedProject?.name;
+    final found = projectsOnMachine(
       services.machines,
       machine,
     ).where((project) => project.name == projectName).firstOrNull;
-    // A project's page whose project went - removed, cleared - goes back to the
-    // list of projects rather than showing its machine's page under the project's name (walk 9).
+    // Work may still name a project its machine does not list.
+    final project = found == null || found.listed || found.name == defaultProject ? found : null;
+    // A machine watched anew has given no list yet, which is no word that the project went.
+    if (project == null && (openProject != null || found != null) && services.machines.all.contains(machine)) {
+      final watched = services.machines.watching(machine);
+      if (watched == null || !watched.listRead || watched.projectsReadAt == null) {
+        return _notReadYet(machine, watched, projectName!);
+      }
+    }
+    // A project's page whose project went - removed, cleared - goes back to the list it was opened from rather than
+    // showing its machine's page under the project's name.
     if (project == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (shellMounted() &&
-            services.shell.section == Section.project &&
-            (services.shell.itemProject ?? selectedProjectName()) == projectName) {
-          services.shell.goTo(Section.projects);
+        if (shellMounted() && services.shell.section == Section.project && services.shell.itemProject == openProject) {
+          goTo(listOf(machine, null));
         }
       });
       return const SizedBox.shrink();
     }
     final commands = pageProjectCommands(machine, project);
-    final from = identical(projectOpenedAt, services.shell.place) && projectFrom?.machine?.name == machine.name
-        ? projectFrom
-        : null;
+    final list = listOf(machine, project);
+    final from = list.section == Section.machine ? list : null;
     if (from != null && onOrganizationsPage(machine)) {
       return HostProgressReading(
         key: ValueKey('project-on-machine ${machine.name}/${project.name}'),
@@ -113,5 +122,35 @@ class MachineBody extends StatelessWidget {
       );
     }
     return projectPage(machine, project, commands, highlight, from: from);
+  }
+
+  /// The page of [name] while [machine] has not said yet whether it still holds it.
+  Widget _notReadYet(Machine machine, FleetModel? watched, String name) {
+    final list = listOf(machine, null);
+    return ListView(
+      key: ValueKey('project-not-read-yet ${machine.name}/$name'),
+      padding: const EdgeInsets.all(Space.normal),
+      children: [
+        PageHead(
+          title: name,
+          titleInAppBar: false,
+          path: [
+            (
+              label: list.section == Section.projects ? Section.projects.label : 'Projects on ${machine.name}',
+              go: () => goTo(list),
+            ),
+          ],
+        ),
+        if (watched == null || watched.reachability == Reachability.connecting || watched.opening)
+          Text('${machine.name} is not answering yet: it is being opened. This page is read once it answers.')
+        else
+          MachineNotAnswering(
+            machine: machine.name,
+            fleet: watched,
+            readAt: watched.projectsReadAt,
+            onTryAgain: () => unawaited(watched.refresh()),
+          ),
+      ],
+    );
   }
 }

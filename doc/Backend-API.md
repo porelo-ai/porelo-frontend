@@ -62,6 +62,14 @@ PROJECT --json` its `address`. *Refresh* reads again; a host's effect is
 view needs one, one at a time, and for five minutes or until *Refresh*. A project with no readable
 address matches no forge, and says so.
 
+### Numbers of repositories
+
+`porelo org --repositories --json` answers what `porelo org --json` does and, for each project, `repositories` with its
+`count`, `read_at` and `cause`: `count` is null where it was never read, and a `cause` beside a `count` says why the kept
+number is not a new one. A `cause` the window does not know is said as a forge that was not reached. `porelo project
+show` answers a member and a non-member alike, `me` being null for the latter, and its `repositories` carry a `cause`
+where their list could not be read.
+
 ### Kept and checked organization state
 
 - `porelo org` and `porelo project show` answer the state Porelo kept at once, `stale` with its `checked_at` and

@@ -8,13 +8,16 @@ import '../../app/fleet_model.dart';
 import '../../app/host_progress.dart';
 import '../../app/machines.dart';
 import '../../app/organization_source.dart';
+import '../../app/project_here.dart';
+import '../../app/project_origin.dart';
 import '../../app/shell_model.dart';
 import '../../app/start_work.dart';
-import '../machine_tree.dart';
+import '../machine_project_page.dart';
+import 'put_project_here.dart' show isTheOrganizationsMachine;
+import '../machine_tree.dart' hide isAWorkRepository, workRepositoriesOf;
 import '../organization_token_words.dart';
+import '../own_project_page.dart';
 import '../page_explanation.dart';
-import '../page_words.dart';
-import '../project_details_page.dart';
 import '../shell_services.dart';
 
 import 'package:porelo_frontend/client.dart';
@@ -40,7 +43,15 @@ class ProjectPagePorts {
     required this.checkWorkCanStart,
     required this.openEgress,
     required this.startWork,
+    required this.tryAgain,
+    required this.putHere,
   });
+
+  /// Asks a machine that does not answer again, and reads its projects anew.
+  final Future<void> Function(Machine machine, FleetModel fleet) tryAgain;
+
+  /// Asks to put one repository of a project on a machine.
+  final Future<void> Function(Machine machine, String project, String repository) putHere;
 
   /// What the machine said, as its own list of projects reads now.
   final HostProgress? Function(Machine machine, HostProgress? said) asListedNow;
@@ -73,8 +84,8 @@ class ProjectPagePorts {
   /// Opens a machine's page.
   final void Function(Machine machine) openPageMachine;
 
-  /// Opens the page of all of a project.
-  final void Function(String project) openGeneralProject;
+  /// Opens the page of all of a project listed on a machine.
+  final void Function(Machine machine, ProjectOnScreen project) openGeneralProject;
 
   /// Opens a project's page on a machine, so what follows acts on it.
   final void Function(Machine machine, String project) openPageProject;
@@ -158,6 +169,7 @@ class ProjectPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final from = this.from;
+    if (from == null) return _ownPage();
     var menu = commands;
     final watched = services.machines.all.contains(machine);
     final shown = ports.asListedNow(machine, progress);
@@ -181,99 +193,145 @@ class ProjectPage extends StatelessWidget {
     final waitWhyNot = waits == null || (waitOn?.taken.isNotEmpty ?? false)
         ? null
         : waitsWhyNot(host: machine.hostCard!.name, project: project.name, waits: waits);
-    return ProjectDetailsPage(
+    final view = organization?.view;
+    final origin = projectOrigin(machine, project, view);
+    final said = notRead == null || waits != null ? (shown ?? ports.heardFrom(machine))?.of(project.name) : null;
+    final fleet = watched ? services.machines.watching(machine) : null;
+    return MachineProjectPage(
       key: ValueKey('project ${machine.name}/${project.name}'),
-      settings: services.settings,
-      explanation: pageWords['project']!,
       machine: machine,
-      machineState: !watched
-          ? 'not read'
-          : services.machines.watching(machine)?.reachability == Reachability.connected
-          ? 'Connected'
-          : services.machines.watching(machine)?.answered ?? false
-          ? 'Not connected'
-          : 'not read',
+      fleet: fleet,
       project: project,
+      origin: origin,
+      organization: organization,
+      settings: services.settings,
+      path: [...ports.machineSectionPath(machine), (label: MachineSection.projects.label, go: () => ports.goTo(from))],
       commands: menu,
-      onStart: () {
+      highlight: highlight,
+      onShown: services.shell.shown,
+      onWhole: () => ports.openGeneralProject(machine, project),
+      onTryAgain: () => unawaited(ports.tryAgain(machine, fleet!)),
+      here: projectHere(
+        machine: machine,
+        project: project,
+        origin: origin,
+        view: view,
+        said: said,
+        waits: waits != null,
+      ),
+      said: said,
+      waits: waits,
+      notRead: machine.hostCard != null && organization != null ? notRead : null,
+      onTheMachine: heldOnTheMachine(
+        machine,
+        project,
+        machines: services.machines,
+        organization: organization,
+        hostConnections: hostConnections,
+        progress: shown ?? ports.heardFrom(machine),
+        read: notRead == null || waits != null,
+      ),
+      waitsWhy:
+          view != null &&
+              waitOn != null &&
+              (hostConnections?.asksForToken(machine.hostCard?.name ?? '', waitOn) ?? waitOn.waitsForToken)
+          ? organizationTokenWords(view, machine.hostCard!.name, project: project.name)
+          : null,
+      giveToken: ports.giveTokenFor(machine, project.name),
+      centralSaid: centralReleases.said(machine.name, project.name),
+      inDefault: project.name == defaultProject && watched ? ports.inDefaultOn(machine) : null,
+      onStartProject: () {
         ports.openPageProject(machine, project.name);
         unawaited(ports.startWork());
       },
-      // The menu's own reason: both start the same work.
-      startUnavailable: menu.where((each) => each.id == 'work.start').firstOrNull?.unavailable,
-      onBack: () => services.shell.goTo(Section.projects),
-      onMachine: () => ports.openPageMachine(machine),
-      machinePath: from == null
-          ? null
-          : [
-              ...ports.machineSectionPath(machine),
-              if (from.machineSection case final section?) (label: section.label, go: () => ports.goTo(from)),
-            ],
-      onGeneralPage: from == null ? null : () => ports.openGeneralProject(project.name),
-      machineNote: from == null || !(machine.hostCard != null && organization != null) ? null : notRead,
-      highlight: highlight,
-      onShown: services.shell.shown,
-      details: ProjectHeader(
-        project: project,
-        fleet: watched ? services.machines.watching(machine) : null,
-        muted: services.notifications.muted.contains(project.name),
+      putHere: isTheOrganizationsMachine(machine, hostConnections)
+          ? (repository) => unawaited(ports.putHere(machine, project.name, repository))
+          : null,
+      repositoryMenu: (repository, held) => _repositoryMenu(
+        repository,
+        held,
+        fleet: fleet,
         menu: menu,
-        showTitle: false,
-        onSync: (repository) {
-          ports.openPageProject(machine, project.name);
-          unawaited(ports.syncTheUpstream(repository: repository));
-        },
-        onBackups: (repository) {
-          ports.openPageProject(machine, project.name);
-          unawaited(ports.showTheBackups(repository: repository));
-        },
-        onOpens: (repository) {
-          ports.openPageProject(machine, project.name);
-          ports.checkWorkCanStart(repository: repository);
-        },
-        onReach: (repository) {
-          ports.openPageProject(machine, project.name);
-          unawaited(ports.openEgress(repository: repository));
-        },
-        onStart: (repository) {
-          ports.openPageProject(machine, project.name);
-          unawaited(ports.startWork(repository: repository));
-        },
-        onTheMachine: from == null && waits == null
-            ? null
-            : heldOnTheMachine(
-                machine,
-                project,
-                machines: services.machines,
-                organization: organization,
-                hostConnections: hostConnections,
-                progress: shown ?? ports.heardFrom(machine),
-                read: notRead == null || waits != null,
-              ),
-        waits: waits == null ? null : 'The machine $waits',
-        waitsWhy: switch (organization?.view) {
-          final view?
-              when waitOn != null &&
-                  (hostConnections?.asksForToken(machine.hostCard?.name ?? '', waitOn) ?? waitOn.waitsForToken) =>
-            organizationTokenWords(view, machine.hostCard!.name, project: project.name),
-          _ => null,
-        },
-        giveToken: ports.giveTokenFor(machine, project.name),
-        bringToCentral: menu.where((each) => each.id == 'project.bringToCentral').firstOrNull,
-        centralSaid: centralReleases.said(machine.name, project.name),
-        storeCentralToken: menu.where((each) => each.id == 'project.storeCentralToken').firstOrNull,
-        inDefault: project.name == defaultProject && watched ? ports.inDefaultOn(machine) : null,
-        onTakeOut: project.name == defaultProject && watched
-            ? (repository) => unawaited(ports.takeOutOfDefault(machine, repository))
-            : null,
-        takeOutUnavailable: !watched
-            ? 'This machine is not connected.'
-            : takingOutOfDefault.contains(machine.name)
-            ? 'A repository is being taken out of default now.'
-            : notAnswering(services.machines.watching(machine)),
+        giveToken: waits == null ? null : ports.giveTokenFor(machine, project.name),
         startUnavailable: !watched
             ? 'This machine is not connected.'
-            : waitWhyNot ?? StartWork.whyNot(project.project) ?? notAnswering(services.machines.watching(machine)),
+            : waitWhyNot ?? StartWork.whyNot(project.project) ?? notAnswering(fleet),
+      ),
+    );
+  }
+
+  /// What can be done with [repository] on the machine, as [held] says it stands there.
+  List<Command> _repositoryMenu(
+    Repository repository,
+    OnTheMachine? held, {
+    required FleetModel? fleet,
+    required List<Command> menu,
+    required Command? giveToken,
+    required String? startUnavailable,
+  }) {
+    // Each act opens this machine's project first, so it acts on this one whatever is selected by then.
+    void Function(String) on(FutureOr<void> Function(String repository) act) => (repository) {
+      ports.openPageProject(machine, project.name);
+      if (act(repository) case final Future<void> done) unawaited(done);
+    };
+    final carried = project.project.carried;
+    final isDefault = project.name == defaultProject;
+    return repositoryCommands(
+      repository: repository,
+      fleet: fleet,
+      start: repositoryStartCommand(
+        repository: repository.name,
+        onStart: project.canStartWork || carried ? on((name) => ports.startWork(repository: name)) : null,
+        unavailable: startUnavailable,
+        carriedHere: repository.carriedHere,
+        refused: held?.startRefused,
+      ),
+      bringToCentral: (held?.central?.ahead ?? false)
+          ? menu.where((each) => each.id == 'project.bringToCentral').firstOrNull
+          : null,
+      giveToken: held?.carried == null ? giveToken : null,
+      notHere: project.canBeActedOn
+          ? null
+          : carried
+          ? '${project.name} is carried by this machine and not taken here yet: starting work takes it.'
+          : project.canStartWork
+          ? '${project.name} has no project file on this machine.'
+          : null,
+      onSync: project.canBeActedOn ? on((name) => ports.syncTheUpstream(repository: name)) : null,
+      onBackups: project.canBeActedOn ? on((name) => ports.showTheBackups(repository: name)) : null,
+      onOpens: project.canStartWork ? on((name) => ports.checkWorkCanStart(repository: name)) : null,
+      onReach: project.canBeActedOn ? on((name) => ports.openEgress(repository: name)) : null,
+      onTakeOut: isDefault ? (name) => unawaited(ports.takeOutOfDefault(machine, name)) : null,
+      takeOutUnavailable: takingOutOfDefault.contains(machine.name)
+          ? 'A repository is being taken out of default now.'
+          : notAnswering(fleet),
+    );
+  }
+
+  /// The page under My projects, which only a project of the person's own has.
+  Widget _ownPage() {
+    // Each act reselects the page's own project first: another may have been selected since.
+    void Function(String repository) on(void Function(String repository) act) => (repository) {
+      ports.openPageProject(machine, project.name);
+      act(repository);
+    };
+    return OwnProjectPage(
+      key: ValueKey('project ${machine.name}/${project.name}'),
+      machine: machine,
+      machines: services.machines,
+      project: project,
+      commands: commands,
+      settings: services.settings,
+      highlight: highlight,
+      onShown: services.shell.shown,
+      onBack: () => services.shell.goTo(Section.projects),
+      onTryAgain: (fleet) => unawaited(ports.tryAgain(machine, fleet)),
+      acts: (
+        start: on((repository) => unawaited(ports.startWork(repository: repository))),
+        sync: on((repository) => unawaited(ports.syncTheUpstream(repository: repository))),
+        backups: on((repository) => unawaited(ports.showTheBackups(repository: repository))),
+        opens: on((repository) => ports.checkWorkCanStart(repository: repository)),
+        reach: on((repository) => unawaited(ports.openEgress(repository: repository))),
       ),
     );
   }

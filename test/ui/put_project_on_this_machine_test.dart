@@ -7,8 +7,8 @@ import 'package:porelo_frontend/src/app/host_progress.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
-import 'package:porelo_frontend/src/ui/shell/organization_views.dart';
 import 'package:porelo_host/porelo_host.dart' as host;
+import 'package:porelo_frontend/src/ui/organization_page.dart';
 
 import '../features/step/i_choose_the_command.dart';
 import '../features/step/i_open_the_command_finder.dart';
@@ -250,14 +250,16 @@ void main() {
     final opened = await _open(tester);
     final held = Completer<void>();
     opened.source.holdWrites = held.future;
-    World.shell.goTo(Section.projects);
+    World.shell.choosePlace(
+      const ShellPlace(Section.organization, organization: 'acme', organizationSection: OrganizationSection.projects),
+    );
     await World.settle(tester);
-    final organization = tester.widget<OrganizationProjectsView>(find.byType(OrganizationProjectsView)).organization;
+    final organization = tester.widget<OrganizationPage>(find.byType(OrganizationPage)).organization;
     await _show(tester, opened.build);
-    expect(tester.widget<OutlinedButton>(_button).onPressed, isNotNull);
+    expect(tester.widget<FilledButton>(_button).onPressed, isNotNull);
     unawaited(organization.write(OrganizationChange.removeProjectFromHost, const {'host': 'build', 'project': 'demo'}));
     await World.settle(tester);
-    expect(tester.widget<OutlinedButton>(_button).onPressed, isNull);
+    expect(tester.widget<FilledButton>(_button).onPressed, isNull);
     await iOpenTheCommandFinder(tester);
     await tester.enterText(find.byKey(const Key('command-query')), 'Put a project');
     await World.settle(tester);
@@ -269,7 +271,7 @@ void main() {
     );
     held.complete();
     await World.settle(tester);
-    expect(tester.widget<OutlinedButton>(_button).onPressed, isNotNull, reason: 'offered again once answered');
+    expect(tester.widget<FilledButton>(_button).onPressed, isNotNull, reason: 'offered again once answered');
   });
 
   // Harm: the button of a machine that does not answer looks alive and does nothing.

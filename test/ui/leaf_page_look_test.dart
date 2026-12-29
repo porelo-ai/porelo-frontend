@@ -4,13 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
+import 'package:porelo_frontend/src/ui/command_menu.dart';
 import 'package:porelo_frontend/src/ui/expandable_list_row.dart';
 import 'package:porelo_frontend/src/ui/page_explanation.dart';
 import 'package:porelo_frontend/src/ui/filtered_list_section.dart';
 
 import 'package:porelo_frontend/src/ui/organization_page.dart';
-import 'package:porelo_frontend/src/ui/organization_project_pages.dart';
-import 'package:porelo_frontend/src/ui/organization_host_pages.dart';
 import 'package:porelo_frontend/src/ui/attention_view.dart';
 import 'package:porelo_frontend/src/ui/tokens.dart';
 
@@ -146,28 +145,6 @@ void main() {
       startsWith('1 owner · '),
     );
   });
-  // Harm: phone actions for a machine project lose which inner list they affect.
-  testWidgets('a phone keeps the machine project inner section titles', (tester) async {
-    await World.startBackend(World.work);
-    await World.startApp(tester);
-    World.shell.openProject(World.machines.current, 'checkout');
-    await World.settle(tester);
-    tester.view.physicalSize = const Size(390, 1600);
-    addTearDown(tester.view.reset);
-    await World.settle(tester);
-    final scrollable = find
-        .descendant(
-          of: find.byKey(ValueKey('project-details ${World.machines.current.name}/checkout')),
-          matching: find.byType(Scrollable),
-        )
-        .first;
-    final text = find.byWidgetPredicate(
-      (widget) => widget is Text && widget.key == const Key('leaf-title') && widget.data == 'Machines',
-    );
-    await tester.scrollUntilVisible(text, 200, scrollable: scrollable);
-    expect(text.hitTestable(), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
 
   // Harm: a state leaves its named row at the card-width boundary, inviting a decision on the wrong item.
   for (final width in [479.0, 480.0]) {
@@ -238,15 +215,6 @@ void main() {
     await World.settle(tester);
     expect(World.shell.place.key, origin);
     expect(tester.widget<OrganizationPage>(find.byType(OrganizationPage)).section, OrganizationSection.projects);
-    await toThePlace(tester, 'projects');
-    tester.widget<OrganizationProjectsPage>(find.byType(OrganizationProjectsPage)).onProject('demo');
-    await World.settle(tester);
-    expect(find.widgetWithText(TextButton, 'My projects'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'Projects'), findsNothing, reason: 'the old origin is cleared');
-    expect(find.byKey(const Key('organization-project-back')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('organization-project-back')));
-    await World.settle(tester);
-    expect(find.byType(OrganizationProjectsPage), findsOneWidget);
   });
 
   // Harm: stale navigation sends a person back to an unrelated machine list after giving a token.
@@ -264,15 +232,6 @@ void main() {
     // Open it once more, then leave by the tree rather than its back link.
     tester.widget<OrganizationPage>(find.byType(OrganizationPage)).onHost!('build');
     await World.settle(tester);
-    await toThePlace(tester, 'projects');
-    tester.widget<OrganizationProjectsPage>(find.byType(OrganizationProjectsPage)).onHost!('demo', 'build');
-    await World.settle(tester);
-    expect(find.byType(OrganizationHostPage), findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'My projects'), findsOneWidget);
-    expect(find.widgetWithText(TextButton, 'Machines'), findsNothing);
-    await tester.tap(find.widgetWithText(TextButton, 'My projects'));
-    await World.settle(tester);
-    expect(find.byType(OrganizationProjectsPage), findsOneWidget);
     await toThePlace(tester, 'attention');
     tester.widget<AttentionView>(find.byType(AttentionView)).onGiveToken!('build');
     await World.settle(tester);
@@ -327,27 +286,6 @@ void main() {
     expect(find.text('not read'), findsNWidgets(2), reason: 'both the head and the open card explain missing rows');
     expect(find.text('Reading…'), findsNothing);
     expect(find.byKey(const Key('reading')), findsNothing);
-  });
-
-  // Harm: the project machine has answered, but its chip tells the person that nothing was read.
-  testWidgets('a project machine chip keeps its observed connection state', (tester) async {
-    await World.startBackend(World.work);
-    await World.startApp(tester);
-    World.shell.openProject(World.machines.current, 'checkout');
-    await World.settle(tester);
-    final list = find.byWidgetPredicate((widget) => widget is FilteredListSection && widget.title == 'Machines');
-    await tester.scrollUntilVisible(
-      list,
-      200,
-      scrollable: find
-          .descendant(
-            of: find.byKey(ValueKey('project-details ${World.machines.current.name}/checkout')),
-            matching: find.byType(Scrollable),
-          )
-          .first,
-    );
-    expect(find.descendant(of: list, matching: find.widgetWithText(Chip, 'Connected')), findsOneWidget);
-    expect(find.descendant(of: list, matching: find.widgetWithText(Chip, 'not read')), findsNothing);
   });
 
   // Harm: a list is mistaken for another organization's and a person acts there.
@@ -495,10 +433,9 @@ void main() {
     World.backend.theProjectsItHas.add(Project.from(said(contract.Project.fromJson, {'name': 'retired', 'file': ''})));
     await World.startApp(tester);
     await toTheProjects(tester);
-    final row = find.byKey(ValueKey('projects-row ${World.machines.current.name}/retired'));
-    expect(row, findsOneWidget);
-    expect(find.descendant(of: row, matching: find.widgetWithText(Chip, 'on the machine')), findsNothing);
-    expect(find.descendant(of: row, matching: find.widgetWithText(Chip, 'Not on this machine')), findsOneWidget);
+    final menu = find.byKey(ValueKey('projects-menu ${World.machines.current.name}/retired'));
+    final start = tester.widget<CommandMenu>(menu).commands.singleWhere((each) => each.id == 'work.start');
+    expect(start.unavailable, contains('not on this machine'));
   });
 
   // Harm: a read failure folds away, leaving stale rows without a way to retry.

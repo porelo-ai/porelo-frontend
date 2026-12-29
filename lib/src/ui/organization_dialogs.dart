@@ -368,6 +368,7 @@ class OrganizationListSection extends StatelessWidget {
       onRetry: section.onRetry,
       readAt: section.readAt,
       beforeRows: section.beforeRows,
+      actionAtEdge: section.actionAtEdge,
       search: section.search,
       searchHint: section.searchHint,
       emptyWords: section.emptyWords,
@@ -403,6 +404,29 @@ class OrganizationListSection extends StatelessWidget {
       ],
     );
   }
+}
+
+/// [rows] by name, each with a running or refused change of the list [scope] in its place, and a row for each being
+/// added.
+List<Widget> rowsWithOrganizationChanges(
+  Organization organization, {
+  required String scope,
+  required List<({String name, Widget row})> rows,
+  VoidCallback? onReview,
+}) {
+  final changes = {
+    for (final change in organization.rowChanges)
+      if (change.inList(scope) case final target?) target.name: change,
+  };
+  Widget pending(String name, OrganizationRowChange change) =>
+      OrganizationPendingRow(organization, change, name: name, onReview: onReview);
+  final names = {for (final row in rows) row.name};
+  return [
+    for (final (:name, :row) in rows)
+      if (changes[name] case final change?) pending(name, change) else _WhileIdle(organization, child: row),
+    for (final MapEntry(key: name, value: change) in changes.entries)
+      if (!names.contains(name)) pending(name, change),
+  ];
 }
 
 class _WhileIdle extends StatelessWidget {
@@ -803,21 +827,33 @@ List<OrganizationHost> hostsAdministeredBy(OrganizationView view) => !view.holds
 /// project or says why not. A project just put on a machine waits for a token: once it was taken, the machine is
 /// asked to fetch at once. Asked again while a machine of this person's waits for the token for it, it follows that
 /// placing at once where nothing of the project is left to put on, and says so beside the choice otherwise. Asked for
-/// one [host], that machine is chosen already and no other is offered, followed or given a token.
+/// one [host], that machine is chosen already and no other is offered, followed or given a token. Asked for one
+/// [repository], that one is chosen and the whole project is not offered. Nothing is written once [stillTheMachine]
+/// says no, or once another organization is read.
 Future<void> putProjectOnAMachine(
   BuildContext context, {
   required Organization organization,
   required String project,
   String? host,
+  String? repository,
+  bool Function()? stillTheMachine,
   HostConnections? connections,
   GiveHostToken? onGiveToken,
 }) async {
   final view = organization.view;
   if (view == null) return;
-  final mine = [
-    for (final each in hostsAdministeredBy(view))
-      if (host == null || each.name == host) each,
+  bool sameOrganization() {
+    final now = organization.view ?? view;
+    return now.name == view.name && now.address == view.address;
+  }
+
+  // Asked again while the choice is open: a role may be taken meanwhile, or another organization read.
+  List<OrganizationHost> administered() => [
+    if (sameOrganization() && (stillTheMachine?.call() ?? true))
+      for (final each in hostsAdministeredBy(organization.view ?? view))
+        if (host == null || each.name == host) each,
   ];
+  final mine = administered();
   final waiting = [
     for (final wait in projectWaits(view, connections, project))
       if (mine.any((host) => host.name == wait.host)) wait,
@@ -837,57 +873,69 @@ Future<void> putProjectOnAMachine(
     return;
   }
   final forge = organizationForgeName(view);
-  final carrying = CarryingChoice(view, project);
+  final carrying = CarryingChoice(view, project, only: repository);
   // Open until the store answers: a refusal is said beside the choice, and a placing it took goes on below.
   final taken = await showDialog<bool>(
     context: context,
-    builder: (_) => OrganizationPersonDialog(
-      organization,
-      waitsForItsWrite: true,
-      people: host == null ? [for (final host in mine) host.name] : [host],
-      person: host,
-      helper: 'A repository is on one machine at a time.',
-      title: 'Put $project on a machine',
-      personLabel: 'Machine',
-      words:
-          'Every member comes with the project. Next this follows the machine: it connects, offers to give the '
-          'machine your token once if it waits for one, and says when the project is carried or why not. '
-          'This can take up to five minutes.',
-      confirm: 'Put it on the machine',
-      change: OrganizationChange.addProjectToHost,
-      below: (_, changed) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          // What the machine says now: a token given from here, or anywhere, takes its wait away.
-          if (connections != null)
-            ListenableBuilder(
-              listenable: connections,
-              builder: (context, _) => Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final wait in projectWaits(view, connections, project))
-                    if (mine.any((host) => host.name == wait.host)) ...[
-                      Text('Its placing on ${wait.host} ${waitingWords(wait.said, forge)}.'),
-                      if (wait.said.waitsForToken && onGiveToken != null)
-                        TextButton(
-                          key: ValueKey('organization-carry-give-token ${wait.host}'),
-                          onPressed: () => unawaited(onGiveToken(wait.host)),
-                          child: Text('Give ${wait.host} my $forge token…'),
-                        ),
+    builder: (_) => ListenableBuilder(
+      listenable: organization,
+      builder: (_, _) {
+        // While the placing itself is written, what was asked for stays as it was.
+        if (!organization.busy) carrying.follow(organization.view ?? view);
+        final machines = administered();
+        return OrganizationPersonDialog(
+          organization,
+          waitsForItsWrite: true,
+          people: [for (final each in machines) each.name],
+          person: host,
+          helper: 'A repository is on one machine at a time.',
+          title: 'Put $project on a machine',
+          personLabel: 'Machine',
+          words:
+              'Every member comes with the project. Next this follows the machine: it connects, offers to give the '
+              'machine your token once if it waits for one, and says when the project is carried or why not. '
+              'This can take up to five minutes.',
+          confirm: 'Put it on the machine',
+          change: OrganizationChange.addProjectToHost,
+          below: (_, changed) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (host != null &&
+                  sameOrganization() &&
+                  !hostsAdministeredBy(organization.view ?? view).any((each) => each.name == host))
+                Text('You are no longer a Machine Admin of $host.'),
+              // What the machine says now: a token given from here, or anywhere, takes its wait away.
+              if (connections != null)
+                ListenableBuilder(
+                  listenable: connections,
+                  builder: (context, _) => Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final wait in projectWaits(view, connections, project))
+                        if (machines.any((host) => host.name == wait.host)) ...[
+                          Text('Its placing on ${wait.host} ${waitingWords(wait.said, forge)}.'),
+                          if (wait.said.waitsForToken && onGiveToken != null)
+                            TextButton(
+                              key: ValueKey('organization-carry-give-token ${wait.host}'),
+                              onPressed: () => unawaited(onGiveToken(wait.host)),
+                              child: Text('Give ${wait.host} my $forge token…'),
+                            ),
+                        ],
                     ],
-                ],
-              ),
-            ),
-          CarryChoice(organization: organization, carrying: carrying, changed: changed),
-        ],
-      ),
-      ready: (_) => carrying.whole || carrying.chosen.isNotEmpty,
-      input: (_, machine) => {
-        'host': carrying.machine = machine,
-        'project': project,
-        if (!carrying.whole) 'repositories': carrying.chosen.join(','),
+                  ),
+                ),
+              CarryChoice(organization: organization, carrying: carrying, changed: changed),
+            ],
+          ),
+          ready: (machine) => machines.any((each) => each.name == machine) && carrying.ready,
+          input: (_, machine) => {
+            'host': carrying.machine = machine,
+            'project': project,
+            if (!carrying.whole) 'repositories': carrying.chosen.join(','),
+          },
+        );
       },
     ),
   );
@@ -943,23 +991,51 @@ Widget takeProjectOffTheMachine(
 
 /// What of a project is put on a machine: the whole project, or some of its repositories.
 class CarryingChoice {
-  /// Starts from the whole project where no machine carries any of it, from a choice of repositories otherwise.
-  CarryingChoice(OrganizationView view, this.project)
-    : elsewhere = {
-        for (final host in view.hosts)
-          for (final name in host.repositories[project] ?? const <String>[]) name: host.name,
-      } {
-    whole = elsewhere.isEmpty;
+  /// Starts from the whole project where no machine carries any of it, from a choice of repositories otherwise; asked
+  /// for [only] one repository, from that one, with the whole project never offered.
+  CarryingChoice(OrganizationView view, this.project, {String? only}) : offersWhole = only == null {
+    follow(view);
+    whole = offersWhole && elsewhere.isEmpty;
+    if (only != null && machineOf(only) == null) chosen.add(only);
   }
 
   /// The project's name.
   final String project;
 
+  /// Whether the whole project may be chosen at all.
+  final bool offersWhole;
+
   /// Each repository of it a machine carries already, with that machine: none can go on a second one.
-  final Map<String, String> elsewhere;
+  Map<String, String> elsewhere = const {};
+
+  /// The machine that carries the whole project already, or null: nothing of it is left to put on one then.
+  String? wholeOn;
+
+  /// The machine that carries [repository] already, or null.
+  String? machineOf(String repository) => elsewhere[repository] ?? wholeOn;
+
+  /// Whether a machine carries any of it already, so the whole project cannot go on one.
+  bool get carriedAnywhere => elsewhere.isNotEmpty || wholeOn != null;
 
   /// Whether the whole project is put on the machine.
-  late bool whole;
+  bool whole = false;
+
+  /// Whether the project's repositories were read, so what is chosen among them is seen.
+  bool read = false;
+
+  /// Whether what is chosen can be put on a machine now.
+  bool get ready => whole ? !carriedAnywhere : read && chosen.isNotEmpty;
+
+  /// Takes what [view] says is carried now: a repository placed elsewhere meanwhile is no longer chosen, and nothing
+  /// is chosen in its place.
+  void follow(OrganizationView view) {
+    elsewhere = {
+      for (final host in view.hosts)
+        for (final name in host.repositories[project] ?? const <String>[]) name: host.name,
+    };
+    wholeOn = view.hosts.where((host) => host.carriesWhole(project)).firstOrNull?.name;
+    chosen.removeWhere((name) => machineOf(name) != null);
+  }
 
   /// The repositories chosen, where not the whole project.
   final Set<String> chosen = <String>{};
@@ -1007,9 +1083,13 @@ class _CarryChoiceState extends State<CarryChoice> {
     try {
       final project = await widget.organization.source.readProject(widget.carrying.project);
       if (!mounted) return;
-      setState(() {
+      _choose(() {
         _repositories = project.repositories;
         _problem = project.repositoriesProblem;
+        widget.carrying
+          ..read = _problem == null
+          // One the project no longer has is not on the list, so it cannot stay chosen unseen.
+          ..chosen.removeWhere((name) => !project.repositories.any((each) => each.name == name));
       });
     } on OrganizationRefused catch (refused) {
       if (mounted) setState(() => _problem = 'Its repositories could not be read: ${refused.words}');
@@ -1033,7 +1113,7 @@ class _CarryChoiceState extends State<CarryChoice> {
     final carrying = widget.carrying;
     final key = repository.name;
     final fullName = _fullName(repository);
-    final machine = carrying.elsewhere[key];
+    final machine = carrying.machineOf(key);
     return CheckboxListTile(
       key: Key('organization-carry-repository $key'),
       controlAffinity: ListTileControlAffinity.leading,
@@ -1067,7 +1147,7 @@ class _CarryChoiceState extends State<CarryChoice> {
     ];
     final available = [
       for (final repository in shown)
-        if (!carrying.elsewhere.containsKey(repository.name)) repository.name,
+        if (carrying.machineOf(repository.name) == null) repository.name,
     ];
     return Padding(
       padding: const EdgeInsets.only(top: Space.small),
@@ -1082,7 +1162,9 @@ class _CarryChoiceState extends State<CarryChoice> {
                 key: const Key('organization-carry-whole'),
                 label: const Text('The whole project'),
                 selected: carrying.whole,
-                onSelected: carrying.elsewhere.isNotEmpty ? null : (_) => _choose(() => carrying.whole = true),
+                onSelected: !carrying.offersWhole || carrying.carriedAnywhere
+                    ? null
+                    : (_) => _choose(() => carrying.whole = true),
               ),
               ChoiceChip(
                 key: const Key('organization-carry-some'),
@@ -1092,7 +1174,7 @@ class _CarryChoiceState extends State<CarryChoice> {
               ),
             ],
           ),
-          if (carrying.elsewhere.isNotEmpty)
+          if (carrying.carriedAnywhere)
             const Text('The whole project cannot go on this machine: some of its repositories are on another.'),
           if (!carrying.whole) ...[
             const SizedBox(height: Space.small),

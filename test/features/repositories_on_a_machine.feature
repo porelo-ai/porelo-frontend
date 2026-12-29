@@ -13,8 +13,7 @@ Feature: What a machine says of each repository of a project it holds
     Scenario: a repository the machine does not carry says so, and its row starts nothing
         Given the machine says it does not carry the repository {'billing'}
         When I open {'checkout'} from the projects of this machine
-        Then the repository {'billing'} says {'not carried here'}
-        And the repository {'billing'} does not say {'on the machine'}
+        Then the repository {'billing'} says {'Where it is, is not known'}
         And the repository {'billing'} cannot be started from its row
 
     Scenario: a repository the machine does not carry is not offered to start in
@@ -27,24 +26,17 @@ Feature: What a machine says of each repository of a project it holds
     Scenario: ahead of central with no count reported is never none ahead
         Given the machine says the repository {'payments-api'} stands {'ahead'} against central with no count
         When I open {'checkout'} from the projects of this machine
-        Then the repository {'payments-api'} says {'ahead of central, by how much not reported'}
-        And the repository {'payments-api'} does not say {'0 commits'}
+        Then the repository {'payments-api'} says {'not on the central forge yet, how many is not known'}
+        And the repository {'payments-api'} does not say {'0 approved'}
 
     Scenario: a central state not reported yet is never at central
         Given the machine says it carries the repository {'payments-api'}
         When I open {'checkout'} from the projects of this machine
-        Then the repository {'payments-api'} says {'central: not reported'}
-        And the repository {'payments-api'} does not say {'at central'}
+        Then the repository {'payments-api'} says {'how main stands on the central forge is not known'}
+        And the repository {'payments-api'} does not say {'the same as'}
 
-    Scenario: a central state of a later Porelo is shown as it comes, never as at central
+    Scenario: a central state of a later Porelo is said as not known, never as at central
         Given the machine says the repository {'payments-api'} stands {'diverged'} against central with no count
         When I open {'checkout'} from the projects of this machine
-        Then the repository {'payments-api'} says {'central: diverged'}
-        And the repository {'payments-api'} does not say {'at central'}
-
-    # The machine counts work this window may not list, as another person's.
-    Scenario: work the machine counts as running is never said to be none
-        Given the machine counts {'1'} running of {'1'} tasks in the repository {'billing'}
-        When I open {'checkout'} from the projects of this machine
-        Then the repository {'billing'} says {'1 of 1 task running'}
-        And the repository {'billing'} does not say {'no task running'}
+        Then the repository {'payments-api'} says {'how main stands on the central forge is not known'}
+        And the repository {'payments-api'} does not say {'the same as'}

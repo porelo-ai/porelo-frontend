@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/client.dart' show defaultProject;
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/ui/shell_rail.dart';
 import 'package:porelo_frontend/src/ui/filtered_list_section.dart';
@@ -40,11 +41,7 @@ Finder leafPageTitle(String title) => find.byWidgetPredicate(
 
 /// One named organization project in either its own list or the organization's Projects leaf.
 Finder organizationProjectInList(String project) => find.descendant(
-  of: find.byWidgetPredicate(
-    (widget) =>
-        widget is FilteredListSection &&
-        (widget.storageId == 'my-projects' || widget.storageId == 'organization-projects'),
-  ),
+  of: find.byWidgetPredicate((widget) => widget is FilteredListSection && widget.storageId == 'organization-projects'),
   matching: find.text(project),
 );
 
@@ -249,7 +246,7 @@ Future<void> toTheChosenProject(WidgetTester tester) async {
   // Opened again from its row on Projects, which keeps it chosen.
   final project = World.fleet.selectedProject?.name;
   if (project == null) return;
-  await toTheProjects(tester);
+  await toTheListOf(tester, project);
   await tapOnScreen(tester, cardFor(project));
   await World.settle(tester);
 }
@@ -287,16 +284,26 @@ Future<void> toTheTile(WidgetTester tester, String work) async {
 /// The page of machines or of projects, whichever is shown.
 Finder _thePage() => find.byKey(const Key('machine-tree')).evaluate().isNotEmpty
     ? find.byKey(const Key('machine-tree'))
-    : find.byKey(const Key('organization-projects-page')).evaluate().isNotEmpty
-    ? find.byKey(const Key('organization-projects-page'))
     : find.byKey(const Key('projects-page'));
 
 /// Goes to the page of every project and the ways to set one up, where it is not shown already.
 Future<void> toTheProjects(WidgetTester tester, {bool timePasses = true}) async {
   if (find.byKey(const Key('projects-page')).evaluate().isNotEmpty) return;
-  if (find.byKey(const Key('organization-projects-page')).evaluate().isNotEmpty) return;
-  // Where an organization is read, the machines' projects stand in the same list as its own.
   await toThePlace(tester, 'projects', timePasses: timePasses);
+}
+
+/// Goes to the list [project] stands in: Default on its machine's Projects page, any other under My projects.
+Future<void> toTheListOf(WidgetTester tester, String project) async {
+  if (project != defaultProject) return toTheProjects(tester);
+  await toTheMachinesProjects(tester);
+}
+
+/// Goes to the Projects page of the machine being looked at.
+Future<void> toTheMachinesProjects(WidgetTester tester) async {
+  World.shell.choosePlace(
+    ShellPlace(Section.machine, machine: World.machines.current, machineSection: MachineSection.projects),
+  );
+  await World.settle(tester);
 }
 
 /// Looks at the page of projects, then goes back to where the window was, as

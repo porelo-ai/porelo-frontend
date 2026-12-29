@@ -3,9 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
-import 'package:porelo_frontend/src/ui/machine_tree.dart';
 
-import '../features/step/i_select_the_project.dart';
 import '../features/support/tiles.dart';
 import '../features/support/world.dart';
 import '../support/expand_list_rows.dart';
@@ -63,21 +61,6 @@ List<Task> _online() => <Task>[
       ),
 ];
 
-/// [project] as the machine lists it, in class [securityClass] with [pending] pushes its `Pending` lists.
-Project _projectIn(Project project, String securityClass, int pending) => Project.from(
-  said(contract.Project.fromJson, <String, dynamic>{
-    'name': project.name,
-    'securityClass': securityClass,
-    'file': project.file,
-    'mirror': project.mirror,
-    'prepared': true,
-    'preparedState': 'READY',
-    'pending': pending,
-    'tasks': project.tasks,
-    'running': project.running,
-  }),
-);
-
 Finder _textIn(Finder where, String words) => find.descendant(of: where, matching: find.textContaining(words));
 
 void main() {
@@ -115,32 +98,6 @@ void main() {
     }
   });
 
-  // Harm: a push the gate still holds is hidden because its project is online, and nobody decides it.
-  testWidgets("an online project's push its gate still lists is shown, and a guarded one keeps its words", (
-    tester,
-  ) async {
-    await World.startBackend(World.work);
-    World.backend.theProjectsItHas = <Project>[
-      for (final project in World.backend.theProjectsItHas)
-        if (project.name == 'checkout')
-          _projectIn(project, 'online', 2)
-        else if (project.name == 'unrecorded')
-          _projectIn(project, 'guarded', 1)
-        else
-          project,
-    ];
-    await World.startApp(tester);
-    await lookingAtTheProjects(tester, () async {
-      expect(whatTheRowOfSays(tester, 'checkout'), contains('2 waiting for review'));
-      expect(whatTheRowOfSays(tester, 'unrecorded'), contains('1 waiting for review'));
-    });
-    await iSelectTheProject(tester, 'checkout');
-    expect(find.byType(ProjectHeader), findsOneWidget);
-    expect(
-      find.descendant(of: find.byType(ProjectHeader), matching: find.textContaining('2 waiting at the gate')),
-      findsOneWidget,
-    );
-  });
   // Harm: with nothing else of it needing a person, an online task's work is said to wait for review on its row and
   // counted as needing somebody, though nothing is ever reviewed there.
   testWidgets('an online task whose end needs nobody is said and counted as needing nobody', (tester) async {

@@ -6,7 +6,6 @@ import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart' show OperationFailed;
 import 'package:porelo_frontend/src/app/machines.dart';
-import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/start_work.dart' show StartWay;
 
 import '../features/step/i_start_work_in_this_project.dart';

@@ -45,8 +45,8 @@ void main() {
     expect(World.elsewhere.starts, isEmpty);
   });
 
-  // Harm: the page's own button starts work on the machine chosen last, or in another project than the page's.
-  testWidgets('the button starts in the page\'s project on its machine, from the first step', (tester) async {
+  // Harm: the page's own menu starts work on the machine chosen last, or in another project than the page's.
+  testWidgets('the page\'s menu starts in its project on its machine, from the first step', (tester) async {
     await _project(tester);
     await theProjectHasTheRepositories(tester, 'checkout', 'checkout');
     final first = World.machines.current;
@@ -58,7 +58,8 @@ void main() {
     await World.tapInView(tester, 'project ${first.name}/checkout');
     World.machines.select(second);
     await World.settle(tester);
-    await World.tapInView(tester, 'project-start-work');
+    await World.tapInView(tester, 'project-menu');
+    await World.tapInView(tester, 'work.start');
     expect(
       World.startStepShown(tester),
       'Machine & project',
@@ -80,20 +81,6 @@ void main() {
     expect(World.startStepShown(tester), 'Machine & project');
     await World.toStartStep(tester, StartPage.repository);
     expect(World.ofTheProjectChosen(tester, 'checkout'), isTrue, reason: 'the only one is chosen already');
-  });
-
-  // Harm: the button starts what the menu refuses, or is grey without a word on why.
-  testWidgets('the button is held with the menu\'s reason where no work can start', (tester) async {
-    await _project(tester);
-    World.backend.absent = const Disconnected('gone');
-    World.backend.lose();
-    await World.settle(tester);
-    final button = find.byKey(const Key('project-start-work'));
-    expect(tester.widget<FilledButton>(button).onPressed, isNull);
-    expect(tester.widget<Text>(find.byKey(const Key('project-start-why-not'))).data, 'This machine is not connected.');
-    await tester.tap(button, warnIfMissed: false);
-    await World.settle(tester);
-    expect(find.byType(StartWorkDialog), findsNothing);
   });
 
   // Harm: work starts in a different repository than the row that opened the form.
@@ -173,7 +160,7 @@ void main() {
     await World.fleet.refresh(quietly: true);
     await World.settle(tester);
     final row = find.byKey(const Key('repository payments-api'));
-    expect(tester.widget<ListTile>(row).onTap, isNull);
+    expect(tester.widget<ListTile>(find.descendant(of: row, matching: find.byType(ListTile))).onTap, isNull);
     await World.tapInView(tester, 'repository payments-api');
     expect(find.byType(StartWorkDialog), findsNothing);
     expect(World.backend.starts, isEmpty);
@@ -224,7 +211,6 @@ void main() {
         'project.startAgents',
         'gate.open',
         'egress.open',
-        'project.prepare',
         'project.sync',
         'project.backups',
         'project.delete',

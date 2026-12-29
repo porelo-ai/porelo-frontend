@@ -7,13 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 import './step/a_backend_with_work_on_it.dart';
 import './step/the_app_is_running.dart';
 import './step/i_go_to_the_work.dart';
-import './step/the_project_says.dart';
 import './step/the_project_is_listed.dart';
 import './step/work_is_started_elsewhere_in.dart';
+import './step/the_work_is_listed.dart';
 import './step/i_select_the_project.dart';
 import './step/nothing_was_asked_of_the_backend_about.dart';
-import './step/the_last_check_for_failed_leaving_a_stale_count.dart';
-import './step/the_project_does_not_say.dart';
 import './step/the_project_is_removed_at_the_machine.dart';
 import './step/i_refresh_every_machine.dart';
 import './step/the_project_is_not_listed.dart';
@@ -23,29 +21,13 @@ import './step/the_app_is_restarted.dart';
 import './step/refreshing_automatically_is_off.dart';
 
 void main() {
-  group('''What each project is, and how far behind it has fallen''', () {
+  group('''Which projects there are, and asking the machines again''', () {
     Future<void> bddSetUp(WidgetTester tester) async {
       await aBackendWithWorkOnIt(tester);
       await theAppIsRunning(tester);
       await iGoToTheWork(tester);
     }
 
-    testWidgets('''a project says what it is and how much work it has''', (tester) async {
-      await bddSetUp(tester);
-      await theProjectSays(tester, 'checkout', '1 of 2 running · guarded');
-    });
-    testWidgets('''falling behind says by how much, and when that was measured''', (tester) async {
-      await bddSetUp(tester);
-      await theProjectSays(tester, 'checkout', '3 behind, as of 20 minutes ago');
-    });
-    testWidgets('''never checked is not the same sentence as up to date''', (tester) async {
-      await bddSetUp(tester);
-      await theProjectSays(tester, 'unrecorded', 'Never checked against the upstream');
-    });
-    testWidgets('''a project that reaches nothing says that, rather than reporting zero''', (tester) async {
-      await bddSetUp(tester);
-      await theProjectSays(tester, 'billing', 'Not checked: this project reaches nothing');
-    });
     testWidgets('''a project nothing can act on is listed, never left out''', (tester) async {
       await bddSetUp(tester);
       await theProjectIsListed(tester, 'unrecorded');
@@ -53,19 +35,12 @@ void main() {
     testWidgets('''what changed elsewhere arrives without anybody asking for it''', (tester) async {
       await bddSetUp(tester);
       await workIsStartedElsewhereIn(tester, 'checkout');
-      await theProjectSays(tester, 'checkout', '2 of 3 running · guarded');
+      await theWorkIsListed(tester, 'porelo-checkout-elsewhere');
     });
     testWidgets('''selecting a project changes nothing about it''', (tester) async {
       await bddSetUp(tester);
       await iSelectTheProject(tester, 'checkout');
       await nothingWasAskedOfTheBackendAbout(tester, 'checkout');
-    });
-    testWidgets('''a count left over from an older measurement is not drawn as one''', (tester) async {
-      await bddSetUp(tester);
-      await theLastCheckForFailedLeavingAStaleCount(tester, 'billing');
-      await iGoToTheWork(tester);
-      await theProjectSays(tester, 'billing', 'The last check did not work');
-      await theProjectDoesNotSay(tester, 'billing', '7 behind');
     });
     testWidgets('''a project removed at the machine goes when every machine is asked again''', (tester) async {
       await bddSetUp(tester);

@@ -18,19 +18,12 @@ Future<void> eachRepositoryOfTheProjectSaysWhetherTheHostCarriesItAsTheHostSays(
         final name = each['name'] as String;
         final row = find.byKey(Key('repository $name'));
         await pumpUntil(tester, () => row.evaluate().isNotEmpty, what: 'a row for $name');
-        final said = tester
-            .widgetList<Text>(find.descendant(of: row, matching: find.byType(Text)))
-            .map((t) => t.data ?? '')
-            .join(' · ');
-        switch (each['carriedHere']) {
-          case true:
-            // "carried: not read" holds the word too, and says the window did not read it.
-            expect(said, matches(RegExp(r'(^|· )carried( ·|$)')), reason: name);
-          case false:
-            expect(said, contains('not carried'), reason: name);
-          default:
-            // The host did not say: the row must not say carried on its own word.
-            expect(said, isNot(matches(RegExp(r'(^|· )carried( ·|$)'))), reason: name);
-        }
+        bool standsUnder(String part) =>
+            find.descendant(of: find.byKey(Key(part)), matching: row).evaluate().isNotEmpty;
+        final carried = each['carriedHere'];
+        // Where the host does not say it, the organization's word may place it.
+        if (carried is! bool) continue;
+        expect(standsUnder('project-repositories'), carried, reason: '$name among the repositories here');
+        expect(standsUnder('project-repositories-not-here'), !carried, reason: '$name among those not here');
       }
     });

@@ -241,7 +241,14 @@ void main() {
     expect(_menu(tester, 'repository-menu payments-api').intersection(rows), {'opens payments-api'});
     // Without a gate a task takes no repository: started here, it would come up in an empty folder.
     expect(_menu(tester, 'repository-menu payments-api'), isNot(contains('start-in payments-api')));
-    expect(tester.widget<ListTile>(find.byKey(const Key('repository payments-api'))).onTap, isNull);
+    expect(
+      tester
+          .widget<ListTile>(
+            find.descendant(of: find.byKey(const Key('repository payments-api')), matching: find.byType(ListTile)),
+          )
+          .onTap,
+      isNull,
+    );
     expect(_menu(tester, 'project-menu').intersection({for (final each in _gone.values) ...each.actions}), isEmpty);
     final facts = find.byKey(const Key('project-facts'));
     expect(
@@ -249,19 +256,6 @@ void main() {
       isNot(contains('environment')),
       reason: 'a machine that prepares no environment says nothing of one',
     );
-  });
-
-  // Harm: every project of a machine that prepares no environment is said to lack one.
-  testWidgets('the projects say nothing of an environment where the machine prepares none', (tester) async {
-    await _start(tester);
-    World.backend.theProjectsItHas = [...World.backend.theProjectsItHas, const Project.named('fresh')];
-    await World.fleet.refresh();
-    World.shell.goTo(Section.projects);
-    await World.settle(tester);
-    final said = find.textContaining('Environment not prepared', skipOffstage: false);
-    expect(said, findsWidgets);
-    await _nowOffers(tester, _functions..remove('TaskCare'));
-    expect(said, findsNothing);
   });
 
   // Harm: default stands on a machine that holds none, and its page can do nothing.

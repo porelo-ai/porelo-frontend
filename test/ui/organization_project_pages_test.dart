@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart' show Project;
-import 'package:porelo_frontend/src/app/commands.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/app/host_progress.dart';
 import 'package:porelo_frontend/src/ui/organization_project_pages.dart';
@@ -45,28 +44,6 @@ Future<void> _tap(WidgetTester tester, Finder target) async {
   await tester.pumpAndSettle();
   await tester.tap(target);
   await tester.pumpAndSettle();
-}
-
-class _Central extends FixtureConnections {
-  _Central() : super(const ['build']);
-
-  @override
-  Future<CentralState> central(String host, String project) async =>
-      const CentralState(repositories: [(state: 'ahead', commits: 2)]);
-}
-
-/// Answers each ask of central only when the test lets it, counting the asks.
-class _HeldCentral extends FixtureConnections {
-  _HeldCentral() : super(const ['build']);
-
-  final asks = <Completer<CentralState>>[];
-
-  @override
-  Future<CentralState> central(String host, String project) {
-    final ask = Completer<CentralState>();
-    asks.add(ask);
-    return ask.future;
-  }
 }
 
 /// Holds each read of a project until the test lets it answer, as Porelo takes seconds to.
@@ -138,8 +115,10 @@ Finder _command(String id) => id.startsWith('project.')
     : _action(id);
 
 /// The words of the role chip in the page's head, or null where it shows none.
-String? _chip(WidgetTester tester) =>
-    (tester.widget<PageHead>(find.byType(PageHead).first).status as StateChip?)?.words;
+String? _chip(WidgetTester tester) {
+  final chip = find.descendant(of: find.byType(PageHead).first, matching: find.byType(StateChip));
+  return chip.evaluate().isEmpty ? null : tester.widget<StateChip>(chip).words;
+}
 
 /// Opens the project's page of [organization] and draws its first frame, the read still held.
 Future<void> _open(WidgetTester tester, Organization organization) async {
@@ -160,18 +139,6 @@ Future<void> _open(WidgetTester tester, Organization organization) async {
 Future<void> _close(WidgetTester tester) async {
   await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox())));
   await tester.pump();
-}
-
-class _Connecting extends FixtureConnections {
-  Completer<void>? held;
-  int attempts = 0;
-
-  @override
-  Future<void> connect(String host) async {
-    attempts++;
-    await held?.future;
-    await super.connect(host);
-  }
 }
 
 void main() {
@@ -196,10 +163,8 @@ void main() {
     await _page(tester, 'pat');
     tester.view.physicalSize = const Size(390, 1600);
     await tester.pumpAndSettle();
-    for (final title in ['demo', 'Repositories', 'Members']) {
-      final text = find.byWidgetPredicate(
-        (widget) => widget is Text && widget.key == const Key('leaf-title') && widget.data == title,
-      );
+    for (final title in ['demo', 'Repositories (2)', 'Members (4)']) {
+      final text = find.text(title).last;
       await tester.ensureVisible(text);
       expect(text.hitTestable(), findsOneWidget);
     }
@@ -334,217 +299,14 @@ void main() {
           members: [ProjectMember(login: 'pat', role: 'admin', standing: CardStanding.trusted)],
         ),
       );
-      // A leaf's list stands open on its own page, so the empty one says how at once.
-      expect(find.text('No repositories yet. Add one with Add.'), findsOneWidget);
+      expect(find.text('No repositories yet.'), findsOneWidget);
+      expect(find.text('Add a repository'), findsOneWidget);
     });
 
     testWidgets('says so to anyone else, with nothing to press', (tester) async {
       await _page(tester, 'olive', project: project);
       expect(find.textContaining('no central address'), findsOneWidget);
       expect(_action('nameCentral/none'), findsNothing);
-    });
-  });
-
-  // Harm: a checkout's local copy listed among the organization's projects, as the operator found.
-  testWidgets('the list says who is locked, and a project listed as local is no row of the organization', (
-    tester,
-  ) async {
-    final source = FixtureOrganization(organizationFor('mia'))
-      ..listed = const [
-        ListedProject(name: 'demo', source: 'organization', role: 'developer', locked: true, host: 'build'),
-        ListedProject(name: 'mine', source: 'local'),
-      ];
-    final organization = Organization(source);
-    addTearDown(organization.dispose);
-    await _settle(tester, OrganizationProjectsPage(organization: organization, onProject: (_) {}));
-    expect(find.text('locked'), findsOneWidget);
-    expect(find.byKey(const ValueKey('my-project mine')), findsNothing);
-  });
-
-  group('the list of my projects', () {
-    Future<List<String>> opened(WidgetTester tester, String me) async {
-      final organization = Organization(FixtureOrganization(organizationFor(me)));
-      addTearDown(organization.dispose);
-      final opened = <String>[];
-      await _settle(tester, OrganizationProjectsPage(organization: organization, onProject: opened.add));
-      return opened;
-    }
-
-    // Harm: Connect navigates without connecting, retries twice, or offers work before the connection succeeds.
-    testWidgets('a row connects to its machine, keeps a refusal, and offers work after connecting', (tester) async {
-      final organization = Organization(FixtureOrganization(organizationFor('pat')));
-      addTearDown(organization.dispose);
-      final connections = _Connecting()
-        ..held = Completer<void>()
-        ..refuseNext = const OrganizationRefused('The machine could not be reached.');
-      addTearDown(connections.dispose);
-      final opened = <(String, String)>[];
-      tester.view.physicalSize = const Size(1280, 800);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: OrganizationProjectsPage(
-              organization: organization,
-              connections: connections,
-              onProject: (_) {},
-              onHost: (project, host) => opened.add((project, host)),
-            ),
-          ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
-      final connect = find.byKey(const ValueKey('organization.connectToHost demo'));
-      expect(connect, findsOneWidget);
-      await tester.tap(connect);
-      await tester.pump();
-      await tester.tap(connect);
-      await tester.pump();
-      expect(connections.attempts, 1, reason: 'An unanswered attempt must not start a second connection.');
-      expect(opened, isEmpty, reason: 'Connecting must not open a page instead.');
-      connections.held!.complete();
-      await tester.pump();
-      await tester.pump();
-      expect(find.textContaining('The machine could not be reached.'), findsOneWidget);
-      expect(connections.connected('build'), isFalse);
-      connections.held = null;
-      await tester.tap(connect);
-      await tester.pump();
-      await tester.pump();
-      expect(connections.asked, ['connect build', 'connect build']);
-      expect(connections.connected('build'), isTrue);
-      expect(find.textContaining('The machine could not be reached.'), findsNothing);
-      expect(connect, findsNothing);
-      expect(opened, isEmpty);
-      await pressOrganizationAction(tester, 'openOnHost demo');
-      expect(opened, [('demo', 'build')]);
-      await connections.disconnect('build');
-      await tester.pump();
-      expect(connect, findsOneWidget, reason: 'A connection ended elsewhere must be offered again here.');
-    });
-
-    // Harm: approved work that waits for central goes unseen, or the row offers a second way to release it beside the
-    // project's page on its host, where *Bring it to central…* brings it.
-    testWidgets('a row says what waits for central, and offers no push of its own', (tester) async {
-      final organization = Organization(FixtureOrganization(organizationFor('mia')));
-      addTearDown(organization.dispose);
-      await _settle(
-        tester,
-        OrganizationProjectsPage(organization: organization, connections: _Central(), onProject: (_) {}),
-      );
-      await tester.pumpAndSettle();
-      expect(find.textContaining('2 approved commits not yet at'), findsOneWidget);
-      expect(find.textContaining('Push the approved main'), findsNothing);
-    });
-
-    // Harm: a row says it cannot say while the machine is still being asked, or keeps an answer from a connection that
-    // is gone, so work waiting for central goes unseen after a reconnect.
-    testWidgets('a row says nothing of central while it is asked, and asks again after a reconnect', (tester) async {
-      final organization = Organization(FixtureOrganization(organizationFor('mia')));
-      addTearDown(organization.dispose);
-      final connections = _HeldCentral();
-      await _settle(
-        tester,
-        OrganizationProjectsPage(organization: organization, connections: connections, onProject: (_) {}),
-      );
-      expect(connections.asks, hasLength(1));
-      expect(find.textContaining('cannot say how it stands'), findsNothing);
-      connections.asks.single.complete(const CentralState(repositories: [(state: 'up-to-date', commits: 0)]));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('up to date with'), findsOneWidget);
-
-      await connections.disconnect('build');
-      await tester.pumpAndSettle();
-      expect(find.textContaining('up to date with'), findsNothing, reason: 'an answer of a connection that is gone');
-      await connections.connect('build');
-      await tester.pumpAndSettle();
-      expect(connections.asks, hasLength(2));
-      // The first connection's answer, late, stands for nothing now.
-      connections.asks.last.complete(const CentralState(repositories: [(state: 'ahead', commits: 3)]));
-      await tester.pumpAndSettle();
-      expect(find.textContaining('3 approved commits not yet at'), findsOneWidget);
-    });
-
-    // Harm: a host lists a project only after a first start, so a member cannot push what the host gathered.
-    testWidgets("a project on a host has its menu here, as the host's own list does not name it yet", (tester) async {
-      final organization = Organization(FixtureOrganization(organizationFor('pat')));
-      addTearDown(organization.dispose);
-      var pushed = false;
-      await _settle(
-        tester,
-        OrganizationProjectsPage(
-          organization: organization,
-          onProject: (_) {},
-          menuFor: (project, host) => [
-            Command(
-              id: 'push',
-              label: 'Push $project from $host',
-              group: project,
-              home: Home.projectMenu,
-              run: () => pushed = true,
-            ),
-          ],
-        ),
-      );
-      await _tap(tester, find.byKey(const ValueKey('organization.projectMenu demo')));
-      await _tap(tester, find.text('Push demo from build'));
-      expect(pushed, isTrue);
-      expect(find.byKey(const ValueKey('organization.projectMenu other')), findsNothing);
-    });
-
-    // Harm: a locked member, who may do nothing, is sent to the host.
-    testWidgets('a locked member is offered no way to the host', (tester) async {
-      final organization = Organization(
-        FixtureOrganization(organizationFor('pat'))
-          ..listed = const [
-            ListedProject(name: 'demo', source: 'organization', role: 'developer', locked: true, host: 'build'),
-          ],
-      );
-      addTearDown(organization.dispose);
-      await _settle(tester, OrganizationProjectsPage(organization: organization, onProject: (_) {}, onHost: (_, _) {}));
-      expect(find.byKey(const ValueKey('my-project demo')), findsOneWidget);
-      expect(find.byKey(const ValueKey('organization.openOnHost demo')), findsNothing);
-    });
-
-    // Harm: a person cannot tell where a project of theirs is, or what it holds.
-    testWidgets('a project is one row, naming the one host carrying it', (tester) async {
-      await opened(tester, 'pat');
-      expect(find.byKey(const ValueKey('my-project demo')), findsOneWidget);
-      expect(find.textContaining('2 repositories · 2 people · on build'), findsOneWidget);
-      expect(find.text('Project Admin'), findsOneWidget);
-    });
-
-    // Harm: a person is shown what they are not in, as if they belonged to it.
-    testWidgets('it lists only the projects one is in', (tester) async {
-      await opened(tester, 'mia');
-      expect(find.byKey(const ValueKey('my-project demo')), findsOneWidget);
-      expect(find.byKey(const ValueKey('my-project other')), findsNothing);
-      expect(find.text('developer'), findsOneWidget);
-    });
-
-    testWidgets('a project opens its page', (tester) async {
-      final open = await opened(tester, 'mia');
-      await tester.tap(find.byKey(const ValueKey('my-project demo')));
-      expect(open, ['demo']);
-    });
-
-    // Harm: an empty list reads as lost projects, or asks the person to join.
-    testWidgets('no project says that an admin adds you, and offers no Join', (tester) async {
-      await opened(tester, 'olive');
-      expect(find.textContaining('a Project Admin adds you'), findsOneWidget);
-      expect(find.text('Join'), findsNothing);
-    });
-
-    testWidgets('a store that does not answer says so, and no list reads as empty', (tester) async {
-      final fixture = FixtureOrganization(organizationFor('mia'))
-        ..refuseReads = const OrganizationRefused('The organization could not be read.');
-      final organization = Organization(fixture);
-      addTearDown(organization.dispose);
-      await _settle(tester, OrganizationProjectsPage(organization: organization, onProject: (_) {}));
-      expect(find.text('The organization could not be read.'), findsOneWidget);
-      expect(find.textContaining('You are in no project'), findsNothing);
     });
   });
 
@@ -560,19 +322,19 @@ void main() {
     ];
 
     // Harm: a press seems lost for the seconds Porelo reads, the page saying nothing of what the list already holds.
-    testWidgets('while the first read runs, its head says what the list holds', (tester) async {
+    testWidgets('while the first read runs, its head says the role the list holds', (tester) async {
       final fixture = _HeldReads(organizationFor('pat'))..held = Completer<void>();
       final organization = Organization(fixture);
       addTearDown(organization.dispose);
       await organization.refresh();
       await _open(tester, organization);
-      final head = tester.widget<PageHead>(find.byType(PageHead).first);
-      expect(head.subtitle, '2 repositories · 2 people');
-      expect((head.status! as StateChip).words, 'Project Admin');
+      expect(_chip(tester), 'you are its admin');
       expect(_action('changeAddress'), findsNothing);
+      expect(find.textContaining('Repositories ('), findsNothing, reason: 'nothing read yet is no number');
       fixture.held!.complete();
       await tester.pumpAndSettle();
-      expect(tester.widget<PageHead>(find.byType(PageHead).first).subtitle, '2 repositories · 4 members');
+      expect(find.text('Repositories (2)'), findsOneWidget);
+      expect(find.text('Members (4)'), findsOneWidget);
     });
 
     // Harm: a last read shown again passes for the project as it stands, and a change is asked against its revision.
@@ -600,7 +362,7 @@ void main() {
       await _open(tester, organization);
       expect(find.byKey(const Key('organization-project-reading-again')), findsOneWidget);
       expect(find.text('demo-docs'), findsOneWidget);
-      expect(tester.widget<PageHead>(find.byType(PageHead).first).subtitle, '2 repositories · 4 members');
+      expect(find.text('Members (4)'), findsOneWidget);
       for (final id in [...changes, 'memberRole/pat', 'removeMember/pat']) {
         expect(_action(id), findsNothing, reason: id);
       }
@@ -727,7 +489,6 @@ void main() {
         expect(_action(id), findsOneWidget, reason: id);
       }
       expect(_action('removeMember/pat'), findsOneWidget, reason: "The last project admin is the store's to refuse.");
-      expect(find.textContaining('Only they change'), findsNothing);
     });
 
     for (final me in ['mia', 'olive', 'hana']) {
@@ -736,10 +497,12 @@ void main() {
         for (final id in changes) {
           expect(_action(id), findsNothing, reason: id);
         }
-        expect(find.text('Project Admin pat. Only they change this project.'), findsOneWidget);
         expect(find.text('demo-docs'), findsOneWidget);
-        expect(find.textContaining('git@forge.example.org:acme/demo-docs.git'), findsOneWidget);
-        expect(find.text('admin'), findsOneWidget);
+        expect(find.textContaining('forge.example.org:acme/demo-docs.git'), findsOneWidget);
+        expect(
+          find.descendant(of: find.byKey(const ValueKey('member pat')), matching: find.text('Project Admin')),
+          findsOneWidget,
+        );
       });
     }
 
@@ -759,7 +522,6 @@ void main() {
         ),
       );
       expect(_action('addMember'), findsOneWidget);
-      expect(find.textContaining('Only they change'), findsNothing);
     });
 
     // Harm: a locked person keeps the rights the lock was to stop.
@@ -774,7 +536,8 @@ void main() {
         ),
       );
       expect(_action('addMember'), findsNothing);
-      expect(find.text('locked'), findsNWidgets(2));
+      expect(_chip(tester), 'you are locked');
+      expect(find.text('You · locked'), findsOneWidget);
     });
 
     for (final (login, change, label) in const [
@@ -794,9 +557,10 @@ void main() {
     // Harm: a card that could not be asked about, or a revoked one, reads as trusted beside a member's name.
     testWidgets("a member's card is said as it stands", (tester) async {
       await _page(tester, 'pat');
-      expect(find.text('trusted'), findsNWidgets(2));
-      expect(find.text('not yet'), findsOneWidget);
-      expect(find.text('revoked'), findsOneWidget);
+      expect(find.text('You'), findsOneWidget);
+      expect(find.text('Card trusted'), findsOneWidget);
+      expect(find.text('Card not yet vouched for · locked'), findsOneWidget);
+      expect(find.text('Card revoked'), findsOneWidget);
     });
 
     // Harm: the wrong change is secured, or against a state the project admin did not see.
@@ -846,7 +610,7 @@ void main() {
       expect(fixture.writes.single.base, 'p1');
       final row = find.byKey(const ValueKey('member mia'));
       expect(
-        find.descendant(of: row, matching: find.text('developer')),
+        find.descendant(of: row, matching: find.text('Developer')),
         findsOneWidget,
         reason: 'The store still answers developer.',
       );
@@ -875,26 +639,6 @@ void main() {
     });
 
     // Harm: an admin cannot see that one repository lets work leave the gate unreviewed while the project requires review.
-    testWidgets('the policy of the project and of each repository is shown', (tester) async {
-      await _page(
-        tester,
-        'mia',
-        project: const ProjectView(
-          name: 'demo',
-          revision: 'p1',
-          review: 'required',
-          repositories: [
-            ProjectRepository(name: 'app', address: 'git@forge.example.org:acme/app.git', review: 'optional'),
-            ProjectRepository(name: 'docs', address: 'git@forge.example.org:acme/docs.git', review: 'required'),
-          ],
-        ),
-      );
-      expect(find.text('Review is required.'), findsOneWidget);
-      expect(find.text('git@forge.example.org:acme/app.git · Review is optional.'), findsOneWidget);
-      expect(find.text('git@forge.example.org:acme/docs.git · Review is required.'), findsOneWidget);
-      expect(find.textContaining('does not name'), findsNothing);
-    });
-
     // Harm: repositories added before a machine are taken by no host, with no refusal: the foo test's order.
     testWidgets('on a project on no machine, the address is its central too', (tester) async {
       final fixture = FixtureOrganization(
@@ -958,9 +702,8 @@ void main() {
       expect(find.textContaining('without a user name, password or token'), findsOneWidget);
     });
 
-    testWidgets('the project repository is read by everyone and changed by its project admin', (tester) async {
+    testWidgets('the project repository is changed by its project admin', (tester) async {
       final fixture = await _page(tester, 'pat');
-      expect(find.text('Project repository: git@forge.example.org:acme/demo-project.git'), findsOneWidget);
       await pressOrganizationAction(tester, 'changeAddress');
       await tester.enterText(
         find.byKey(const Key('organization-project-address')),
@@ -972,15 +715,6 @@ void main() {
       expect(fixture.writes.single.change, OrganizationChange.changeProjectRepository);
       expect(fixture.writes.single.input, {'project': 'demo', 'address': 'git@forge.example.org:acme/new.git'});
       expect(fixture.writes.single.base, 'p1');
-    });
-
-    testWidgets('a project with no address says so', (tester) async {
-      await _page(
-        tester,
-        'mia',
-        project: const ProjectView(name: 'demo', revision: 'p1'),
-      );
-      expect(find.text('Project repository: none named yet'), findsOneWidget);
     });
 
     // Harm: a token pasted into the project repository's address reaches the card, where everyone reads it.
@@ -1133,8 +867,8 @@ void main() {
     // Harm: a locked member, who may do nothing, is called its admin.
     testWidgets('a locked admin is said to be locked', (tester) async {
       await opened(tester, withMe(locked));
-      expect(find.text('Project Admin'), findsNothing);
-      expect(find.text('locked'), findsNWidgets(2), reason: 'on the chip and on the row');
+      expect(_chip(tester), 'you are locked');
+      expect(find.text('You · locked'), findsOneWidget);
     });
 
     // Harm: changes are written to a project whose project.yml does not exist yet.
@@ -1315,17 +1049,23 @@ void main() {
         'mia',
         null,
         const [ListedProject(name: 'demo', source: 'organization', role: 'developer', locked: true)],
-        'locked',
+        'you are locked',
       ),
-      ('olive', null, null, 'not a member'),
-      ('mia', const [OrganizationPerson(login: 'mia', standing: CardStanding.revoked)], null, 'no role'),
+      ('olive', null, null, 'you are not a member'),
+      (
+        'mia',
+        const [OrganizationPerson(login: 'mia', standing: CardStanding.revoked)],
+        null,
+        'your card holds no role',
+      ),
     ]) {
       testWidgets('before its first read, the head names $me as the list does: $role', (tester) async {
         final fixture = _HeldReads(organizationFor(me, persons: persons ?? organizationFor(me).persons))
           ..listed = listed;
         final organization = Organization(fixture);
         addTearDown(organization.dispose);
-        await _settle(tester, OrganizationProjectsPage(organization: organization, onProject: (_) {}));
+        await organization.refresh();
+        if (listed != null) organization.keepListed(listed);
         fixture.held = Completer<void>();
         await _open(tester, organization);
         expect(_chip(tester), role);
@@ -1378,31 +1118,27 @@ void main() {
     // Harm: a last read calls someone the Project Admin, whose change is signed, after the list has demoted them.
     testWidgets('a last read claims no Project Admin the list no longer names', (tester) async {
       final (fixture, organization) = await read(tester, organizationFor('pat'));
-      expect(_chip(tester), 'Project Admin');
+      expect(_chip(tester), 'you are its admin');
       // As its row under My projects keeps it, from before the demotion.
       organization.keepListed(const [ListedProject(name: 'demo', source: 'organization', role: 'admin')]);
       await reopenAfter(tester, fixture, organization, 'pat', demoted);
-      expect(_chip(tester), isNot('Project Admin'));
-      expect(find.text('A change is signed with your key.'), findsNothing);
+      expect(_chip(tester), isNot('you are its admin'));
       fixture.held!.complete();
       await tester.pumpAndSettle();
     });
 
-    // Harm: a last read names a role, or Project Admins, the list no longer says, or guesses one it has not said.
-    testWidgets('a last read names the role and the Project Admins as the list says them, and guesses none', (
-      tester,
-    ) async {
+    // Harm: a last read names a role the list no longer says, or guesses one it has not said.
+    testWidgets('a last read names the role as the list says it, and guesses none', (tester) async {
       final (fixture, organization) = await read(tester, organizationFor('pat'));
       await reopenAfter(tester, fixture, organization, 'pat', demoted);
       expect(_chip(tester), isNull, reason: 'the list has not said what pat is now');
-      expect(find.text('Project Admin mia. Only they change this project.'), findsOneWidget);
       fixture.held!.complete();
       await tester.pumpAndSettle();
     });
 
     testWidgets('a last read says a member the list no longer holds is none', (tester) async {
       final (fixture, organization) = await read(tester, organizationFor('mia'));
-      expect(_chip(tester), 'developer');
+      expect(_chip(tester), 'you are a member');
       await reopenAfter(
         tester,
         fixture,
@@ -1410,7 +1146,7 @@ void main() {
         'mia',
         const OrganizationProject(name: 'demo', admins: ['pat'], host: 'build', repositories: 1),
       );
-      expect(_chip(tester), 'not a member');
+      expect(_chip(tester), 'you are not a member');
       fixture.held!.complete();
       await tester.pumpAndSettle();
     });
@@ -1595,7 +1331,7 @@ void main() {
       fixture.held!.complete();
       await tester.pumpAndSettle();
       expect(find.text('Porelo cannot reach the organization.'), findsOneWidget);
-      expect(tester.widget<PageHead>(find.byType(PageHead).first).subtitle, '2 repositories · 2 people');
+      expect(_chip(tester), 'you are its admin');
     });
   });
 
@@ -1657,50 +1393,5 @@ void main() {
       expect(fixture.writes.single.change, OrganizationChange.removeProjectFromHost);
       expect(fixture.writes.single.input, {'host': 'spare', 'project': 'mine'});
     });
-  });
-
-  // Harm: the token for a project waiting on one machine is given to another, the one the organization names for it.
-  testWidgets('a project waiting for the token on its machine offers it to that machine alone', (tester) async {
-    final view = organizationFor(
-      'pat',
-      host: const OrganizationHost(
-        name: 'build',
-        admins: ['pat'],
-        projects: ['demo', 'split'],
-        repositories: {
-          'split': ['split-api'],
-        },
-      ),
-      moreProjects: const [
-        OrganizationProject(name: 'split', admins: ['pat'], host: 'spare', repositories: 2),
-      ],
-    );
-    final organization = Organization(FixtureOrganization(view));
-    addTearDown(organization.dispose);
-    final connections = FixtureConnections(['build', 'spare'])
-      ..hostProgress = HostProgress.read('{"projects":[{"project":"split","state":"waiting-for-token"}]}');
-    await connections.progress('build');
-    final given = <String>[];
-    await _settle(
-      tester,
-      OrganizationProjectsPage(
-        organization: organization,
-        connections: connections,
-        onProject: (_) {},
-        onGiveToken: (host, {atOnce = false}) async {
-          given.add(host);
-          return null;
-        },
-      ),
-    );
-    final commands = tester.widget<CommandMenu>(find.byKey(const ValueKey('organization.projectMenu split'))).commands;
-    final tokens = [
-      for (final command in commands)
-        if (command.id.startsWith('giveToken/')) command,
-    ];
-    expect([for (final each in tokens) each.id], ['giveToken/build/split']);
-    tokens.single.run();
-    await tester.pumpAndSettle();
-    expect(given, ['build']);
   });
 }

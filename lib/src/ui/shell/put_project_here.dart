@@ -6,7 +6,6 @@ import '../../app/machines.dart';
 import '../../app/organization_source.dart';
 import '../choice_field.dart';
 import '../dialog_scroll.dart';
-import '../machine_view.dart' show Highlight;
 import '../organization_dialogs.dart';
 import '../organization_token_words.dart';
 import '../placing_project_dialog.dart';
@@ -63,47 +62,13 @@ Future<void> putAProjectOnHost(
   );
 }
 
-/// The button of *Put a project on it…*, with the reason in text while it cannot be pressed.
-class PutProjectHereButton extends StatelessWidget {
-  /// The button of what [command] answers now, marked where [highlight] names it.
-  const PutProjectHereButton({required this.command, required this.organization, this.highlight, super.key});
-
-  /// The command as it stands, or null where this person is offered none.
-  final Command? Function() command;
-
-  /// What the command is read from, where this computer reads an organization.
-  final Organization? organization;
-
-  /// The command the finder went to.
-  final String? highlight;
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([organization]),
-    builder: (context, _) {
-      final command = this.command();
-      if (command == null) return const SizedBox.shrink();
-      final reason = command.unavailable;
-      return Padding(
-        padding: const EdgeInsets.only(top: Space.small),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Highlight(
-              active: highlight == command.id,
-              child: OutlinedButton(
-                key: Key(command.id),
-                onPressed: reason == null ? command.run : null,
-                child: Text(command.label),
-              ),
-            ),
-            if (reason != null) Text(reason),
-          ],
-        ),
-      );
-    },
-  );
-}
+/// Whether [machine] is the one the organization names so now, by its address and key: another organization may have a
+/// machine of the same name.
+bool isTheOrganizationsMachine(Machine machine, HostConnections? connections) => switch (machine.hostCard) {
+  final card? =>
+    connections?.isTheMachine(card.name, address: card.address, port: card.sshPort, hostKey: card.hostKey) ?? true,
+  null => false,
+};
 
 /// Asks which of the organization's projects goes on one machine, and closes with its name.
 class ProjectForMachineDialog extends StatefulWidget {

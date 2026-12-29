@@ -8,10 +8,11 @@ import '../../app/host_runs.dart';
 import '../../app/machine_functions.dart' as functions;
 import '../../app/machines.dart';
 import '../../app/organization_source.dart';
+import '../../app/project_origin.dart';
 import '../../app/shell_model.dart';
 import '../block_shell.dart';
 import '../machines_page.dart';
-import '../organization_project_pages.dart';
+import '../projects_page.dart';
 import '../shell_rail.dart';
 import '../shell_services.dart';
 import '../work_page.dart';
@@ -31,6 +32,7 @@ class RailPanel extends StatelessWidget {
     required this.heldConnections,
     required this.watchedNames,
     required this.hasMachineAdmins,
+    required this.projectList,
     required this.onPlace,
     required this.onGo,
     required this.onRefresh,
@@ -69,6 +71,9 @@ class RailPanel extends StatelessWidget {
 
   /// Whether a machine is one an organization's card names.
   final bool Function(Machine machine) hasMachineAdmins;
+
+  /// The list the open project's page belongs to, whose row is marked.
+  final ShellPlace Function() projectList;
 
   /// Chooses a place, keeping parents open in a phone drawer.
   final void Function(ShellPlace place, bool branch) onPlace;
@@ -143,17 +148,12 @@ class RailPanel extends StatelessWidget {
     builder: (context, _) {
       final organization = this.organization;
       final rows = machinesPageRows(services.machines, hostRuns);
-      // None chosen here is known, and the machines' projects are all there are.
-      final fromOrganization = organization != null && !organization.noOrganization;
-      final projectsRead =
-          services.machines.all.every(services.machines.lacksPorelo) ||
-          services.machines.all.any(
-                (machine) => services.machines.watching(machine)?.reachability == Reachability.connected,
-              ) &&
-              attention.machinesOnce.every((machine) => services.machines.watching(machine)?.listRead ?? false);
       return ShellRail(
         section: services.shell.section,
-        place: blocks?.rowPlace(services.shell.place) ?? services.shell.place,
+        place: switch (services.shell.place) {
+          final place when place.section == Section.project => projectList(),
+          final place => blocks?.rowPlace(place) ?? place,
+        }.list,
         foldedOpen: services.shell.foldedOpen,
         onFold: services.shell.toggleFold,
         onPlace: onPlace,
@@ -200,17 +200,7 @@ class RailPanel extends StatelessWidget {
             listedMachines(services.machines)
                 .where((row) => !rows.preparations.any((run) => run.name == row.name))
                 .length,
-        projects: (fromOrganization ? organization.view == null : !projectsRead)
-            ? null
-            : projectsInRail(
-                organization?.view,
-                fromOrganization: fromOrganization,
-                onMachines: organization?.view != null
-                    ? myMachineProjects(organization!.view!, services.machines).length
-                    : listedMachines(
-                        services.machines,
-                      ).fold<int>(0, (count, machine) => count + projectsOnMachine(services.machines, machine).length),
-              ),
+        projects: ownProjectsRead(services.machines) ? ownProjects(services.machines, organization?.view).length : null,
         forges: _forges(),
         machinesNotRead: _forgesNotRead(),
         width: width,

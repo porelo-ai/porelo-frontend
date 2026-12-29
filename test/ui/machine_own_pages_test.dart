@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_contracts_daemon/task_control.dart' as contract;
+import 'package:porelo_frontend/src/ui/page_explanation.dart';
 import 'package:porelo_frontend/src/ui/command_menu.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_host/porelo_host.dart' as host;
@@ -9,9 +10,6 @@ import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/ssh_console.dart';
-import 'package:porelo_frontend/src/ui/expandable_list_row.dart';
-import 'package:porelo_frontend/src/ui/page_explanation.dart';
-import 'package:porelo_frontend/src/ui/project_details_page.dart';
 
 import '../features/support/world.dart';
 import '../support/organization_fixtures.dart';
@@ -87,6 +85,25 @@ Project _demoListed(String hostState) => Project.from(
     ],
   }),
 );
+
+/// [repository] stands among those not on the machine, where no menu starts work in it.
+void _standsNotHere(String repository) {
+  expect(
+    find.descendant(
+      of: find.byKey(const Key('project-repositories-not-here')),
+      matching: find.byKey(Key('repository $repository')),
+    ),
+    findsOneWidget,
+  );
+  expect(find.byKey(Key('repository-menu $repository')), findsNothing);
+}
+
+/// Whether the menu of [repository] starts work in it now.
+bool _mayStart(WidgetTester tester, String repository) => tester
+    .widget<CommandMenu>(find.byKey(Key('repository-menu $repository')))
+    .commands
+    .singleWhere((each) => each.id == 'start-in $repository')
+    .available;
 
 void main() {
   // Harm: a person root takes no key from is offered a root shell, or the switch to root opens the person's own line.
@@ -181,20 +198,7 @@ void main() {
 
   // Harm: a repository with commits not yet at central reads as at central, and its work is trusted as kept there.
   testWidgets('a project opened from its machine says of each repository whether it is at central', (tester) async {
-    final tasks = [
-      ...World.work,
-      Task.from(
-        said(contract.Task.fromJson, const {
-          'name': 'porelo-demo-docs',
-          'task': 'docs',
-          'project': 'demo',
-          'repository': 'demo-docs',
-          'running': true,
-          'state': 'Up 2 minutes',
-        }),
-      ),
-    ];
-    await World.startBackend(tasks);
+    await World.startBackend(World.work);
     World.backend.theProjectsItHas = [
       ...World.backend.theProjectsItHas,
       Project.from(
@@ -220,8 +224,8 @@ void main() {
     await World.settle(tester);
     await _tap(tester, 'project build/demo');
     for (final (repository, words) in [
-      ('demo', ['carried', '2 commits ahead of central', '0 of 0 tasks running']),
-      ('demo-docs', ['carried', 'at central', '1 of 1 task running: docs']),
+      ('demo', ['main has 2 approved commits that are not on']),
+      ('demo-docs', ['main is the same as on']),
     ]) {
       final row = find.byKey(Key('repository $repository'));
       expect(row, findsOneWidget, reason: repository);
@@ -263,11 +267,8 @@ void main() {
     World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects));
     await World.settle(tester);
     await _tap(tester, 'project build/demo');
-    await World.showRepository(tester, 'demo-docs');
-    final row = find.byKey(const Key('repository demo-docs'));
-    expect(find.descendant(of: row, matching: find.textContaining('not carried here')), findsOneWidget);
-    expect(find.descendant(of: row, matching: find.textContaining('at central')), findsNothing);
-    expect(tester.widget<ListTile>(row).onTap, isNull, reason: 'a tap on it starts work there');
+    _standsNotHere('demo-docs');
+    expect(_mayStart(tester, 'demo-api'), isTrue, reason: 'one carried starts');
   });
 
   // Harm: a repository the host says is not carried there, which the daemon does not list, is started from its row.
@@ -297,14 +298,8 @@ void main() {
     World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects));
     await World.settle(tester);
     await _tap(tester, 'project build/demo');
-    final row = find.byKey(const Key('repository demo-docs'));
-    expect(find.descendant(of: row, matching: find.textContaining('not carried')), findsOneWidget);
-    expect(tester.widget<ListTile>(row).onTap, isNull, reason: 'a tap on it starts work there');
-    expect(
-      tester.widget<ListTile>(find.byKey(const Key('repository demo-api'))).onTap,
-      isNotNull,
-      reason: 'one carried starts',
-    );
+    _standsNotHere('demo-docs');
+    expect(_mayStart(tester, 'demo-api'), isTrue, reason: 'one carried starts');
   });
 
   // Harm: what a person cannot read of the machine reads as nothing carried and nothing running.
@@ -327,56 +322,19 @@ void main() {
     await World.settle(tester);
     await _tap(tester, 'project build/demo');
     final row = find.byKey(const Key('repository demo'));
-    expect(find.descendant(of: row, matching: find.textContaining('carried: not read')), findsOneWidget);
-    expect(find.descendant(of: row, matching: find.textContaining('central: not read')), findsOneWidget);
-  });
-
-  Future<Machine> demoFromTheMachine(WidgetTester tester) async {
-    await World.startBackend(World.work);
-    World.backend.theProjectsItHas = [
-      ...World.backend.theProjectsItHas,
-      Project.from(
-        said(contract.Project.fromJson, const {
-          'name': 'demo',
-          'carried': true,
-          'repositories': [
-            {'name': 'demo'},
-          ],
-        }),
-      ),
-    ];
-    final machine = await _withTheCard(tester);
-    World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects));
-    await World.settle(tester);
-    await _tap(tester, 'project build/demo');
-    return machine;
-  }
-
-  // Harm: a machine that stopped answering shows its last list of work as what runs now.
-  testWidgets('a project on a machine that does not answer says its tasks are not read, and the state', (tester) async {
-    await demoFromTheMachine(tester);
-    World.backend.absent = const Disconnected('gone');
-    World.backend.lose();
-    await World.settle(tester);
-    await World.showRepository(tester, 'demo');
-    final row = find.byKey(const Key('repository demo'));
-    expect(find.descendant(of: row, matching: find.textContaining('tasks: not read')), findsOneWidget);
-    final head = find.byType(PageHead).first;
-    expect(
-      find.descendant(of: head, matching: find.byType(StateChip)),
-      findsOneWidget,
-      reason: "the machine's state",
-    );
-    expect(
-      tester.widget<StateChip>(find.descendant(of: head, matching: find.byType(StateChip))).words,
-      'Not connected',
-    );
+    expect(find.descendant(of: row, matching: find.textContaining('is not known')), findsOneWidget);
+    expect(find.byKey(const Key('project-machine-note')), findsOneWidget, reason: 'why it is not known');
   });
 
   // Harm: a project shown from the finder keeps the machine it was last opened from, and that machine's states read as
   // the project's.
   testWidgets('a project shown by the finder forgets the machine it was last opened from', (tester) async {
-    await demoFromTheMachine(tester);
+    await World.startBackend(World.work);
+    final machine = await _withTheCard(tester);
+    World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects));
+    await World.settle(tester);
+    await _tap(tester, 'project build/checkout');
+    expect(find.byKey(const Key('own-project build/checkout')), findsNothing, reason: 'opened from the machine');
     World.shell.show('work.start', section: Section.project);
     await World.settle(tester);
     final path = tester.widget<PageHead>(find.byType(PageHead).first).path.map((step) => step.label).toList();
@@ -412,23 +370,18 @@ void main() {
     final machine = await _withTheCard(tester, connections: connections);
     World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects));
     await World.settle(tester);
-    final listRow = find.byKey(const ValueKey('projects-row build/demo'));
+    final listRow = find.byKey(const ValueKey('project build/demo'));
     expect(find.descendant(of: listRow, matching: find.textContaining('arried')), findsNothing);
     expect(find.descendant(of: listRow, matching: find.textContaining('waits for your')), findsOneWidget);
 
     Future<void> neverCarried(String route) async {
-      final facts = tester.widget<Text>(find.byKey(const Key('project-facts'))).data!;
-      expect(facts, isNot(contains('carried')), reason: route);
-      expect(facts, contains('waits for your'), reason: route);
-      await World.showRepository(tester, 'demo-api');
-      final row = find.byKey(const Key('repository demo-api'));
       expect(
-        find.descendant(of: row, matching: find.textContaining('carried')),
-        findsNothing,
+        tester.widget<Text>(find.byKey(const Key('project-waits'))).data,
+        contains('waits for your'),
         reason: route,
       );
-      expect(tester.widget<ListTile>(row).onTap, isNull, reason: '$route: a tap on it starts work there');
-      final commands = tester.widget<ProjectDetailsPage>(find.byType(ProjectDetailsPage)).commands;
+      _standsNotHere('demo-api');
+      final commands = tester.widget<CommandMenu>(find.byKey(const Key('project-menu'))).commands;
       for (final id in ['work.start', 'project.startAgents']) {
         expect(commands.where((each) => each.id == id).single.available, isFalse, reason: '$route: $id');
       }
@@ -452,7 +405,7 @@ void main() {
     await connections.progress('build');
     World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects));
     await World.settle(tester);
-    final listRow = find.byKey(const ValueKey('projects-row build/demo'));
+    final listRow = find.byKey(const ValueKey('project build/demo'));
     List<String> tokens() => [
       for (final menu in tester.widgetList<CommandMenu>(
         find.descendant(of: listRow, matching: find.byType(CommandMenu)),
@@ -497,13 +450,12 @@ void main() {
     World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects));
     await World.settle(tester);
     await _tap(tester, 'project build/demo');
-    await World.showRepository(tester, 'demo-api');
+    _standsNotHere('demo-api');
     final row = find.byKey(const Key('repository demo-api'));
     expect(find.descendant(of: row, matching: find.textContaining('waits for your')), findsNothing);
     expect(find.descendant(of: row, matching: find.textContaining('is taking it')), findsOneWidget);
-    expect(tester.widget<ListTile>(row).onTap, isNull, reason: 'nothing of it taken yet');
     final start = tester
-        .widget<ProjectDetailsPage>(find.byType(ProjectDetailsPage))
+        .widget<CommandMenu>(find.byKey(const Key('project-menu')))
         .commands
         .singleWhere((each) => each.id == 'work.start');
     expect(start.available, isFalse);
@@ -539,28 +491,15 @@ void main() {
     World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects));
     await World.settle(tester);
     await _tap(tester, 'project build/demo');
-    await World.showRepository(tester, 'demo-api');
+    expect(_mayStart(tester, 'demo-api'), isTrue, reason: 'work starts in a repository the machine has taken');
     final taken = find.byKey(const Key('repository demo-api'));
     expect(find.descendant(of: taken, matching: find.textContaining('token')), findsNothing);
-    expect(
-      tester.widget<ListTile>(taken).onTap,
-      isNotNull,
-      reason: 'work starts in a repository the machine has taken',
-    );
-    final commands = tester.widget<ProjectDetailsPage>(find.byType(ProjectDetailsPage)).commands;
+    final commands = tester.widget<CommandMenu>(find.byKey(const Key('project-menu'))).commands;
     expect(commands.where((each) => each.id == 'work.start').single.available, isTrue);
-    await World.showRepository(tester, 'demo-docs');
+    _standsNotHere('demo-docs');
     final waiting = find.byKey(const Key('repository demo-docs'));
     expect(find.descendant(of: waiting, matching: find.textContaining('waits for your')), findsOneWidget);
-    expect(tester.widget<ListTile>(waiting).onTap, isNull, reason: 'no work starts in the repository that waits');
     expect(find.byKey(const Key('project-give-token')), findsOneWidget);
-    // The token is offered on the row that waits for it, not on the one taken.
-    List<String> menu(String repository) => [
-      for (final each in tester.widget<CommandMenu>(find.byKey(Key('repository-menu $repository'))).commands)
-        each.label,
-    ];
-    expect(menu('demo-api').where((label) => label.contains('token')), isEmpty);
-    expect(menu('demo-docs').where((label) => label.contains('token')), isNotEmpty);
   });
 
   // Harm: a project of a machine no organization's card names, opened from that machine's page while an organization is
@@ -637,9 +576,7 @@ void main() {
     World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects));
     await World.settle(tester);
     await _tap(tester, 'project build/demo');
-    await World.showRepository(tester, 'demo');
-    await tester.tap(find.byKey(const Key('repository demo')));
-    await World.settle(tester);
+    await World.fromARepositorysMenu(tester, 'demo', 'start-in');
     expect(World.starting.project?.name, 'demo', reason: 'the start form opened');
     expect(connections.asked.where((each) => each.startsWith('progress') || each.startsWith('refresh')), isEmpty);
   });
@@ -670,13 +607,13 @@ void main() {
     World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects));
     await World.settle(tester);
     await _tap(tester, 'project build/demo');
-    expect(tester.widget<Text>(find.byKey(const Key('project-facts'))).data, contains('waits for your'));
+    expect(tester.widget<Text>(find.byKey(const Key('project-waits'))).data, contains('waits for your'));
     connections.hostProgress = HostProgress.read(
       '{"projects":[{"project":"demo","state":"carried","repositories":[{"repository":"demo","state":"taken"}]}]}',
     );
     await World.tapInView(tester, 'refresh-all');
     await World.settle(tester);
-    expect(tester.widget<Text>(find.byKey(const Key('project-facts'))).data, isNot(contains('waits for your')));
+    expect(find.byKey(const Key('project-waits')), findsNothing);
   });
 
   /// Machine `build`, whose Porelo lists `demo` in [hostState] and whose host was asked once, as root, while it waited
@@ -691,7 +628,7 @@ void main() {
     World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects));
     await World.settle(tester);
     await _tap(tester, 'project build/demo');
-    expect(tester.widget<Text>(find.byKey(const Key('project-facts'))).data, contains('waits for your'));
+    expect(tester.widget<Text>(find.byKey(const Key('project-waits'))).data, contains('waits for your'));
     expect(find.byKey(const Key('project-give-token')), findsOneWidget);
     return connections;
   }
@@ -703,12 +640,17 @@ void main() {
   ];
 
   void carriedAndNoLongerWaiting(WidgetTester tester) {
-    expect(tester.widget<Text>(find.byKey(const Key('project-facts'))).data, isNot(contains('waits for your')));
+    expect(find.byKey(const Key('project-waits')), findsNothing);
     expect(find.byKey(const Key('project-give-token')), findsNothing);
     final row = find.byKey(const Key('repository demo'));
-    expect(find.descendant(of: row, matching: find.textContaining('carried')), findsOneWidget);
+    expect(
+      find.descendant(of: find.byKey(const Key('project-repositories')), matching: row),
+      findsOneWidget,
+      reason: 'it stands among those on the machine',
+    );
+    expect(_mayStart(tester, 'demo'), isTrue);
     expect(find.descendant(of: row, matching: find.textContaining('token')), findsNothing);
-    final commands = tester.widget<ProjectDetailsPage>(find.byType(ProjectDetailsPage)).commands;
+    final commands = tester.widget<CommandMenu>(find.byKey(const Key('project-menu'))).commands;
     expect(commands.where((each) => each.id == 'work.start').single.available, isTrue);
   }
 
@@ -787,32 +729,38 @@ void main() {
     return connections;
   }
 
-  // Harm: once the machine took the token, the organization's list of a person's projects still says it waits for it
-  // and offers the token again, until the window is restarted.
+  bool projectRowWaits(WidgetTester tester) => find
+      .descendant(
+        of: find.byKey(const ValueKey('organization-project-row demo')),
+        matching: find.textContaining('waits for your'),
+      )
+      .evaluate()
+      .isNotEmpty;
+
+  // Harm: once the machine took the token, the organization's list of projects still says it waits for it and offers
+  // the token again, until the window is restarted.
   testWidgets("a project its machine's Porelo answers carried no longer waits in the organization's projects", (
     tester,
   ) async {
     final connections = await patWaitedOnce(tester);
-    World.shell.choosePlace(const ShellPlace(Section.projects));
+    World.shell.choosePlace(
+      const ShellPlace(Section.organization, organization: 'acme', organizationSection: OrganizationSection.projects),
+    );
     await World.settle(tester);
-    final row = find.byKey(const ValueKey('my-project demo'));
-    expect(find.descendant(of: row, matching: find.textContaining('waits for your')), findsOneWidget);
+    expect(projectRowWaits(tester), isTrue);
     carriedNow();
     World.backend.publish(World.backend.tasksNow);
     await World.settle(tester);
-    expect(find.descendant(of: row, matching: find.textContaining('waits for your')), findsNothing);
+    expect(projectRowWaits(tester), isFalse);
     expect(connections.asked.where((each) => each == 'progress build'), hasLength(1), reason: 'no root login more');
   });
-
-  bool projectRowWaits(WidgetTester tester) => find
-      .descendant(of: find.byKey(const ValueKey('my-project demo')), matching: find.textContaining('waits for your'))
-      .evaluate()
-      .isNotEmpty;
 
   // Harm: a card whose address no longer is the organization's machine lends its list to that machine's word.
   testWidgets("a card that is not the organization's machine any more reads nothing into its word", (tester) async {
     await patWaitedOnce(tester, connecting: _MovedConnections(['build']));
-    World.shell.choosePlace(const ShellPlace(Section.projects));
+    World.shell.choosePlace(
+      const ShellPlace(Section.organization, organization: 'acme', organizationSection: OrganizationSection.projects),
+    );
     carriedNow();
     World.backend.publish(World.backend.tasksNow);
     await World.settle(tester);
@@ -870,9 +818,7 @@ void main() {
     World.shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects));
     await World.settle(tester);
     await _tap(tester, 'project build/demo');
-    await World.showRepository(tester, 'demo');
-    await tester.tap(find.byKey(const Key('repository demo')));
-    await World.settle(tester);
+    await World.fromARepositorysMenu(tester, 'demo', 'start-in');
     expect(World.starting.project?.name, 'demo', reason: 'the start form opened');
     expect(connections.asked.where((each) => each == 'progress build'), hasLength(1));
   });

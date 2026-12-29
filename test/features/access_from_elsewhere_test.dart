@@ -10,14 +10,13 @@ import './step/i_go_to_the_work.dart';
 import './step/the_machine_shown_is.dart';
 import './step/i_watch_another_machine_called.dart';
 import './step/i_switch_to_the_machine.dart';
-import './step/the_project_is_listed.dart';
+import './step/the_work_is_listed.dart';
 import './step/every_machine_is_being_watched.dart';
 import './step/i_add_another_machine_called.dart';
 import './step/the_machine_facts_stay_open_without_a_readiness_page.dart';
 import './step/i_select_the_project.dart';
 import './step/the_tunnel_drops.dart';
 import './step/the_machine_is_shown_as_not_answering.dart';
-import './step/the_work_is_listed.dart';
 import './step/enough_time_passes_for_another_try.dart';
 import './step/the_machine_is_shown_as_answering.dart';
 import './step/the_machine_is_the_same_node.dart';
@@ -49,7 +48,7 @@ void main() {
       await iWatchAnotherMachineCalled(tester, 'elsewhere');
       await iSwitchToTheMachine(tester, 'elsewhere');
       await theMachineShownIs(tester, 'elsewhere');
-      await theProjectIsListed(tester, 'shared');
+      await theWorkIsListed(tester, 'porelo-shared-shell');
     });
     testWidgets('''every machine is watched at once, not only the one being acted on''', (tester) async {
       await bddSetUp(tester);

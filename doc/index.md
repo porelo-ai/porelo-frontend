@@ -74,8 +74,8 @@ for, the kind of server, and why.
 
 ### Working in a project
 
-You want work to run with settings of its own. Under *My projects*, start it in a project of your
-organization: a repository holding a `project.yml`. You change those settings in that repository.
+You want work to run with settings of its own. Under *Organizations*, open *Projects* and start
+it in a project of your organization: a repository holding a `project.yml`. You change those settings in that repository.
 Without a project, work runs in the *Default* project, with the machine's own settings.
 
 ### Seeing what needs you

@@ -1,35 +1,40 @@
 import 'package:flutter/material.dart';
-import 'package:porelo_frontend/client.dart';
 
 import '../app/fleet_model.dart';
-import '../app/machine_functions.dart';
 import '../app/machines.dart';
 import '../app/commands.dart';
+import '../app/organization_source.dart';
+import '../app/project_origin.dart';
 import 'command_menu.dart';
-import 'expandable_list_row.dart';
 import 'filtered_list_section.dart';
+import 'machine_tree.dart';
+import 'project_part_row.dart';
 import 'tokens.dart';
 import 'page_explanation.dart';
 
-/// Every project on its own machine, including each permanent default.
+/// Whether the number of the person's own projects is known: a machine gave its list, or there is none to give one.
+bool ownProjectsRead(Machines machines) {
+  final notShown = {for (final each in machinesNotShown(machines)) each.machine};
+  return notShown.isEmpty ||
+      listedMachines(machines).any((machine) => !notShown.contains(machine) && !machines.lacksPorelo(machine));
+}
+
+/// The person's own projects, in no organization, each on its one machine, and the machines whose own are not shown.
 class ProjectsPage extends StatelessWidget {
   /// Creates the list without merging equal project names across machines.
   const ProjectsPage({
     required this.machines,
-    required this.muted,
+    required this.view,
     required this.onProject,
     required this.menuFor,
-    this.waits,
-    this.highlight,
-    this.onShown,
     super.key,
   });
 
   /// The watched machines and their daemon state.
   final Machines machines;
 
-  /// The project names with notifications muted.
-  final Set<String> muted;
+  /// The organization this computer reads, whose projects are not the person's own; null where none was read.
+  final OrganizationView? view;
 
   /// Opens a project on its exact machine.
   final void Function(Machine machine, String project) onProject;
@@ -37,21 +42,11 @@ class ProjectsPage extends StatelessWidget {
   /// Creates commands for one project on one machine.
   final List<Command> Function(Machine machine, ProjectOnScreen project) menuFor;
 
-  /// What a machine waits for before it takes a project, as its token, said in place of carried; null where nothing.
-  final String? Function(Machine machine, ProjectOnScreen project)? waits;
-
-  /// The command the finder is revealing.
-  final String? highlight;
-
-  /// Reports that the finder destination is visible.
-  final VoidCallback? onShown;
-
   @override
   Widget build(BuildContext context) {
-    final rows = [
-      for (final machine in listedMachines(machines))
-        for (final project in projectsOnMachine(machines, machine)) (machine: machine, project: project),
-    ];
+    final rows = ownProjects(machines, view);
+    final notShown = machinesNotShown(machines);
+    final read = ownProjectsRead(machines);
     return ListView(
       key: const Key('projects-page'),
       padding: const EdgeInsets.all(Space.normal),
@@ -59,94 +54,82 @@ class ProjectsPage extends StatelessWidget {
         FilteredListSection(
           storageId: 'projects',
           leaf: true,
+          collapsible: false,
           titleInAppBar: true,
-          read: machines.all.any((machine) => machines.watching(machine)?.listRead ?? false),
-          subtitle: machines.all.any((machine) => machines.watching(machine)?.listRead ?? false)
-              ? '${counted(rows.length, 'project', 'projects')} on '
-                    '${counted(listedMachines(machines).length, 'machine', 'machines')}'
-              : 'not read',
+          read: read,
           title: 'My projects',
+          searchHint: 'Filter projects',
+          subtitle: read
+              ? '${counted(rows.length, 'project', 'projects')} of your own, in no organization'
+              : 'not read',
+          // With a machine left out, an empty list says nothing about that one.
+          emptyWords: notShown.isEmpty ? null : 'No project of your own on the machines connected now.',
           rows: [
-            for (final row in rows)
-              (
-                words: '${row.project.name == defaultProject ? 'Default' : row.project.label} ${row.machine.name}',
-                child: projectListRow(
-                  machine: row.machine,
-                  project: row.project,
-                  machines: machines,
-                  muted: muted.contains(row.project.name),
-                  onOpen: () => onProject(row.machine, row.project.name),
-                  commands: menuFor(row.machine, row.project),
-                  waits: waits?.call(row.machine, row.project),
-                ),
-              ),
+            for (final (:machine, :project) in rows)
+              (words: '${project.label} ${machine.name}', child: _row(machine, project)),
           ],
+          afterRows: [for (final each in notShown) _NotShown(each.machine.name, reading: each.reading)],
         ),
       ],
     );
   }
+
+  Widget _row(Machine machine, ProjectOnScreen project) {
+    final identity = '${machine.name}/${project.name}';
+    final repositories = workRepositoriesOf(project.name, project.project.repositoryStates).length;
+    void open() => onProject(machine, project.name);
+    return KeyedSubtree(
+      key: ValueKey('projects-row $identity'),
+      child: ProjectPartRow(
+        key: ValueKey('project $identity'),
+        icon: Icons.folder_outlined,
+        title: project.label,
+        // No list is not no repository: the machine has not said.
+        subtitle:
+            '${repositories == 0 ? 'repositories not known' : counted(repositories, 'repository', 'repositories')}'
+            ' · on ${machine.name}',
+        onTap: open,
+        menu: CommandMenu(
+          key: ValueKey('projects-menu $identity'),
+          commands: [
+            listOpenCommand(label: 'Open the project', home: Home.projectRow, open: open),
+            ...menuFor(machine, project),
+          ],
+          tooltip: 'What can be done with ${project.label} on ${machine.name}',
+        ),
+      ),
+    );
+  }
 }
 
-/// Creates the same project row in the top list and a machine's Projects section. [waits] is what the machine waits for
-/// before it takes the project, as its token: then the row never says it is carried.
-Widget projectListRow({
-  required Machine machine,
-  required ProjectOnScreen project,
-  required Machines machines,
-  required VoidCallback onOpen,
-  required List<Command> commands,
-  bool muted = false,
-  String? waits,
-  bool local = false,
-}) {
-  final isDefault = project.name == defaultProject;
-  final identity = '${machine.name}/${project.name}';
-  final watched = machines.all.contains(machine);
-  final connected = watched && machines.watching(machine)?.reachability == Reachability.connected;
-  final tunnel = watched ? machines.tunnels.of(machine) : null;
-  final selected =
-      watched && machines.current == machine && machines.watching(machine)?.selectedProject?.name == project.name;
+/// Why the own projects of a machine are missing from the list.
+class _NotShown extends StatelessWidget {
+  const _NotShown(this.machine, {required this.reading});
 
-  final menu = isDefault ? commands.where((command) => command.id == 'work.start').toList() : commands;
-  return ItemListRow(
-    key: ValueKey('projects-row $identity'),
-    bodyKey: ValueKey('project $identity'),
-    selected: selected,
-    title: isDefault ? 'Default' : project.label,
-    state: !connected
-        ? 'not read'
-        : waits != null
-        ? 'Waiting'
-        : isDefault || project.project.carried || project.canStartWork
-        ? 'on the machine'
-        : 'Not on this machine',
-    subtitle: [
-      if (local) 'local to ${machine.name}, no project of the organization' else 'on ${machine.name}',
-      if (isDefault) 'always there',
-      if (!connected) 'Not connected; last known state',
-      if (tunnel != null) ?tunnel.words else if (machine.needsATunnel) 'Tunnel not reached' else 'No SSH tunnel needed',
-      if (tunnel?.problem != tunnel?.words) ?tunnel?.problem,
-      if (project.project.pending > 0) '${project.project.pending} waiting for review',
-      if (waits != null) 'The machine $waits',
-      if (project.project.carried && waits == null) 'Carried by this machine; starting work takes it here',
-      if (hasPart(watched ? machines.watching(machine) : null, MachinePart.environment) &&
-          !isDefault &&
-          !project.project.carried &&
-          !project.project.prepared)
-        'Environment not prepared',
-      if (project.project.environmentIsStale) 'Environment older than its project file',
-      if (!isDefault && !project.canStartWork && !project.project.carried && waits == null) 'Not on this machine',
-      if (muted) 'Notifications off',
-    ].join(' · '),
-    leading: Icon(selected ? Icons.folder : Icons.folder_outlined),
-    onOpen: onOpen,
-    menu: CommandMenu(
-      key: ValueKey('projects-menu $identity'),
-      commands: [
-        listOpenCommand(label: isDefault ? 'Open' : 'Open the project', home: Home.projectRow, open: onOpen),
-        ...menu,
-      ],
-      tooltip: 'What can be done with ${project.label} on ${machine.name}',
-    ),
-  );
+  final String machine;
+  final bool reading;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      key: ValueKey('projects-not-shown $machine'),
+      padding: const EdgeInsets.only(top: Space.wide),
+      child: Material(
+        color: colors.surfaceContainer,
+        shape: RoundedRectangleBorder(
+          side: BorderSide(color: colors.outlineVariant, width: Space.hairline),
+          borderRadius: BorderRadius.circular(Radii.medium),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(Space.normal),
+          child: Text(
+            reading
+                ? '$machine is still being read.'
+                : '$machine is not connected. Projects of your own there are not shown.',
+          ),
+        ),
+      ),
+    );
+  }
 }

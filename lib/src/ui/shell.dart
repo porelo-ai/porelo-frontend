@@ -68,6 +68,7 @@ import '../app/default_sources.dart' show takeOutOfDefault;
 import '../app/machine_page_start.dart';
 import '../app/needs_you_acts.dart';
 import '../app/page_project.dart';
+import '../app/project_origin.dart';
 import '../app/plan_chat.dart' show ChatRefused;
 import '../app/provider_import.dart';
 import '../app/running_shown.dart';
@@ -108,6 +109,7 @@ import '../app/fetch_here.dart';
 import 'unlock_terminal.dart';
 import 'project_deletion_view.dart';
 import 'machine_details_page.dart';
+import 'machine_projects_list.dart';
 import 'filtered_list_section.dart';
 import 'shell/daemon_dialogs.dart';
 import 'shell/host_token_dialogs.dart';
@@ -125,6 +127,7 @@ import 'panes.dart';
 import 'identity_view.dart';
 import 'grant_view.dart';
 import 'project_forge_view.dart';
+import 'organization_dialogs.dart' show putProjectOnAMachine;
 import 'organization_page.dart';
 import 'page_explanation.dart';
 import 'page_words.dart';
@@ -249,12 +252,6 @@ class _ShellState extends State<Shell> {
     _machineActs.vaultAskedFor.remove(machine);
   }
 
-  /// Forgets the project page open under *Projects* and what it was opened from.
-  void _leaveProjects() {
-    _organizationProject = null;
-    _organizationProjectFrom = null;
-  }
-
   /// Forgets the host page open under *Machines* and what it was opened from.
   void _leaveMachines() {
     _organizationHost = null;
@@ -263,9 +260,6 @@ class _ShellState extends State<Shell> {
 
   /// Forgets what a detail page was opened from where it is not the organization named.
   void _dropOriginsNotOf(String? name) {
-    if (_organizationProjectFrom?.section == Section.organization && _organizationProjectFrom?.organization != name) {
-      _organizationProjectFrom = null;
-    }
     if (_organizationHostFrom?.section == Section.organization && _organizationHostFrom?.organization != name) {
       _organizationHostFrom = null;
     }
@@ -459,7 +453,6 @@ class _ShellState extends State<Shell> {
       leaveSignIns: () => _startForm.leaveTheSignInsOfForgottenMachines(),
       forgetPages: _forgetPagesOf,
       dropOriginsNotOf: _dropOriginsNotOf,
-      leaveProjects: _leaveProjects,
       leaveMachines: _leaveMachines,
       daemonLife: () => _daemonLife,
       goToHealth: () => _treePlace.goToMachineSection(MachineSection.health),
@@ -846,18 +839,13 @@ class _ShellState extends State<Shell> {
   late final OrganizationPages _organizationPages = OrganizationPages(
     settings: widget.services.settings,
     machines: widget.services.machines,
-    notifications: widget.services.notifications,
-    attention: _wiring.attention,
     identity: widget.services.identity,
     connections: _hostConnections,
     hostRuns: _wiring.hostRuns,
     keys: _keys,
     giveToken: _tokens.give,
     tokenBusy: _tokens.busy,
-    openPageProject: _pageProject.open,
     openPageMachine: _openPageMachine,
-    pageProjectCommands: (machine, project) => _commandBuilder.pageProjectCommands(machine, project),
-    waitWords: _hostTokenSteps.waitWords,
     onPrepare: () => _prepareThisMachine,
     preparing: _preparingFor,
     onProtocol: _openHostRun,
@@ -1192,9 +1180,6 @@ class _ShellState extends State<Shell> {
   /// The exact list to return to after opening an organization machine.
   ShellPlace? _organizationHostFrom;
 
-  /// The exact list to return to after opening an organization project.
-  ShellPlace? _organizationProjectFrom;
-
   late final Organization? _organization = widget.services.organizationSource == null
       ? null
       : (Organization(widget.services.organizationSource!)
@@ -1207,33 +1192,6 @@ class _ShellState extends State<Shell> {
   late final HostConnections? _hostConnections =
       widget.services.hostConnections ??
       (_organization == null ? null : widget.services.connectionsFor?.call(_organization));
-
-  /// The project whose page is open under *Projects*, where this computer reads an organization.
-  String? _organizationProject;
-
-  /// A person's own projects, and one's page, read from the organization.
-  Widget _organizationProjects(Organization organization) => _organizationPages.projects(
-    organization,
-    project: _organizationProject,
-    refresh: _wiring.refresh.organizationPageRefresh,
-    path: _organizationDetailPath(
-      _organizationProjectFrom,
-      const ShellPlace(Section.projects),
-      _backFromOrganizationProject,
-    ),
-    onProject: (name) => setState(() {
-      _organizationProjectFrom = const ShellPlace(Section.projects);
-      _organizationProject = name;
-    }),
-    onBack: _backFromOrganizationProject,
-    showHostOnMachines: (host) {
-      setState(() {
-        _organizationHostFrom = const ShellPlace(Section.projects);
-        _organizationHost = host;
-      });
-      widget.services.shell.goTo(Section.machines);
-    },
-  );
 
   /// The organization's people, projects, hosts and owners.
   /// A person's key commands, run through the terminal.
@@ -1250,13 +1208,7 @@ class _ShellState extends State<Shell> {
             : _organizationPages.page(
                 organization,
                 place: widget.services.shell.place,
-                openProject: (name, from) {
-                  setState(() {
-                    _organizationProjectFrom = from;
-                    _organizationProject = name;
-                  });
-                  widget.services.shell.goTo(Section.projects);
-                },
+                refresh: _wiring.refresh.organizationPageRefresh,
                 showHostOnMachines: (host, from) {
                   setState(() {
                     _organizationHostFrom = from;
@@ -2115,11 +2067,8 @@ class _ShellState extends State<Shell> {
     leaveDrawer: _leaveDrawer,
     leaveDetails: () {
       setState(() {
-        _organizationProject = null;
         _organizationHost = null;
         _organizationHostFrom = null;
-        _organizationProjectFrom = null;
-        _pageProject.from = null;
       });
     },
     clearSearch: () => _workView.search.clear(),
@@ -2157,6 +2106,22 @@ class _ShellState extends State<Shell> {
     ),
   );
 
+  /// Puts [repository] of [project] on [machine], that one alone.
+  Future<void> _putRepositoryHere(Machine machine, String project, String repository) async {
+    final (organization, host) = (_organization, machine.hostCard?.name);
+    if (organization == null || host == null) return;
+    await putProjectOnAMachine(
+      context,
+      organization: organization,
+      project: project,
+      host: host,
+      repository: repository,
+      stillTheMachine: () => isTheOrganizationsMachine(machine, _hostConnections),
+      connections: _hostConnections,
+      onGiveToken: _tokens.give,
+    );
+  }
+
   Widget _machineSection(MachineSection section) => MachineSectionPage(
     section: section,
     services: widget.services,
@@ -2175,12 +2140,10 @@ class _ShellState extends State<Shell> {
     projectRows: (machine) => machineProjectRows(
       machine: machine,
       machines: widget.services.machines,
-      onProject: (project) => _pageProject.open(
-        machine,
-        project,
-        from: ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.projects),
-      ),
+      onProject: (project) => _pageProject.open(machine, project, onMachine: true),
+      view: _organization?.view,
       projectCommands: (project) => _commandBuilder.pageProjectCommands(machine, project),
+      heard: (project) => _hostTokenSteps.heardFrom(machine)?.of(project.name),
       waits: (project) => _hostTokenSteps.waitWords(machine, project.name),
       takeOff: (project) => takeRepositoriesOffCommands(
         context,
@@ -2197,7 +2160,8 @@ class _ShellState extends State<Shell> {
 
   /// Asks [fleet] to answer again, then reads [section] of [machine] anew while it is still watched.
   Future<void> _tryTheSectionAgain(Machine machine, MachineSection section, FleetModel fleet) async {
-    await fleet.refresh();
+    // A lost connection is made anew: reading alone would leave the machine shown as not answering.
+    await (fleet.reachability == Reachability.unreachable ? fleet.connect() : fleet.refresh());
     if (mounted && widget.services.machines.all.contains(machine)) {
       setState(() => _sectionRetries[machine] = (_sectionRetries[machine] ?? 0) + 1);
       await _wiring.watch.readMachineSection(machine, section);
@@ -2368,7 +2332,7 @@ class _ShellState extends State<Shell> {
     onOpen: (machine, section) => _treePlace.goToMachineSection(section, on: machine),
     onOpenTask: _openTaskOf,
     onStartWork: (machine) => unawaited(_newWork(on: machine)),
-    onProjects: () => _treePlace.choose(const ShellPlace(Section.projects), false),
+    onProjects: (machine) => _treePlace.goToMachineSection(MachineSection.projects, on: machine),
   );
 
   /// Reads everything the page of [machine] says again: its work, its vault and whether it can run work. One that is
@@ -2483,6 +2447,7 @@ class _ShellState extends State<Shell> {
     heldConnections: () => _heldConnections,
     watchedNames: () => _watchedNames,
     hasMachineAdmins: _hasMachineAdmins,
+    projectList: () => _pageProject.list,
     onPlace: _treePlace.choose,
     onGo: _goToSection,
     onRefresh: () => unawaited(_wiring.refresh.refreshAll()),
@@ -2492,10 +2457,8 @@ class _ShellState extends State<Shell> {
     if (!_blockNavigation.beforeNavigation(section, () => _goToSection(section))) return;
     _leaveDrawer();
     setState(() {
-      _organizationProject = null;
       _organizationHost = null;
       _organizationHostFrom = null;
-      _organizationProjectFrom = null;
     });
     if (section == Section.work) _workView.search.clear();
     widget.services.shell.goTo(section);
@@ -2534,17 +2497,13 @@ class _ShellState extends State<Shell> {
     child: page,
   );
 
-  /// Every project on every machine, and the ways to set one up: setting up, out of the daily way.
+  /// The person's own projects.
   Widget _projectsPage() => MyProjectsPage(
     services: widget.services,
-    attention: _wiring.attention,
     organization: _organization,
-    organizationProjectOpen: _organizationProject != null,
     opened: _opened,
-    organizationProjects: _organizationProjects,
     onProject: _pageProject.open,
     menuFor: (machine, project) => _commandBuilder.pageProjectCommands(machine, project),
-    waits: (machine, project) => _hostTokenSteps.waitWords(machine, project.name),
   );
 
   /// How the work page was left, kept here so it stays while something takes its place.
@@ -2647,15 +2606,9 @@ class _ShellState extends State<Shell> {
     machines: widget.services.machines,
     shell: widget.services.shell,
     pageMachine: _pageMachine,
-    organizationLists: (project) => _organization?.view?.projects.any((each) => each.name == project) ?? false,
-    goToProjects: () => _treePlace.choose(const ShellPlace(Section.projects), false),
-    showOrganizationProject: (project) {
-      setState(() {
-        _organizationProjectFrom = const ShellPlace(Section.projects);
-        _organizationProject = project;
-      });
-    },
-    changed: () => setState(() {}),
+    originOf: (machine, project) => projectOrigin(machine, project, _organization?.view),
+    organization: () => _organization?.view?.name,
+    goTo: (place) => _treePlace.choose(place, false),
   );
 
   /// What `default` holds on each machine, and taking a repository out of it.
@@ -2809,6 +2762,8 @@ class _ShellState extends State<Shell> {
       checkWorkCanStart: ({repository}) => _startForm.checkWorkCanStart(repository: repository),
       openEgress: _openEgress,
       startWork: ({repository}) => _startForm.startWork(repository: repository),
+      tryAgain: (machine, fleet) => _tryTheSectionAgain(machine, MachineSection.projects, fleet),
+      putHere: _putRepositoryHere,
     ),
     from: from,
     progress: progress,
@@ -2822,10 +2777,9 @@ class _ShellState extends State<Shell> {
     services: widget.services,
     organization: _organization,
     hostConnections: _hostConnections,
-    projectOpenedAt: _pageProject.openedAt,
-    projectFrom: _pageProject.from,
+    listOf: _pageProject.listOf,
+    goTo: (place) => _treePlace.choose(place, false),
     shellMounted: () => mounted,
-    selectedProjectName: () => _fleet?.selectedProject?.name,
     pageProjectCommands: (machine, project) => _commandBuilder.pageProjectCommands(machine, project),
     projectPage: _projectPage,
     onOrganizationsPage: _onTheOrganizationsPage,
@@ -2863,11 +2817,6 @@ class _ShellState extends State<Shell> {
         organization: _organization?.view?.name,
         choose: (place, branch) => _treePlace.choose(place, branch),
       );
-
-  void _backFromOrganizationProject() {
-    final origin = _organizationDetailOrigin(_organizationProjectFrom, const ShellPlace(Section.projects));
-    _treePlace.choose(origin, false);
-  }
 
   void _backFromOrganizationHost() {
     final origin = _organizationDetailOrigin(_organizationHostFrom, const ShellPlace(Section.machines));

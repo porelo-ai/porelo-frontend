@@ -123,6 +123,7 @@ class ShellPlace {
     this.machineSection,
     this.organization,
     this.organizationSection,
+    this.project,
     this.block,
     this.blockPlace,
   });
@@ -148,6 +149,9 @@ class ShellPlace {
   /// Its list, absent on its facts page.
   final OrganizationSection? organizationSection;
 
+  /// The project whose page it is: one of the organization's under its projects, or one on [machine].
+  final String? project;
+
   /// A machine name cannot be mistaken for a section of another machine.
   static String machineKey(String name) => 'machine ${Uri.encodeComponent(name)}';
 
@@ -159,15 +163,23 @@ class ShellPlace {
     Section.machine when machine != null =>
       '${machineKey(machine!.name)}${machineSection == null ? '' : ' ${machineSection!.name}'}',
     Section.organization when organization != null =>
-      '${organizationKey(organization!)}${organizationSection == null ? '' : ' ${organizationSection!.name}'}',
+      '${organizationKey(organization!)}${organizationSection == null ? '' : ' ${organizationSection!.name}'}'
+          '${project == null ? '' : ' ${Uri.encodeComponent(project!)}'}',
     Section.block when block != null => blockKey(block!, blockPlace?.machine, blockPlace?.place),
     _ => section.name,
   };
 
+  /// The place of the list this page was opened from where it is one of an organization's projects, else itself: what
+  /// the navigation marks.
+  ShellPlace get list => section == Section.organization && project != null
+      ? ShellPlace(section, organization: organization, organizationSection: organizationSection)
+      : this;
+
   /// What kind of page it is, without the name of anything on it.
   String get kind => switch (section) {
     Section.machine when machineSection != null => '${section.name}-${machineSection!.name}',
-    Section.organization when organizationSection != null => '${section.name}-${organizationSection!.name}',
+    Section.organization when organizationSection != null =>
+      '${section.name}-${organizationSection!.name}${project == null ? '' : '-project'}',
     _ => section.name,
   };
 
@@ -338,26 +350,36 @@ class ShellModel extends ChangeNotifier {
           .where((value) => value.name == saved['organizationSection'])
           .firstOrNull;
       final organization = saved['organization'] is String ? saved['organization'] as String : null;
+      final project = saved['project'] is String ? saved['project'] as String : null;
       final block = section == Section.block ? _savedBlock(saved, machines, hasBlock) : null;
       if (section == null ||
           section == Section.block && block == null ||
           {Section.machine, Section.project}.contains(section) && machine == null ||
           section == Section.organization && (organization == null || organization.isEmpty) ||
           saved['organizationSection'] != null && (section != Section.organization || organizationSection == null) ||
-          saved['machineSection'] != null && (section != Section.machine || machineSection == null)) {
+          saved['project'] != null &&
+              (section != Section.project && organizationSection != OrganizationSection.projects ||
+                  project == null ||
+                  project.isEmpty) ||
+          saved['machineSection'] != null &&
+              (machineSection == null ||
+                  section != Section.machine &&
+                      (section != Section.project || machineSection != MachineSection.projects))) {
         return;
       }
       _section = section;
       _place = ShellPlace(
         section,
         machine: {Section.machine, Section.project}.contains(section) ? machine : null,
-        machineSection: section == Section.machine ? machineSection : null,
+        machineSection: machineSection,
         organization: section == Section.organization ? organization : null,
         organizationSection: section == Section.organization ? organizationSection : null,
+        project: project,
         block: block?.id,
         blockPlace: block?.place,
       );
       itemMachine = _place.machine;
+      itemProject = section == Section.project ? project : null;
       final validFolds = {
         'machines',
         'organizations',
@@ -401,8 +423,9 @@ class ShellModel extends ChangeNotifier {
     }
   }
 
-  /// Drops a destination whose organization has been confirmed absent or replaced.
-  void checkOrganization(String? loadedName) {
+  /// Drops a destination whose organization has been confirmed absent or replaced, and leads from a project that is not
+  /// among [projects], those a checked read names, to their list.
+  void checkOrganization(String? loadedName, {Set<String>? projects}) {
     final staleFolds = _foldedOpen
         .where(
           (key) =>
@@ -412,6 +435,10 @@ class ShellModel extends ChangeNotifier {
     _foldedOpen.removeAll(staleFolds);
     if (_place.section == Section.organization && (_place.organization == null || _place.organization != loadedName)) {
       goTo(Section.organizations);
+    } else if (_place.section == Section.organization &&
+        _place.project != null &&
+        !(projects?.contains(_place.project) ?? true)) {
+      choosePlace(_place.list);
     } else if (staleFolds.isNotEmpty) {
       notifyListeners();
     }
@@ -424,6 +451,7 @@ class ShellModel extends ChangeNotifier {
     if (_place.machineSection != null) 'machineSection': _place.machineSection!.name,
     if (_place.organization != null) 'organization': _place.organization,
     if (_place.organizationSection != null) 'organizationSection': _place.organizationSection!.name,
+    'project': ?_place.project,
     if (_place.section == Section.block) ...{
       'block': ?_place.block,
       'blockMachine': ?_place.blockPlace?.machine,
@@ -487,12 +515,20 @@ class ShellModel extends ChangeNotifier {
   }
 
   /// Opens a project using the full machine/project identity.
-  void openProject(Machine machine, String project) {
-    if (!(beforeNavigation?.call(Section.project, () => openProject(machine, project)) ?? true)) return;
+  ///
+  /// [onMachine] opens what of it is on [machine], under that machine's projects.
+  void openProject(Machine machine, String project, {bool onMachine = false}) {
+    void again() => openProject(machine, project, onMachine: onMachine);
+    if (!(beforeNavigation?.call(Section.project, again) ?? true)) return;
     itemMachine = machine;
     itemProject = project;
     _movedBeforeRestore = !_navigationInitialized;
-    _place = ShellPlace(Section.project, machine: machine);
+    _place = ShellPlace(
+      Section.project,
+      machine: machine,
+      machineSection: onMachine ? MachineSection.projects : null,
+      project: project,
+    );
     _foldedOpen.addAll(['machines', ShellPlace.machineKey(machine.name)]);
     _goTo(Section.project);
     notifyListeners();

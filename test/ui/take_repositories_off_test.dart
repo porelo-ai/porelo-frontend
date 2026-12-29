@@ -4,6 +4,7 @@ import 'package:porelo_frontend/src/app/commands.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/ui/command_menu.dart';
 import 'package:porelo_frontend/src/ui/machine_details_page.dart';
+import 'package:porelo_frontend/src/ui/machine_projects_list.dart';
 
 import '../features/support/world.dart';
 import '../support/organization_fixtures.dart';
@@ -70,6 +71,7 @@ void main() {
               for (final row in machineProjectRows(
                 machine: machine,
                 machines: World.machines,
+                view: null,
                 onProject: (_) {},
                 projectCommands: (_) => const [],
                 takeOff: (project) => [

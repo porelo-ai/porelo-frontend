@@ -108,7 +108,6 @@ class ShellWiring {
     required this.leaveSignIns,
     required this.forgetPages,
     required this.dropOriginsNotOf,
-    required this.leaveProjects,
     required this.leaveMachines,
     required this.daemonLife,
     required this.goToHealth,
@@ -292,9 +291,6 @@ class ShellWiring {
   /// Forgets what a detail page was opened from where it is not the organization named.
   final void Function(String? name) dropOriginsNotOf;
 
-  /// Forgets the organization's project page open.
-  final VoidCallback leaveProjects;
-
   /// Forgets the organization's host page open.
   final VoidCallback leaveMachines;
 
@@ -432,7 +428,6 @@ class ShellWiring {
       hostConnections: hostConnections,
       organization: organization,
       dropOriginsNotOf: dropOriginsNotOf,
-      leaveProjects: leaveProjects,
       leaveMachines: leaveMachines,
       changed: changed,
       afterTheFrame: afterTheFrame,

@@ -144,11 +144,11 @@ Feature: Daily work in front, setting up machines and projects apart
         Then the title is {'this machine'}
         And no work is shown on this page
 
-    Scenario: a project's page shows no work, and leads to its work on the work page
+    Scenario: a project's page shows no work, and its row leads to its work on the work page
         When I select the project {'billing'}
-        Then the title is {'this machine › billing'}
+        Then the title is {'billing'}
         And no work is shown on this page
-        When I go to its work
+        When I choose {'Its work, under Work'} from the menu of the project {'billing'}
         Then the section shown is {'Work'}
         And no tile is shown for {'porelo-checkout-shell'}
         And the list of work shows {'porelo-billing-shell'}
@@ -193,4 +193,5 @@ Feature: Daily work in front, setting up machines and projects apart
         When I go to the place {'projects'}
         Then the card of {'checkout'} lists the machines {'this machine, elsewhere'}
         When I open {'checkout'} on {'elsewhere'} from the projects page
-        Then the title is {'elsewhere › checkout'}
+        Then the title is {'checkout'}
+        And it says {'on elsewhere'}

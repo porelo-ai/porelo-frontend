@@ -148,6 +148,24 @@ void main() {
     expect(find.byKey(const Key('needing-count-badge')), findsOneWidget);
   });
 
+  // Harm: the page's one way on leads to a list that never holds a project for this machine.
+  testWidgets('its page leads to its own Projects page, whichever machine is selected', (tester) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    await World.machines.add(_serverOnly);
+    final selected = World.machines.all.firstWhere((each) => each.name != 'orchard');
+    final orchard = World.machines.all.firstWhere((each) => each.name == 'orchard');
+    World.shell.choosePlace(ShellPlace(Section.machine, machine: orchard));
+    World.machines.select(selected);
+    await World.settle(tester);
+    await World.reach(tester, find.text('Open your projects'));
+    await tester.tap(find.text('Open your projects'));
+    await World.settle(tester);
+    expect(World.shell.place.section, Section.machine);
+    expect(World.shell.place.machine, orchard);
+    expect(World.shell.place.machineSection, MachineSection.projects);
+  });
+
   // Harm: the side bar entry of a server with no project, its page and its row say it is not answering or not
   // connected, as if something had failed.
   testWidgets('its side bar entry, its page and its row in Machines say No project yet', (tester) async {

@@ -52,13 +52,12 @@ import './step/i_open_the_details_of.dart';
 import './step/the_title_is.dart';
 import './step/no_work_is_shown_on_this_page.dart';
 import './step/i_select_the_project.dart';
-import './step/i_go_to_its_work.dart';
+import './step/i_choose_from_the_menu_of_the_project.dart';
 import './step/i_watch_another_machine_called.dart';
 import './step/i_remove_from_the_list_of_machines.dart';
 import './step/the_machine_is_listed.dart';
 import './step/the_machine_no_longer_has_the_project.dart';
 import './step/the_machine_can_be_removed_from_the_list.dart';
-import './step/i_choose_from_the_menu_of_the_project.dart';
 import './step/the_project_is_marked_as_silent.dart';
 import './step/the_projects_page_offers.dart';
 import './step/the_machines_own_signal_is_shown.dart';
@@ -210,12 +209,12 @@ void main() {
       await theTitleIs(tester, 'this machine');
       await noWorkIsShownOnThisPage(tester);
     });
-    testWidgets('''a project's page shows no work, and leads to its work on the work page''', (tester) async {
+    testWidgets('''a project's page shows no work, and its row leads to its work on the work page''', (tester) async {
       await bddSetUp(tester);
       await iSelectTheProject(tester, 'billing');
-      await theTitleIs(tester, 'this machine › billing');
+      await theTitleIs(tester, 'billing');
       await noWorkIsShownOnThisPage(tester);
-      await iGoToItsWork(tester);
+      await iChooseFromTheMenuOfTheProject(tester, 'Its work, under Work', 'billing');
       await theSectionShownIs(tester, 'Work');
       await noTileIsShownFor(tester, 'porelo-checkout-shell');
       await theListOfWorkShows(tester, 'porelo-billing-shell');
@@ -263,7 +262,8 @@ void main() {
       await iGoToThePlace(tester, 'projects');
       await theCardOfListsTheMachines(tester, 'checkout', 'this machine, elsewhere');
       await iOpenOnFromTheProjectsPage(tester, 'checkout', 'elsewhere');
-      await theTitleIs(tester, 'elsewhere › checkout');
+      await theTitleIs(tester, 'checkout');
+      await itSays(tester, 'on elsewhere');
     });
   });
 }

@@ -1,15 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
-import 'package:porelo_frontend/src/app/commands.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
-import 'package:porelo_frontend/src/ui/projects_page.dart';
-import 'package:porelo_frontend/src/ui/machine_details_page.dart';
+import 'package:porelo_frontend/src/ui/machine_projects_list.dart';
 import 'package:porelo_frontend/src/ui/command_menu.dart';
 
 import '../features/support/world.dart';
+import '../features/support/tiles.dart';
 
 void main() {
   // Harm: an unreported default project must still allow deliberate removal of its repositories.
@@ -23,8 +21,7 @@ void main() {
     ];
     await World.startApp(tester);
     final machine = World.machines.current;
-    World.shell.goTo(Section.projects);
-    await World.settle(tester);
+    await toTheMachinesProjects(tester);
     await World.tapInView(tester, 'project ${machine.name}/default');
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
@@ -64,7 +61,7 @@ void main() {
 
   // Harm: a default row on another machine can start work on the current machine instead.
   for (final size in [const Size(1280, 800), const Size(390, 844)]) {
-    testWidgets('default rows keep their machine when filtered and opened at ${size.width}', (tester) async {
+    testWidgets('a default row keeps its machine at ${size.width}', (tester) async {
       await World.startBackend(World.work);
       await World.startApp(tester);
       const second = Machine(name: 'offline', socketPath: '/unused');
@@ -73,41 +70,6 @@ void main() {
       await World.machines.of(second).refresh(quietly: true);
       tester.view.physicalSize = size;
       final opened = <({Machine machine, String project})>[];
-      final starts = <({Machine machine, String project})>[];
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ProjectsPage(
-              machines: World.machines,
-              muted: const {},
-              onProject: (machine, project) => opened.add((machine: machine, project: project)),
-              menuFor: (machine, project) => [
-                Command(
-                  id: 'work.start',
-                  label: 'Start work',
-                  group: 'Projects',
-                  unavailable: machine == second ? 'This machine is not connected.' : null,
-                  run: () => starts.add((machine: machine, project: project.name)),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-      await World.settle(tester);
-      await tester.enterText(find.byKey(const Key('list-filter projects')), 'Default');
-      await World.settle(tester);
-      expect(find.byWidgetPredicate((widget) => widget is Text && widget.data == 'Default'), findsNWidgets(2));
-      await tester.enterText(find.byKey(const Key('list-filter projects')), 'offline');
-      await World.settle(tester);
-      await World.tapInView(tester, 'project offline/default');
-      expect(opened, [(machine: second, project: defaultProject)]);
-      await World.tapInView(tester, 'projects-menu offline/default');
-      final start = tester.widget<MenuItemButton>(find.byKey(const Key('work.start')));
-      expect(start.enabled, isFalse);
-      expect(starts, isEmpty);
-      await tester.tapAt(const Offset(5, 5));
-      await World.settle(tester);
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -116,6 +78,7 @@ void main() {
                 for (final row in machineProjectRows(
                   machine: second,
                   machines: World.machines,
+                  view: null,
                   onProject: (project) => opened.add((machine: second, project: project)),
                   projectCommands: (_) => const [],
                 ))
@@ -127,6 +90,8 @@ void main() {
       );
       await World.settle(tester);
       expect(find.text('Default'), findsOneWidget);
+      await World.tapInView(tester, 'project offline/default');
+      expect(opened, [(machine: second, project: defaultProject)]);
       final row = find.byKey(const Key('projects-menu offline/default'));
       final menu = tester.widget<CommandMenu>(row);
       expect(menu.commands.map((command) => command.label), ['Open']);

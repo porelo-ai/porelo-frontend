@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
-import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
-import 'package:porelo_frontend/src/ui/organization_project_pages.dart';
 import 'package:porelo_frontend/src/ui/page_explanation.dart';
 
 import '../features/support/world.dart';
@@ -65,7 +64,7 @@ void main() {
     (Section.attention, 'needs-you', 'What is Needs you?', 'What waits for a person'),
     (Section.machines, 'machines', 'What is in My machines?', 'Where work runs'),
     (Section.forges, 'forges', 'What is in Central forges?', 'Where your repositories are'),
-    (Section.projects, 'projects', 'What is in My projects?', 'How work runs'),
+    (Section.projects, 'projects', 'What is in My projects?', 'Your own projects'),
     (Section.organizations, 'organizations', 'What is the Porelo organization?', 'Who manages it'),
   ]) {
     testWidgets('$question stands open the first time, and after that behind its i', (tester) async {
@@ -156,23 +155,12 @@ void main() {
 
   // Harm: an explanation closed before anything was read, and no way to open it again.
   testWidgets('My projects keeps its i with nothing read yet', (tester) async {
-    final organization = Organization(
-      FixtureOrganization(organizationFor('pat'))..refuseReads = const OrganizationRefused('not reached'),
-    );
-    addTearDown(organization.dispose);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: PageExplanationScope(
-            title: 'My projects',
-            id: 'projects',
-            settings: Settings(MemorySettingsStore()),
-            child: OrganizationProjectsPage(organization: organization, onProject: (_) {}),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
+    await World.startBackend(World.work);
+    World.backend.absent = const Disconnected('not there');
+    await World.startApp(tester);
+    World.shell.goTo(Section.projects);
+    await World.settle(tester);
+    expect(find.text('not read'), findsWidgets);
     expect(find.byKey(const ValueKey<String>('explanation-open projects')), findsOneWidget);
   });
 }

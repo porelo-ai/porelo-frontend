@@ -731,6 +731,17 @@ asked first who the account is; one that is neither root nor in a group that may
   machine: it stands on the Organization page, where its named Project Admin creates the repository, also from a row of
   *Needs you* that only they get, and anyone else reads who it waits for.
 
+### An organization's projects
+
+- **Each project is one row**: its repositories, its people, the machines it is on and the person's role in it. *Only
+  projects I am in* is on at first where the person is in any, and the line beside the title says how many of all are
+  shown.
+- **The numbers of repositories are read with `porelo org --repositories`** when the page is opened and on *Refresh*,
+  since that asks each project's forge. A number that could not be read now stands with the time it was read and why it
+  is not new; one never read says why, and is never shown as 0.
+- **A project's page names for each repository the machine it is on**, or that it is on none yet, from the
+  organization's word; a machine that carries the whole project counts for each of its repositories.
+
 ### Project page reads
 
 - **A project's page stands at once**, its head filled from what the organization's list holds, while `porelo project
@@ -738,9 +749,24 @@ asked first who the account is; one that is neither root nor in a group that may
   read again, and offers no change while it shows it, since a change carries the revision of the read it was made on;
   a read again that fails keeps the last read and says so.
 
-- ***Start work…* stands in the head of a project's page**, beside the menu, and in a narrow window beneath the name
-  over the whole width. Where no work can start, it is gray and says why beneath it, in the words of the menu's own
-  *Start work*.
+### A project on its machine
+
+- **A machine's *Projects* page says of each project what is on the machine**: of an organization's project the
+  repositories that are here ("2 of its 4 repositories: api, web"), of the person's own that it is in no organization,
+  of one whose organization this computer does not read exactly that. *Default* stands last, and the line under the
+  title counts it apart.
+- **The project's page there lists the repositories on the machine**, each with how its main stands on the forge, in
+  words, and its open pull requests; below them those that are not here, each with the machine it is on. One on no
+  machine has *Put it here…* for the machine's Machine Admin alone, which opens the dialog of *Put it on a machine…*
+  with this repository and this machine chosen.
+- **A repository nobody says is here or not** stands in a part of its own, and *Repositories here* then names no number.
+  How main stands is said as not known wherever the machine does not say it, never as the same as on the forge.
+- **While the machine does not answer**, the page says so with how long ago its rows were read and *Try again*; the
+  menus and *Put it here…* are locked, and the rows keep their color.
+- ***Start work…* stands in the head of *Default*'s page alone**, beside the menu, and in a narrow window beneath the
+  name over the whole width. Of every other project work starts from its menu, or from a repository's.
+- **A project of the person's own has a page under *My projects* too**: its repositories, each with its address, which
+  is shown without user information. Its running work stands under *Work*.
 
 ### A review started inside Start work
 

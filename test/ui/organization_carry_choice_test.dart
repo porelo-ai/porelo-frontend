@@ -216,4 +216,121 @@ void main() {
     expect(find.byKey(const Key('organization-person')), findsNothing, reason: 'the choice is closed');
     expect(find.byKey(const Key('placing-project')), findsOneWidget);
   });
+
+  /// The choice open for repository `sluice` alone, on machine `build`, with the organization it follows.
+  Future<({FixtureOrganization source, Organization organization})> openForSluice(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final source = FixtureOrganization(
+      organizationFor(
+        'hana',
+        host: const OrganizationHost(name: 'build', admins: ['hana']),
+      ),
+    )..projects['other'] = const ProjectView(name: 'other', revision: 'p2', repositories: _repositories);
+    final organization = Organization(source);
+    addTearDown(organization.dispose);
+    await organization.refresh();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => unawaited(
+                putProjectOnAMachine(
+                  context,
+                  organization: organization,
+                  project: 'other',
+                  host: 'build',
+                  repository: 'sluice',
+                ),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await _tap(tester, find.text('Open'));
+    expect(tester.widget<CheckboxListTile>(_row('sluice')).value, isTrue);
+    expect(tester.widget<FilledButton>(_confirm()).onPressed, isNotNull);
+    return (source: source, organization: organization);
+  }
+
+  // Harm: the one repository was placed elsewhere meanwhile, and the whole project or a second copy is signed instead.
+  for (final (how, repositories) in [
+    (
+      'alone',
+      const {
+        'other': ['sluice'],
+      },
+    ),
+    ('with its whole project', const <String, List<String>>{}),
+  ]) {
+    testWidgets('a repository placed elsewhere $how while its choice is open is dropped, with nothing in its place', (
+      tester,
+    ) async {
+      final opened = await openForSluice(tester);
+      opened.source.view = OrganizationView(
+        name: 'acme',
+        keptIn: 'the GitHub organization acme',
+        vouchedBy: 'GitHub',
+        revision: 'r2',
+        me: 'hana',
+        persons: opened.source.view.persons,
+        projects: opened.source.view.projects,
+        hosts: [
+          const OrganizationHost(name: 'build', admins: ['hana']),
+          OrganizationHost(
+            name: 'attic',
+            admins: const ['olive'],
+            projects: const ['other'],
+            repositories: repositories,
+          ),
+        ],
+      );
+      await opened.organization.refresh();
+      await _pump(tester);
+      expect(tester.widget<CheckboxListTile>(_row('sluice')).value, isFalse);
+      expect(tester.widget<ChoiceChip>(_control('whole')).selected, isFalse);
+      expect(tester.widget<FilledButton>(_confirm()).onPressed, isNull);
+      await _tap(tester, _confirm());
+      expect(opened.source.writes, isEmpty);
+    });
+  }
+
+  // Harm: a person whose role was taken meanwhile signs a change of a machine that is no longer theirs.
+  testWidgets('a machine this person administers no longer cannot be confirmed while the choice is open', (
+    tester,
+  ) async {
+    final opened = await openForSluice(tester);
+    opened.source.view = organizationFor(
+      'hana',
+      host: const OrganizationHost(name: 'build', admins: ['olive']),
+    );
+    await opened.organization.refresh();
+    await _pump(tester);
+    expect(tester.widget<FilledButton>(_confirm()).onPressed, isNull);
+    expect(find.text('You are no longer a Machine Admin of build.'), findsOneWidget);
+  });
+
+  // Harm: a repository chosen in one organization is signed into another one that names its project and machine alike.
+  testWidgets('a choice open while another organization is read writes nothing into that one', (tester) async {
+    final opened = await openForSluice(tester);
+    opened.source.view = OrganizationView(
+      name: 'umbrella',
+      keptIn: 'the GitHub organization umbrella',
+      vouchedBy: 'GitHub',
+      revision: 'u1',
+      me: 'hana',
+      persons: opened.source.view.persons,
+      projects: opened.source.view.projects,
+      hosts: opened.source.view.hosts,
+    );
+    await opened.organization.refresh();
+    await _pump(tester);
+    expect(tester.widget<FilledButton>(_confirm()).onPressed, isNull);
+    await _tap(tester, _confirm());
+    expect(opened.source.writes, isEmpty);
+  });
 }

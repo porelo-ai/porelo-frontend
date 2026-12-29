@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:porelo_frontend/client.dart' show defaultProject;
 
 import '../lift_stop_button.dart';
 import '../../app/commands.dart';
@@ -100,12 +101,13 @@ class ShellAppBar extends StatelessWidget implements PreferredSizeWidget {
         final section => section.label,
       },
       Section.organization =>
-        services.shell.place.organizationSection?.label ??
+        services.shell.place.project ??
+            services.shell.place.organizationSection?.label ??
             services.shell.place.organization ??
             organization?.view?.name ??
             'Organization',
       Section.project =>
-        '${(services.shell.itemMachine ?? machine).name} › ${services.shell.itemProject ?? project?.label ?? ''}',
+        services.shell.itemProject == defaultProject ? 'Default' : services.shell.itemProject ?? project?.label ?? '',
       Section.block => blocks?.title(services.shell.place) ?? '',
       final section => section.label,
     };

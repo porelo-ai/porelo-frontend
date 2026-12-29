@@ -23,7 +23,7 @@ const _declined = 'host-key-declined';
 ///
 /// Each answer is read field by field, and a field it does not know is passed over, since the answers may grow. A word
 /// Porelo says goes to the person as it came; what it wrote on standard error does only where it refused without JSON.
-class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, FoundingChecks {
+class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, CountsRepositories, FoundingChecks {
   /// Runs `porelo-client` through [run], and `porelo` for what the vault of this computer gives through [runVault].
   PoreloOrganizationSource({RunHere? run, RunHere? runVault})
     : _run = run ?? runPoreloClient,
@@ -234,6 +234,12 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
     }
   }
 
+  @override
+  Future<OrganizationView> readCounted() async {
+    final answer = await _ask(['org', '--repositories']);
+    return _reading(() => _view(answer));
+  }
+
   bool _needsAToken(Map<String, Object?> answer) =>
       _reading(() => _flag(answer, 'stale') && _maybeMap(answer, 'stale_why')?['cause'] == forgeTokenNeeded);
 
@@ -268,16 +274,7 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
           if (entry['backup'] == true) _text(entry, 'login'),
       ],
       persons: [for (final person in _maps(answer, 'people')) _person(person, vouchedBy)],
-      projects: [
-        for (final project in _maps(answer, 'projects'))
-          OrganizationProject(
-            name: _text(project, 'project'),
-            admins: _texts(project, 'admins'),
-            members: _texts(project, 'members'),
-            host: _maybeText(project, 'host'),
-            opened: project.containsKey('opened') ? _flag(project, 'opened') : null,
-          ),
-      ],
+      projects: [for (final project in _maps(answer, 'projects')) _project(project)],
       hosts: [for (final host in _maps(answer, 'hosts')) _host(host)],
       notes: _notes(answer),
     );
@@ -352,6 +349,22 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
     return (read.nonNulls.toList(), read.contains(null));
   }
 
+  static OrganizationProject _project(Map<String, Object?> project) {
+    final counted = _maybeMap(project, 'repositories') ?? const <String, Object?>{};
+    final count = counted['count'];
+    if (count is! int? || (count ?? 0) < 0) throw const _Unreadable('repositories');
+    return OrganizationProject(
+      name: _text(project, 'project'),
+      admins: _texts(project, 'admins'),
+      members: _texts(project, 'members'),
+      host: _maybeText(project, 'host'),
+      opened: project.containsKey('opened') ? _flag(project, 'opened') : null,
+      repositories: count,
+      repositoriesReadAt: DateTime.tryParse(_maybeText(counted, 'read_at') ?? ''),
+      repositoriesCause: _maybeText(counted, 'cause') ?? (count == null ? 'not-read-yet' : null),
+    );
+  }
+
   List<String> _notes(Map<String, Object?> answer) => [
     for (final warning in answer['warnings'] is List ? answer['warnings']! as List<Object?> : const <Object?>[])
       if (warning is String) warning,
@@ -412,6 +425,7 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
       return ProjectView(
         name: _text(answer, 'project'),
         revision: _maybeText(answer, 'revision') ?? '',
+        repositoriesCause: repositories == null ? null : _maybeText(repositories, 'cause'),
         repositoriesRevision: repositories == null ? null : _maybeText(repositories, 'revision'),
         repositoriesProblem: switch (state) {
           // Stale: the organization was not reached, and what it said last cannot judge the repositories' signatures.
@@ -419,7 +433,7 @@ class PoreloOrganizationSource implements OrganizationSource, ReadsKeptFirst, Fo
             _maybeText(answer, 'checked_at'),
             _staleWhy(answer, notChecked),
           ),
-          'cannot-say' => 'Its repositories could not be read just now.',
+          'cannot-say' => _maybeText(repositories!, 'why') ?? 'Its repositories could not be read just now.',
           'refused' => 'Its repositories were refused: ${_maybeText(repositories!, 'why') ?? 'no reason given'}.',
           _ => null,
         },

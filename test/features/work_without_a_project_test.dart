@@ -74,8 +74,6 @@ import './step/the_status_line_mentions.dart';
 import './step/the_waiting_push_goes_into_the_checkout_as.dart';
 import './step/i_put_it_into_the_checkout.dart';
 import './step/the_forward_named_no_branch.dart';
-import './step/i_go_to_the_place.dart';
-import './step/the_projects_page_lists_on.dart';
 import './step/one_start_was_sent.dart';
 import './step/the_machine_is_slow_to_answer.dart';
 import './step/i_let_the_repositories_come_from.dart';
@@ -382,9 +380,8 @@ void main() {
     });
     testWidgets('''work in the Default project is listed on its machine''', (tester) async {
       await bddSetUp(tester);
-      await iGoToThePlace(tester, 'projects');
+      await iSelectTheProject(tester, 'default');
       await itSays(tester, 'Default');
-      await theProjectsPageListsOn(tester, 'checkout', 'this machine');
     });
     testWidgets('''a first task on a repository of default with no checkout here starts''', (tester) async {
       await bddSetUp(tester);

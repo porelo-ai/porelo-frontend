@@ -52,13 +52,16 @@ enum HostReachability {
 @immutable
 class ProjectOnScreen {
   /// Constructor taking the project and the work under it.
-  const ProjectOnScreen({required this.project, required this.tasks});
+  const ProjectOnScreen({required this.project, required this.tasks, this.listed = true});
 
   /// What the daemon says the project is.
   final Project project;
 
   /// Its tasks, running or not.
   final List<Task> tasks;
+
+  /// Whether the daemon lists it: tasks that name a project it does not know are kept under that name too.
+  final bool listed;
 
   /// Name as the daemon reports it.
   String get name => project.name;
@@ -402,7 +405,7 @@ class FleetModel extends ChangeNotifier {
   /// The authoritative project list, without groups synthesized for orphaned tasks.
   List<Project> get listedProjects => List<Project>.unmodifiable(_known);
 
-  /// When [listedProjects] was last read, by this computer's clock; null before it was.
+  /// When [listedProjects] was last read, by this computer's clock; null until it was on this connection.
   DateTime? get projectsReadAt => _projectsReadAt;
   DateTime? _projectsReadAt;
 
@@ -447,6 +450,7 @@ class FleetModel extends ChangeNotifier {
             running: orphaned.value.where((task) => task.running).length,
           ),
           tasks: orphaned.value..sort((a, b) => a.name.compareTo(b.name)),
+          listed: false,
         ),
       );
     }
@@ -508,6 +512,8 @@ class FleetModel extends ChangeNotifier {
       _capabilitiesAsked++;
       _retry?.cancel();
       _reachability = Reachability.connected;
+      // The projects read on an earlier connection are no word on this one.
+      _projectsReadAt = null;
       _answered = true;
       _away = false;
       _notNow = null;

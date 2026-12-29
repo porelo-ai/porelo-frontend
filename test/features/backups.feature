@@ -105,14 +105,6 @@ Feature: Backups of a mirror: listing, removing, restoring, and upstream
         When I show what has been backed up here
         Then restoring from the missing backup is not offered
 
-    # Every repository has its own upstream, gate and backups. One number for all of them
-    # was the project's own, shown against every other.
-    Scenario: every repository says how far it has got, on a line of its own
-        Given the project {'checkout'} has the repositories {'checkout, payments-api'}
-        And the repository {'payments-api'} is {'4'} behind with {'2'} waiting
-        Then the repository {'payments-api'} says {'2 waiting at the gate · 4 behind'}
-        And the project's own repository {'checkout'} is not listed
-
     Scenario: a repository's upstream is asked about on its own
         Given the project {'checkout'} has the repositories {'checkout, payments-api'}
         When I sync the repository {'payments-api'}

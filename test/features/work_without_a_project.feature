@@ -232,9 +232,8 @@ Feature: Work on a repository without writing a project first
 
     # Each machine owns a permanent default, even before its daemon supplies a list.
     Scenario: work in the Default project is listed on its machine
-        When I go to the place {'projects'}
+        When I select the project {'default'}
         Then it says {'Default'}
-        And the projects page lists {'checkout'} on {'this machine'}
 
     # A repository added by its address has no checkout here, so there is no first-start question: its first task
     # starts as any other, the machine's own allowance of its settings asked by the start.

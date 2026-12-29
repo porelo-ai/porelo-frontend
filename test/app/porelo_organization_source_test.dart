@@ -53,6 +53,7 @@ const _org = {
       'first_admin': 'alice',
       'opened': true,
       'host': 'build',
+      'repositories': {'count': 2, 'read_at': '2026-12-29T08:55:10Z', 'cause': 'no-network'},
     },
   ],
   'hosts': [
@@ -142,6 +143,33 @@ void main() {
     asked = [];
     answer = (_) => says(_org);
     source = PoreloOrganizationSource(run: run);
+  });
+
+  // Harm: a number nobody could read reads as none, or a kept one as new.
+  test('the numbers of repositories are asked for apart, each with its time and why it is not new', () async {
+    answer = (_) => says({
+      ..._org,
+      'projects': [
+        ..._org['projects']! as List<Object?>,
+        {
+          'project': 'payroll',
+          'admins': <String>[],
+          'members': <String>[],
+          'opened': true,
+          'repositories': {'count': null, 'read_at': null, 'cause': 'missing-or-not-allowed'},
+        },
+      ],
+    });
+    final counted = await source.readCounted();
+    expect(asked, [
+      ['org', '--repositories', '--json'],
+    ]);
+    final [demo, payroll] = counted.projects;
+    expect(
+      (demo.repositories, demo.repositoriesReadAt, demo.repositoriesCause),
+      (2, DateTime.utc(2026, 12, 29, 8, 55, 10), 'no-network'),
+    );
+    expect((payroll.repositories, payroll.repositoriesCause), (null, 'missing-or-not-allowed'));
   });
 
   // Harm: a canceled trust choice records a key, or retrying a write under another ID duplicates its effects.

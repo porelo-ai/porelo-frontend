@@ -278,16 +278,18 @@ machines alone.
 - ***New work*** opens the start at once, where the machine, when more than one answers, and the project are chosen,
   *Default* among them, and nothing is chosen for the person but the only one there is.
 - ***My machines*** and ***My projects*** list them, each opening a page of its own with its tools.
-  Beside an organization, *My projects* is one list: the organization's projects the person holds a role in, then
-  *Default*, the project every machine has, once per machine, and each project a machine holds that is no project of
-  the organization, such as one a start in a checkout copied there, marked as local to that machine. An organization
-  project a machine carries stands once, in its own row; one the person holds no role in stands only on that
-  machine's page. The rail counts exactly these rows. A repository is put into *Default* from its card on its forge's
-  page.
+  *My projects* holds only the person's own: each project a machine holds that is in no organization. On a machine
+  that is not one of the organization's, a project is the person's own whatever its name, unless that machine calls it
+  an organization's. The organization's projects stand under *Organizations*, *Default*, the project every machine
+  has, on each machine's own *Projects* page, and the rail counts exactly the rows of the page. A repository is put
+  into *Default* from its card on its forge's page.
+- **A project has one page in each of its places**: the organization's page of it says what belongs to it and who works
+  in it, a machine's page of it says how it runs there. Each stands inside the place it was opened from, whose menu
+  entry stays marked, and leads back there.
 - ***Central forges*** lists the forges the watched machines serve and those the person holds an account of on the
   machine shown; a forge's page lists its repositories with a filter, each card saying on which watched machines it is
   worked on. Each count on the side bar is its page's rows with no filter counted; the organization
-  page's *Projects* and *Machines* count the whole organization.
+  page's *Projects* and *Machines* count the whole organization, whatever *Only projects I am in* leaves out.
 - **The first start**, while there is no work anywhere, leads through a machine that answers, a
   project or none, and the first work, each step saying when it is done.
 - **Problems needing a person go to *Needs you***, a machine that does not answer included, so daily
@@ -313,14 +315,13 @@ not in it**: it is under *Work*, where the same tile carries the same menu.
 a list of every tile is fifty tiles of which two need anybody, and a filter added later to fix that
 would hide something without saying what. Nothing is hidden this way; it is placed.
 
-**An answered question or a resolved row moves into *Recently resolved*** below the open rows,
-newest first, kept in memory with its buttons disabled until a set time passes (one hour by default, or removed at once
-with 0); it does not survive a restart, and keeps the confirmation of an answer from vanishing with the click that gave
-it. **A held message stays an open row until a person decides on it or it no longer waits on the machine**: reading it
-decides nothing. **A question that ran out is a row of its own and counts until a person presses *Seen***, across a restart too: the
-window cannot tell whether anybody looked when it ran out. The settings file keeps it with the address it asked to
-reach, in plain words, and keeps up to fifty seen ones for a week, so a machine sending the same one again does not
-bring it back.
+**An answered question or a resolved row moves into *Recently resolved*** below the open rows, newest first, kept in
+memory with its buttons disabled until a set time passes (one hour by default, or removed at once with 0); it does not
+survive a restart, and keeps the confirmation of an answer from vanishing with the click that gave it. **A held message
+stays an open row until a person decides on it or it no longer waits on the machine**: reading it decides nothing. **A
+question that ran out is a row of its own and counts until a person presses *Seen***, across a restart too: the window
+cannot tell whether anybody looked when it ran out. The settings file keeps it with the address it asked to reach, in
+plain words, and keeps up to fifty seen ones for a week, so a machine sending the same one again does not bring it back.
 
 **An operation somebody started that failed waits there too, until it has been opened** — from its
 card, from the session record, or by having been open while it failed — so a failed start is not
@@ -970,8 +971,8 @@ Organization Admin does it by first naming themselves its Machine Admin, a signe
 changed or replaced by an Organization Admin takes effect on a running server at its next follow, without the former
 admin's confirmation. While `porelo org` names no `organization_admins`, owners act as Organization Admins.
 
-**What it costs:** a Machine Admin who is in no project of it reaches that project only from *Organization*, as
-`porelo project show` keeps a non-member out of *Projects*.
+A project under *Organizations* opens for everyone who reads the organization, a member of it or not; only its
+Project Admins change it there.
 
 ## Planning is porelo-planner's, and the window keeps none of its own
 

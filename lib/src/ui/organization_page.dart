@@ -22,6 +22,7 @@ import 'identity_view.dart';
 import 'filtered_list_section.dart';
 import '../app/settings.dart';
 import 'page_explanation.dart';
+import 'project_part_row.dart';
 import 'organization_dialogs.dart';
 import 'organization_token_words.dart';
 import 'how_long.dart';
@@ -96,6 +97,7 @@ class OrganizationPage extends StatefulWidget {
     this.settings,
     this.section,
     this.path = const [],
+    this.refresh = 0,
     required this.organization,
     this.onProject,
     this.onHost,
@@ -120,6 +122,9 @@ class OrganizationPage extends StatefulWidget {
   /// Ancestors of the section, linking to the organization's facts.
   final List<LeafPathStep> path;
 
+  /// Counts the window's reads: a higher one reads the projects' numbers of repositories again.
+  final int refresh;
+
   /// Where the fold of the page's explanation is kept; none draws no explanation.
   final Settings? settings;
 
@@ -129,7 +134,7 @@ class OrganizationPage extends StatefulWidget {
   /// The local card, shared with the card dialog when this page runs in the frame.
   final IdentityModel? identity;
 
-  /// Opens a project the person is in under *Projects*.
+  /// Opens a project's page.
   final void Function(String project)? onProject;
 
   /// Opens a host's page for its host admin.
@@ -176,9 +181,18 @@ class _OrganizationPageState extends State<OrganizationPage> {
   @override
   void initState() {
     super.initState();
-    unawaited(widget.organization.refresh());
+    unawaited(widget.section == OrganizationSection.projects ? _readProjectsAgain() : widget.organization.refresh());
     final identity = widget.identity;
     if (identity != null && !identity.busy) unawaited(identity.load());
+  }
+
+  @override
+  void didUpdateWidget(OrganizationPage old) {
+    super.didUpdateWidget(old);
+    // A Refresh of the window reads the organization itself; the numbers are read here.
+    if (old.refresh != widget.refresh && widget.section == OrganizationSection.projects) {
+      unawaited(widget.organization.countRepositories());
+    }
   }
 
   @override
@@ -520,46 +534,80 @@ class _OrganizationPageState extends State<OrganizationPage> {
     ],
   ).withOrganizationChanges(organization, names: [for (final person in view.persons) person.login]);
 
-  Widget _projects(OrganizationView view, Organization organization, void Function(Widget) show) =>
-      FilteredListSection(
-        title: 'Projects',
-        leaf: widget.section != null,
-        titleInAppBar: widget.section != null,
-        path: widget.path,
-        explanation: _leafExplanation(),
-        busy: organization.busy,
-        readAt: organization.readAt,
-        problem: organization.problem,
-        onRetry: () => unawaited(organization.refresh()),
-        subtitle: counted(view.projects.length, 'project', 'projects'),
-        storageId: 'organization-projects',
-        collapsible: true,
-        openWhenCompact: false,
-        sorts: [
-          SectionSort('Name', (row) => view.projects[row].name),
-          SectionSort('State', (row) => _standingIn(view, view.projects[row])),
-          SectionSort(
-            'Machine',
-            (row) =>
-                view.hosts.where((host) => host.projects.contains(view.projects[row].name)).firstOrNull?.name ?? '',
-          ),
-        ],
-        commands: [
-          if (view.isOrganizationAdmin)
-            _command('addProject', 'Add a project', () => show(_AddProjectDialog(organization, view))).command,
-        ],
-        rows: [
-          for (final project in view.projects)
-            (
-              words: '${project.name} ${project.admins.join(' ')} ${_standingIn(view, project)}',
-              child: _projectRow(view, organization, project, show),
+  /// Whether only the projects the person is in are listed: until they choose, where they are in any.
+  bool? _onlyMine;
+
+  Widget _projects(OrganizationView view, Organization organization, void Function(Widget) show) {
+    // Among the other lists of one page there is no switch, so nothing is left out there.
+    final onlyMine = widget.section != null && (_onlyMine ?? view.projects.any((project) => _isIn(view, project)));
+    final shown = [
+      for (final project in view.projects)
+        if (!onlyMine || _isIn(view, project)) project,
+    ];
+    final colors = Theme.of(context).colorScheme;
+    return FilteredListSection(
+      title: 'Projects',
+      leaf: widget.section != null,
+      titleInAppBar: widget.section != null,
+      path: widget.path,
+      explanation: _leafExplanation(),
+      busy: organization.busy,
+      // Read just now it needs no age; a kept state does.
+      readAt: view.stale ? organization.readAt : null,
+      problem: organization.problem ?? organization.countingProblem,
+      onRetry: () => unawaited(_readProjectsAgain()),
+      subtitle: onlyMine
+          ? '${shown.length} of ${counted(view.projects.length, 'project', 'projects')}'
+          : counted(view.projects.length, 'project', 'projects'),
+      storageId: 'organization-projects',
+      actionAtEdge: true,
+      collapsible: widget.section == null,
+      openWhenCompact: widget.section != null,
+      sorts: [
+        SectionSort('Name', (row) => shown[row].name),
+        SectionSort('State', (row) => _standingIn(view, shown[row])),
+        SectionSort('Machine', (row) => view.machinesOf(shown[row].name).join(' ')),
+      ],
+      commands: [
+        if (view.isOrganizationAdmin)
+          _command('addProject', 'Add a project', () => show(_AddProjectDialog(organization, view))).command,
+      ],
+      beforeRows: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: Space.normal),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: FilterChip(
+              key: const Key('organization-only-mine'),
+              label: const Text('Only projects I am in'),
+              selected: onlyMine,
+              selectedColor: colors.primaryContainer,
+              checkmarkColor: colors.onPrimaryContainer,
+              labelStyle: TextStyle(color: onlyMine ? colors.onPrimaryContainer : colors.onSurface),
+              side: BorderSide(color: colors.outline),
+              onSelected: (on) => setState(() => _onlyMine = on),
             ),
-        ],
-      ).withOrganizationChanges(
-        organization,
-        names: [for (final project in view.projects) project.name],
-        reviewProject: widget.onProject,
-      );
+          ),
+        ),
+      ],
+      rows: [
+        for (final project in shown)
+          (
+            words: '${project.name} ${project.admins.join(' ')} ${_standingIn(view, project)}',
+            child: _projectRow(view, organization, project, show),
+          ),
+      ],
+    ).withOrganizationChanges(
+      organization,
+      names: [for (final project in shown) project.name],
+      reviewProject: widget.onProject,
+    );
+  }
+
+  Future<void> _readProjectsAgain() async {
+    await widget.organization.refresh();
+    if (mounted) await widget.organization.countRepositories();
+  }
 
   /// What [host] said last of each project it waits for the token for, in words.
   Map<String, String> _waitsOn(OrganizationView view, OrganizationHost host) {
@@ -584,141 +632,153 @@ class _OrganizationPageState extends State<OrganizationPage> {
   ) {
     final waits = projectWaits(view, widget.connections, project.name);
     final forge = organizationForgeName(view);
-    return _Row(
-      icon: Icons.folder_outlined,
-      title: project.name,
-      subtitle: [
-        _projectWords(project),
-        for (final wait in waits) '${wait.host} ${waitingWords(wait.said, forge)}',
-      ].join(' · '),
-      state: _standingIn(view, project),
-      below: view.saysNoRepository(project) ? _noRepository(view, organization, project, show) : null,
-      actions: [
-        if (!view.saysNoRepository(project) && view.holdsRoles && widget.onProject != null && _isIn(view, project))
-          _command('goToProject/${project.name}', 'Go to the project', () => widget.onProject!(project.name)),
-        // It files what a checkout holds in the project's own repository, so that comes first.
-        if (!view.saysNoRepository(project) &&
-            (view.isOrganizationAdmin || (view.holdsRoles && project.admins.contains(view.me))))
-          _command(
-            'initializeProject/${project.name}',
-            'Fill it from a checkout…',
-            () => show(
-              ProjectInitDialog(organization: organization, project: project.name, pickFolder: widget.pickFolder),
+    final unopened = view.saysNoRepository(project);
+    final carrying = [
+      for (final host in hostsAdministeredBy(view))
+        if (host.name == project.host || host.projects.contains(project.name)) host.name,
+    ];
+    final open = unopened || widget.onProject == null ? null : () => widget.onProject!(project.name);
+    final actions = [
+      if (open != null) _command('goToProject/${project.name}', 'Go to the project', open),
+      // It files what a checkout holds in the project's own repository, so that comes first.
+      if (!unopened && (view.isOrganizationAdmin || (view.holdsRoles && project.admins.contains(view.me))))
+        _command(
+          'initializeProject/${project.name}',
+          'Fill it from a checkout…',
+          () =>
+              show(ProjectInitDialog(organization: organization, project: project.name, pickFolder: widget.pickFolder)),
+        ),
+      for (final wait in waits)
+        if (wait.said.waitsForToken)
+          _Action(
+            giveTokenCommand(
+              host: wait.host,
+              project: project.name,
+              forge: forge,
+              give: widget.onGiveToken == null ? null : (host) => unawaited(widget.onGiveToken!(host)),
+              busy: () => widget.tokenBusy?.call(wait.host),
+              hidden: !hostsAdministeredBy(view).any((host) => host.name == wait.host),
+            ),
+            danger: false,
+          ),
+      // Its placing waiting for the token is followed again from here, as it was put on.
+      if ((!view.carriedWhole(project.name) ||
+              waits.any((wait) => hostsAdministeredBy(view).any((host) => host.name == wait.host))) &&
+          hostsAdministeredBy(view).isNotEmpty)
+        _command(
+          'putOnMachine/${project.name}',
+          'Put it on a machine…',
+          () => unawaited(
+            putProjectOnAMachine(
+              context,
+              organization: organization,
+              project: project.name,
+              connections: widget.connections,
+              onGiveToken: widget.onGiveToken,
             ),
           ),
-        for (final wait in waits)
-          if (wait.said.waitsForToken)
-            _Action(
-              giveTokenCommand(
-                host: wait.host,
-                project: project.name,
-                forge: forge,
-                give: widget.onGiveToken == null ? null : (host) => unawaited(widget.onGiveToken!(host)),
-                busy: () => widget.tokenBusy?.call(wait.host),
-                hidden: !hostsAdministeredBy(view).any((host) => host.name == wait.host),
-              ),
-              danger: false,
-            ),
-        // Its placing waiting for the token is followed again from here, as it was put on.
-        if ((!view.carriedWhole(project.name) ||
-                waits.any((wait) => hostsAdministeredBy(view).any((host) => host.name == wait.host))) &&
-            hostsAdministeredBy(view).isNotEmpty)
-          _command(
-            'putOnMachine/${project.name}',
-            'Put it on a machine…',
-            () => unawaited(
-              putProjectOnAMachine(
-                context,
-                organization: organization,
-                project: project.name,
-                connections: widget.connections,
-                onGiveToken: widget.onGiveToken,
-              ),
-            ),
-          ),
-        if (project.host case final machine? when hostsAdministeredBy(view).any((host) => host.name == machine))
-          _command(
-            'takeOffMachine/${project.name}',
-            'Take it off the machine…',
-            danger: true,
-            () => show(takeProjectOffTheMachine(organization, project: project.name, machine: machine)),
-          ),
-        if (view.isOrganizationAdmin) ...[
-          _command(
-            'addProjectAdmin/${project.name}',
-            'Add an admin…',
-            () => show(
-              OrganizationPersonDialog(
-                organization,
-                people: [
-                  for (final person in view.holdingRoles)
-                    if (!project.admins.contains(person.login)) person.login,
-                ],
-                title: 'Another admin of ${project.name}',
-                personLabel: 'Project Admin',
-                words:
-                    'They may change its members and repositories. An owner may do this much in a project, for '
-                    'when its admins have lost their keys, and nothing else there.',
-                confirm: 'Add them',
-                change: OrganizationChange.addProjectMember,
-                // A member already there is added by nothing: their role is what changes.
-                changeFor: (person) => project.members.contains(person)
-                    ? OrganizationChange.changeProjectMemberRole
-                    : OrganizationChange.addProjectMember,
-                input: (_, person) => {'project': project.name, 'login': person, 'role': 'admin'},
-              ),
+        ),
+      // A project divided among machines names no single one, and each of this person's gives up its own part.
+      for (final machine in carrying)
+        _command(
+          carrying.length == 1 ? 'takeOffMachine/${project.name}' : 'takeOffMachine/${project.name}/$machine',
+          carrying.length == 1 ? 'Take it off the machine…' : 'Take it off $machine…',
+          danger: true,
+          () => show(takeProjectOffTheMachine(organization, project: project.name, machine: machine)),
+        ),
+      if (view.isOrganizationAdmin) ...[
+        _command(
+          'addProjectAdmin/${project.name}',
+          'Add an admin…',
+          () => show(
+            OrganizationPersonDialog(
+              organization,
+              people: [
+                for (final person in view.holdingRoles)
+                  if (!project.admins.contains(person.login)) person.login,
+              ],
+              title: 'Another admin of ${project.name}',
+              personLabel: 'Project Admin',
+              words:
+                  'They may change its members and repositories. An owner may do this much in a project, for '
+                  'when its admins have lost their keys, and nothing else there.',
+              confirm: 'Add them',
+              change: OrganizationChange.addProjectMember,
+              // A member already there is added by nothing: their role is what changes.
+              changeFor: (person) => project.members.contains(person)
+                  ? OrganizationChange.changeProjectMemberRole
+                  : OrganizationChange.addProjectMember,
+              input: (_, person) => {'project': project.name, 'login': person, 'role': 'admin'},
             ),
           ),
-          for (final admin in project.admins)
-            _command(
-              'removeProjectAdmin/${project.name}/$admin',
-              'Remove $admin as admin…',
-              danger: true,
-              () => show(
-                OrganizationConfirmDialog(
-                  organization,
-                  title: 'Remove $admin as an admin of ${project.name}?',
-                  words: project.admins.length == 1
-                      ? '$admin is its last admin: nobody can change this project until you add another.'
-                      : '$admin leaves the project, and its other admins go on.',
-                  confirm: 'Remove',
-                  change: OrganizationChange.removeProjectMember,
-                  input: {'project': project.name, 'login': admin},
-                ),
-              ),
-            ),
+        ),
+        for (final admin in project.admins)
           _command(
-            'changeProjectAdmin/${project.name}',
-            'Change the Project Admin…',
-            () => show(
-              OrganizationPersonDialog(
-                organization,
-                title: 'Another Project Admin for ${project.name}',
-                personLabel: 'Project Admin',
-                words: 'They become the first admin on its card, and may change its members and repositories.',
-                confirm: 'Name them',
-                change: OrganizationChange.changeProjectAdmin,
-                input: (_, person) => {'project': project.name, 'admin': person},
-              ),
-            ),
-          ),
-          _command(
-            'removeProject/${project.name}',
-            'Remove the project…',
+            'removeProjectAdmin/${project.name}/$admin',
+            'Remove $admin as admin…',
             danger: true,
             () => show(
               OrganizationConfirmDialog(
                 organization,
-                title: 'Remove ${project.name}?',
-                words: _removingProjectWords(project),
-                confirm: 'Remove the project',
-                change: OrganizationChange.removeProject,
-                input: {'project': project.name},
+                title: 'Remove $admin as an admin of ${project.name}?',
+                words: project.admins.length == 1
+                    ? '$admin is its last admin: nobody can change this project until you add another.'
+                    : '$admin leaves the project, and its other admins go on.',
+                confirm: 'Remove',
+                change: OrganizationChange.removeProjectMember,
+                input: {'project': project.name, 'login': admin},
               ),
             ),
           ),
-        ],
+        _command(
+          'changeProjectAdmin/${project.name}',
+          'Change the Project Admin…',
+          () => show(
+            OrganizationPersonDialog(
+              organization,
+              title: 'Another Project Admin for ${project.name}',
+              personLabel: 'Project Admin',
+              words: 'They become the first admin on its card, and may change its members and repositories.',
+              confirm: 'Name them',
+              change: OrganizationChange.changeProjectAdmin,
+              input: (_, person) => {'project': project.name, 'admin': person},
+            ),
+          ),
+        ),
+        _command(
+          'removeProject/${project.name}',
+          'Remove the project…',
+          danger: true,
+          () => show(
+            OrganizationConfirmDialog(
+              organization,
+              title: 'Remove ${project.name}?',
+              words: _removingProjectWords(project),
+              confirm: 'Remove the project',
+              change: OrganizationChange.removeProject,
+              input: {'project': project.name},
+            ),
+          ),
+        ),
       ],
+    ];
+    return ProjectPartRow(
+      key: ValueKey('organization-project-row ${project.name}'),
+      icon: Icons.folder_outlined,
+      title: project.name,
+      subtitle: _projectWords(view, project),
+      chip: _standingIn(view, project),
+      below: [
+        for (final wait in waits) Text('${wait.host} ${waitingWords(wait.said, forge)}'),
+        if (unopened) _noRepository(view, organization, project, show),
+      ],
+      menu: actions.isEmpty
+          ? null
+          : CommandMenu(
+              commands: [for (final action in actions) action.command],
+              tooltip: 'What can be done with ${project.name}',
+            ),
+      onTap: open,
     );
   }
 
@@ -1138,14 +1198,21 @@ _Tone _toneOf(CardStanding standing) => switch (standing) {
   CardStanding.revoked => _Tone.bad,
 };
 
-String _projectWords(OrganizationProject project) => [
-  if (project.admins.isEmpty)
-    'no Project Admin'
-  else
-    '${project.admins.length == 1 ? 'Project Admin' : 'Project Admins'} ${project.admins.join(', ')}',
-  peopleOf(project),
-  if (project.host case final host?) 'on $host' else 'on no machine yet',
-].join(' · ');
+/// What a project has, who is in it and where it is, with why its number of repositories is not this moment's.
+String _projectWords(OrganizationView view, OrganizationProject project) {
+  final machines = view.machinesOf(project.name);
+  final cause = project.repositoriesCause;
+  return [
+    if (project.repositories case final count?)
+      '${counted(count, 'repository', 'repositories')}'
+          '${cause == null || project.repositoriesReadAt == null ? '' : ' at ${timeSaid(project.repositoriesReadAt!)}'}',
+    peopleOf(project),
+    machines.isEmpty ? 'on no machine yet' : 'on ${machines.join(' and ')}',
+    // A project without its repository says so in a line of its own.
+    if (!view.saysNoRepository(project) && (cause != null || project.repositories == null))
+      repositoriesCauseWords(cause ?? 'not-read-yet', organizationForgeName(view)),
+  ].join(' · ');
+}
 
 String _standingIn(OrganizationView view, OrganizationProject project) => !view.holdsRoles
     ? 'your card holds no role'
@@ -1233,11 +1300,7 @@ class _Row extends StatelessWidget {
     this.state,
     this.tone = _Tone.plain,
     this.actions = const [],
-    this.below,
   });
-
-  /// What stands under its words, where the next step is said on the row.
-  final Widget? below;
 
   final IconData icon;
   final String title;
@@ -1277,11 +1340,6 @@ class _Row extends StatelessWidget {
                     ),
                     Text(subtitle, style: small, maxLines: 2, overflow: TextOverflow.ellipsis),
                     if (!beside && said != null) StateChip(said, toneWords: toneWords),
-                    if (below case final next?)
-                      Padding(
-                        padding: const EdgeInsets.only(top: Space.small),
-                        child: next,
-                      ),
                   ],
                 ),
               ),

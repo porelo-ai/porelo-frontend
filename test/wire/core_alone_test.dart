@@ -71,7 +71,6 @@ void main() {
       hostConnections: () => null,
       organization: () => null,
       dropOriginsNotOf: (_) {},
-      leaveProjects: () {},
       leaveMachines: () {},
       changed: () {},
       afterTheFrame: (run) => run(),

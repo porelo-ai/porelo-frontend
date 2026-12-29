@@ -38,7 +38,6 @@ class MachineWatch {
     required this.hostConnections,
     required this.organization,
     required this.dropOriginsNotOf,
-    required this.leaveProjects,
     required this.leaveMachines,
     required this.changed,
     required this.afterTheFrame,
@@ -89,9 +88,6 @@ class MachineWatch {
 
   /// Forgets what a detail page was opened from where it is not the one named organization.
   final void Function(String? name) dropOriginsNotOf;
-
-  /// Forgets the project page open under *Projects* and what it was opened from.
-  final VoidCallback leaveProjects;
 
   /// Forgets the host page open under *Machines* and what it was opened from.
   final VoidCallback leaveMachines;
@@ -227,7 +223,10 @@ class MachineWatch {
     if (current == null || current.view != null || current.noOrganization) {
       final name = current?.view?.name;
       dropOriginsNotOf(name);
-      shell.checkOrganization(name);
+      final view = current?.view;
+      // A kept state, or one a change or a newer read may already have passed, cannot tell that a project is gone.
+      final checked = view != null && !view.stale && !current!.reading && !current.busy;
+      shell.checkOrganization(name, projects: checked ? {for (final each in view.projects) each.name} : null);
     }
   }
 
@@ -235,7 +234,6 @@ class MachineWatch {
   /// read once the frame is drawn.
   void followTreeTool() {
     final place = shell.place;
-    if (place.section != Section.projects) leaveProjects();
     if (place.section != Section.machines && place.section != Section.machine) leaveMachines();
     if (_treeTool == place.key) return;
     _treeTool = place.key;

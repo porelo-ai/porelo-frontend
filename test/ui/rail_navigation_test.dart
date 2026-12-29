@@ -90,8 +90,15 @@ void main() {
       repositories: [ProjectRepository(name: 'before')],
       members: [ProjectMember(login: 'hana', role: 'admin', standing: CardStanding.trusted)],
     );
-    await World.tapInView(tester, 'rail projects');
-    await World.tapInView(tester, 'my-project other');
+    World.shell.choosePlace(
+      ShellPlace(
+        Section.organization,
+        organization: source.view.name,
+        organizationSection: OrganizationSection.projects,
+        project: 'other',
+      ),
+    );
+    await World.settle(tester);
     expect(find.text('before'), findsOneWidget);
     source.projects['other'] = const ProjectView(
       name: 'other',
@@ -122,13 +129,14 @@ void main() {
     }
 
     for (final leaveFirst in [false, true]) {
+      final own = '${World.machines.current.name}/checkout';
       await tap('rail projects');
-      await tap('my-project demo');
-      expect(find.byKey(const ValueKey('organization-project demo')), findsOneWidget);
+      await tap('project $own');
+      expect(find.byKey(ValueKey('own-project $own')), findsOneWidget);
       if (leaveFirst) await tap('rail work');
       await tap('rail projects');
-      expect(find.byKey(const ValueKey('my-project demo')), findsOneWidget);
-      expect(find.byKey(const ValueKey('organization-project demo')), findsNothing);
+      expect(find.byKey(ValueKey('projects-row $own')), findsOneWidget);
+      expect(find.byKey(ValueKey('own-project $own')), findsNothing);
 
       await tap('rail organizations');
       await tap('rail organization ${Uri.encodeComponent(source.view.name)}');
@@ -163,8 +171,7 @@ void main() {
         await tap('projects-menu ${machine.name}/checkout');
       } else {
         await tap('rail projects');
-        await tap('project ${machine.name}/checkout');
-        await tap('project-menu');
+        await tap('projects-menu ${machine.name}/checkout');
       }
       await tap('project.itsWork');
       expect(checkout, findsOneWidget, reason: 'the page link keeps its project and machine');

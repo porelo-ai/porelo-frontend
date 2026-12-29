@@ -75,8 +75,8 @@ void main() {
       expect(projectsOnMachine(World.machines, here), isEmpty, reason: 'not even Default, which its Porelo would have');
     });
 
-    // Harm: a person who chose no organization yet reads that their projects are unknown, though there are none.
-    testWidgets('on $system the projects are none where no organization is chosen, and unknown where it is not read', (
+    // Harm: a person reads that their own projects are unknown, though they are none and no organization holds them.
+    testWidgets('on $system the own projects are none, whether an organization is chosen or cannot be read', (
       tester,
     ) async {
       final source = FixtureOrganization(organizationFor('mia'))
@@ -88,7 +88,7 @@ void main() {
       World.shell.goTo(Section.machines);
       await tester.tap(find.text('Refresh').first);
       await World.settle(tester);
-      expect(count(), '?');
+      expect(count(), '0');
     });
 
     // Harm: Central forges and the finder ask the Porelo that is not there, and say that it does not answer.

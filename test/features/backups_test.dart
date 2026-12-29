@@ -26,9 +26,6 @@ import './step/restoring_would_destroy.dart';
 import './step/i_restore_from_it.dart';
 import './step/restoring_from_the_missing_backup_is_not_offered.dart';
 import './step/the_project_has_the_repositories.dart';
-import './step/the_repository_is_behind_with_waiting.dart';
-import './step/the_repository_says.dart';
-import './step/the_projects_own_repository_is_not_listed.dart';
 import './step/i_sync_the_repository.dart';
 import './step/the_upstream_was_asked_about_the_repository.dart';
 import './step/i_show_the_backups_of_the_repository.dart';
@@ -143,13 +140,6 @@ void main() {
       await bddSetUp(tester);
       await iShowWhatHasBeenBackedUpHere(tester);
       await restoringFromTheMissingBackupIsNotOffered(tester);
-    });
-    testWidgets('''every repository says how far it has got, on a line of its own''', (tester) async {
-      await bddSetUp(tester);
-      await theProjectHasTheRepositories(tester, 'checkout', 'checkout, payments-api');
-      await theRepositoryIsBehindWithWaiting(tester, 'payments-api', '4', '2');
-      await theRepositorySays(tester, 'payments-api', '2 waiting at the gate · 4 behind');
-      await theProjectsOwnRepositoryIsNotListed(tester, 'checkout');
     });
     testWidgets('''a repository's upstream is asked about on its own''', (tester) async {
       await bddSetUp(tester);

@@ -57,6 +57,8 @@ class OrganizationProject {
     this.members = const [],
     this.host,
     this.repositories,
+    this.repositoriesReadAt,
+    this.repositoriesCause,
     this.opened,
   });
 
@@ -80,7 +82,28 @@ class OrganizationProject {
 
   /// How many repositories it has, where the store said: they stand in the project's own repository.
   final int? repositories;
+
+  /// When [repositories] was read.
+  final DateTime? repositoriesReadAt;
+
+  /// Why [repositories] is not known, or why the newest read did not renew it, in Porelo's word; null where it did.
+  final String? repositoriesCause;
 }
+
+/// Why a project's repositories are not known, or not read anew, for [cause] as Porelo names it; [forge] is the central
+/// forge's name. A cause this window does not know reads as a forge that was not reached.
+String repositoriesCauseWords(String cause, String forge) => switch (cause) {
+  'not-read-yet' => 'its repositories are not read yet',
+  'not-allowed' => 'you cannot read its repository list on $forge',
+  'missing-or-not-allowed' => 'its own repository is not on $forge, or you may not read it',
+  'refused' => 'its repository list was refused',
+  'not-opened' => 'it has no Git repository yet',
+  'timeout' => '$forge did not answer in time',
+  'host-key' => "$forge's SSH host key is not trusted on this computer",
+  'key-refused' => '$forge refused your key',
+  'no-network' => 'this computer has no network',
+  _ => '$forge was not reached',
+};
 
 /// Everyone in [project], its admins with its members, in the one count every page says.
 String peopleOf(OrganizationProject project) {
@@ -297,14 +320,19 @@ class OrganizationHost {
 
 /// Says when a stale state was checked last: [checkedAt] in local time, with its date when that is not [now]'s day.
 String lastChecked(DateTime? checkedAt, {DateTime? now}) {
-  final at = checkedAt?.toLocal();
-  if (at == null) return 'Porelo does not say when it was checked last.';
+  if (checkedAt == null) return 'Porelo does not say when it was checked last.';
+  return 'It was checked last at ${timeSaid(checkedAt, now: now)}.';
+}
+
+/// [time] in local time, with its date when that is not [now]'s day.
+String timeSaid(DateTime time, {DateTime? now}) {
+  final at = time.toLocal();
   String two(int n) => n.toString().padLeft(2, '0');
   final today = (now ?? DateTime.now()).toLocal();
   final day = at.year == today.year && at.month == today.month && at.day == today.day
       ? ''
       : ' on ${at.year}-${two(at.month)}-${two(at.day)}';
-  return 'It was checked last at ${two(at.hour)}:${two(at.minute)}$day.';
+  return '${two(at.hour)}:${two(at.minute)}$day';
 }
 
 /// Why Porelo answered the state it kept rather than one it checked now.
@@ -432,6 +460,18 @@ class OrganizationView {
 
   /// What the store warns of: changes it refused, a sole holder with no backup key.
   final List<String> notes;
+
+  /// The machines [project] is on, whole or by some of its repositories, by name.
+  List<String> machinesOf(String project) => [
+    for (final host in hosts)
+      if (host.projects.contains(project)) host.name,
+  ];
+
+  /// The machine [repository] of [project] is on, or null for none.
+  String? machineOf(String project, String repository) => hosts
+      .where((host) => host.carriesWhole(project) || (host.repositories[project]?.contains(repository) ?? false))
+      .firstOrNull
+      ?.name;
 
   /// The asking person's own card, or null where they have none.
   OrganizationPerson? get myCard => persons.where((person) => person.login == me).firstOrNull;
@@ -614,6 +654,7 @@ class ProjectView {
     required this.revision,
     this.repositoriesRevision,
     this.repositoriesProblem,
+    this.repositoriesCause,
     this.host,
     this.address,
     this.opened = true,
@@ -640,6 +681,9 @@ class ProjectView {
 
   /// Why its repositories could not be read, where they could not.
   final String? repositoriesProblem;
+
+  /// Porelo's word for why they could not be read, where the forge was asked.
+  final String? repositoriesCause;
 
   /// Its name.
   final String name;
@@ -1058,6 +1102,12 @@ abstract interface class ReadsKeptFirst {
 
   /// As [OrganizationSource.readProject], handing [kept] the kept state first where the answer is not a checked one.
   Future<ProjectView> readProjectKeptFirst(String project, void Function(ProjectView kept) kept);
+}
+
+/// A source that reads how many repositories each project has only when asked: that asks every project's forge.
+abstract interface class CountsRepositories {
+  /// The organization with those numbers read anew, where they are not from the last minutes.
+  Future<OrganizationView> readCounted();
 }
 
 /// Where the organization is read and changed, whatever keeps it.
@@ -1869,7 +1919,8 @@ class Organization extends ChangeNotifier {
   ListedProject? listedOf(String project) =>
       _listed.value?.where((each) => each.name == project && each.ofTheOrganization && !each.stale).firstOrNull;
 
-  /// Keeps what `project list` answered a page that asked it, for [listedOf] and [whyNoRemoval].
+  /// Keeps [listed] as what `project list` answered, for [listedOf] and [whyNoRemoval].
+  @visibleForTesting
   void keepListed(List<ListedProject> listed) {
     _listed
       ..value = listed
@@ -2038,6 +2089,39 @@ class Organization extends ChangeNotifier {
 
   int _readsRunning = 0;
 
+  Future<void>? _counting;
+
+  /// Whether the numbers of repositories are being read.
+  bool get counting => _counting != null;
+
+  /// Why the numbers of repositories were not read, or null.
+  String? countingProblem;
+
+  /// Reads how many repositories each project has, once the newest read has ended; joins a run under way.
+  Future<void> countRepositories() => _counting ??= _count().whenComplete(() {
+    _counting = null;
+    _changed();
+  });
+
+  Future<void> _count() async {
+    final source = this.source;
+    if (source is! CountsRepositories || _disposed) return;
+    await _newestRead();
+    if (view == null || _disposed) return;
+    final read = _reads;
+    try {
+      final counted = await (source as CountsRepositories).readCounted();
+      countingProblem = null;
+      // A read asked for meanwhile may be newer: Porelo kept the numbers, so another read holds both.
+      if (read != _reads) return await refresh();
+      _take(counted);
+    } on OrganizationRefused catch (refused) {
+      countingProblem = refused.wordsHere;
+    } on Exception {
+      countingProblem = 'The numbers of repositories could not be read.';
+    }
+  }
+
   /// Whether a read of it is under way.
   bool get reading => _readsRunning > 0;
 
@@ -2062,18 +2146,7 @@ class Organization extends ChangeNotifier {
         _ => source.read(),
       };
       if (read != _reads) return;
-      view = answer;
-      // A stale state is as old as the store's last answer, and unknown where Porelo does not say.
-      readAt = answer.stale ? answer.checkedAt : _clock();
-      problem = null;
-      noOrganization = false;
-      // A stale read cannot tell that a project is gone.
-      if (!answer.stale) {
-        final standing = {for (final project in answer.projects) project.name};
-        for (final project in [..._lastReads.keys, ..._projectBases.keys]) {
-          if (!standing.contains(project)) _forgetProject(project);
-        }
-      }
+      _take(answer);
     } on OrganizationRefused catch (refused) {
       if (read != _reads) return;
       problem = refused.wordsHere;
@@ -2085,6 +2158,23 @@ class Organization extends ChangeNotifier {
       noOrganization = false;
     }
     _changed();
+  }
+
+  /// Shows [answer], a whole state of the organization, and forgets what was read of projects it no longer has.
+  void _take(OrganizationView answer) {
+    // What was read of a project of that name in another organization is not this one's.
+    if (view case final shown? when shown.name != answer.name || shown.address != answer.address) _forgetProjects();
+    view = answer;
+    // A stale state is as old as the store's last answer, and unknown where Porelo does not say.
+    readAt = answer.stale ? answer.checkedAt : _clock();
+    problem = null;
+    noOrganization = false;
+    // A stale read cannot tell that a project is gone.
+    if (answer.stale) return;
+    final standing = {for (final project in answer.projects) project.name};
+    for (final project in [..._lastReads.keys, ..._projectBases.keys]) {
+      if (!standing.contains(project)) _forgetProject(project);
+    }
   }
 
   /// Shows [kept], the state Porelo kept, while read [read] waits for its check: only where nothing newer is shown, as

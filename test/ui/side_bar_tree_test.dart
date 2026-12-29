@@ -7,6 +7,7 @@ import 'package:porelo_contracts_daemon/vault.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
+import 'package:porelo_frontend/src/app/project_origin.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/where_you_were.dart';
@@ -228,7 +229,7 @@ void main() {
     for (final (key, count) in [
       ('rail-work-count', World.fleet.tasks.length),
       ('rail-machines-count', World.machines.all.length),
-      ('rail-projects-count', projectsOnMachine(World.machines, World.machines.current).length),
+      ('rail-projects-count', ownProjects(World.machines, null).length),
       ('rail-forges-count', 1),
       ('rail-organizations-count', 0),
     ]) {

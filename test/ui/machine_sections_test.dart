@@ -45,6 +45,10 @@ Future<Machine> _start(WidgetTester tester, {FakeBackend? secondBackend, Organiz
     World.elsewhere = secondBackend;
     addTearDown(secondBackend.stop);
   }
+  World.elsewhere.theProjectsItHas = [
+    ...World.elsewhere.theProjectsItHas,
+    Project.from(said(contract.Project.fromJson, const {'name': 'shared', 'file': '/srv/shared/project.yml'})),
+  ];
   World.elsewhere.theStoreIs = VaultState.from(
     said(contract.CredentialsAnswer.fromJson, const {
       'vault': '/unused',

@@ -120,12 +120,12 @@ Future<void> openProjectOfRepository(
   ReachedRepository repository, {
   required Machines machines,
   required String Function(String project) addressOf,
-  required void Function(Machine machine, String project) openPageProject,
+  required void Function(Machine machine, String project, {bool onMachine}) openPageProject,
 }) async {
   final matches = projectsOfRepository(machines, repository, addressOf: addressOf);
   if (matches.isEmpty) return;
   final chosen = matches.length == 1 ? matches.single : await askWhichMachineProject(context, matches);
-  if (chosen != null && context.mounted) openPageProject(chosen.machine, chosen.project.name);
+  if (chosen != null && context.mounted) openPageProject(chosen.machine, chosen.project.name, onMachine: true);
 }
 
 /// Shows the changes waiting in [repository] at [machine], signed by the Porelo of this computer.

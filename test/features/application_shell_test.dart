@@ -137,7 +137,7 @@ void main() {
       await bddSetUp(tester);
       await theTitleIs(tester, 'this machine');
       await iSelectTheProject(tester, 'checkout');
-      await theTitleIs(tester, 'this machine › checkout');
+      await theTitleIs(tester, 'checkout');
       await iGoToThePlace(tester, 'work');
       await theTitleIs(tester, 'Work');
     });

@@ -9,7 +9,8 @@ import '../../app/organization_source.dart';
 import '../../app/shell_model.dart';
 import '../../app/ssh_console.dart';
 import '../filtered_list_section.dart';
-import '../how_long.dart';
+import '../machine_not_answering.dart';
+import '../machine_projects_list.dart';
 import '../page_explanation.dart';
 import '../page_words.dart';
 import '../shell_services.dart';
@@ -17,7 +18,6 @@ import '../ssh_console_view.dart';
 import '../status_line.dart';
 import '../tokens.dart';
 import 'not_watched_yet_page.dart';
-import 'put_project_here.dart';
 
 /// A page of one section of a machine: its Tasks, Projects, Vault, tool pages, Machine Admins and Console, as the machine
 /// answers or not.
@@ -150,27 +150,17 @@ class MachineSectionPage extends StatelessWidget {
         // The page may go while it is open, as the machine says anew what it offers.
         if (!hasSection(fleet, section)) return facts();
         final answering = fleet.reachability == Reachability.connected;
-        final readAgo = howLongSince(
-          readAt[ShellPlace(Section.machine, machine: machine, machineSection: section).key],
-        );
         final over = opened(on: machine);
         final notices = <Widget>[
-          if (!answering) ...[
-            Text(
-              fleet.notNow?.stopped ?? false ? 'Stopped' : '${machine.name} does not answer.',
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+          if (!answering)
+            MachineNotAnswering(
+              machine: machine.name,
+              fleet: fleet,
+              readAt:
+                  readAt[ShellPlace(Section.machine, machine: machine, machineSection: section).key] ??
+                  (section == MachineSection.projects ? fleet.projectsReadAt : null),
+              onTryAgain: () => onTryAgain(machine, section, fleet),
             ),
-            if (fleet.notNow case final notNow?) Text(notNow.message),
-            Text(readAgo == null ? 'The read time of these rows is not known.' : 'Read $readAgo ago; last known rows.'),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                key: const Key('machine-section-retry'),
-                onPressed: () => onTryAgain(machine, section, fleet),
-                child: const Text('Try again'),
-              ),
-            ),
-          ],
         ];
         final placeKey = ShellPlace(Section.machine, machine: machine, machineSection: section).key;
         final LeafHead head = (
@@ -181,22 +171,26 @@ class MachineSectionPage extends StatelessWidget {
           stale: !answering,
           filter: filters.putIfAbsent(placeKey, TextEditingController.new),
         );
-        // A section drawn as a leaf names itself; Tasks and Projects keep the head drawn here.
-        final leaf = over == null && section != MachineSection.tasks && section != MachineSection.projects;
+        // A section drawn as a leaf names itself; Tasks keeps the head drawn here.
+        final leaf = over == null && section != MachineSection.tasks;
         final body =
             over ??
             switch (section) {
               MachineSection.tasks => tasks(machine),
-              MachineSection.projects => ListView(
-                padding: const EdgeInsets.all(Space.normal),
-                children: [
-                  FilteredListSection(
-                    key: ValueKey('machine-projects ${machine.name}'),
-                    title: 'Projects',
-                    storageId: 'machine-projects ${machine.name}',
-                    rows: [for (final row in projectRows(machine)) (words: row.name, child: row.row)],
+              MachineSection.projects => explainedLeaf(
+                explanationId,
+                // Whether a project can be put on it changes with the organization alone.
+                ListenableBuilder(
+                  listenable: Listenable.merge([organization]),
+                  builder: (_, _) => MachineProjectsList(
+                    machine: machine,
+                    rows: projectRows(machine),
+                    head: head,
+                    read: fleet.listRead,
+                    put: putProjectHere(machine),
+                    highlight: services.shell.highlight,
                   ),
-                ],
+                ),
               ),
               MachineSection.managing => onePage(
                 machine.hostCard!.name,
@@ -224,11 +218,9 @@ class MachineSectionPage extends StatelessWidget {
         // An answering machine's Tasks list draws this head itself, with its count and filter.
         final ownHead =
             !leaf && (section != MachineSection.tasks || over != null || fleet.refusal != null || !answering);
-        // The head drawn here is the page's where nothing is opened over it and nothing below draws one: Projects,
-        // or Tasks while a refusal takes its list's place.
-        final explained =
-            over == null &&
-            (section == MachineSection.projects || section == MachineSection.tasks && fleet.refusal != null);
+        // The head drawn here is the page's where nothing is opened over it and nothing below draws one: Tasks while a
+        // refusal takes its list's place.
+        final explained = over == null && section == MachineSection.tasks && fleet.refusal != null;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -248,13 +240,6 @@ class MachineSectionPage extends StatelessWidget {
                     if (explained)
                       PageExplanation(id: explanationId, settings: services.settings, parts: pageWords[explanationId]!),
                     ...notices,
-                    // In the head, as a machine that does not answer has its rows below shut, and this needs no answer.
-                    if (over == null && section == MachineSection.projects)
-                      PutProjectHereButton(
-                        command: () => putProjectHere(machine),
-                        organization: organization,
-                        highlight: services.shell.highlight,
-                      ),
                   ],
                 ),
               ),

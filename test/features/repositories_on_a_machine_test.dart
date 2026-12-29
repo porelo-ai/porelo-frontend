@@ -12,14 +12,13 @@ import './step/the_project_has_the_repositories.dart';
 import './step/the_machine_says_it_does_not_carry_the_repository.dart';
 import './step/i_open_from_the_projects_of_this_machine.dart';
 import './step/the_repository_says.dart';
-import './step/the_repository_does_not_say.dart';
 import './step/the_repository_cannot_be_started_from_its_row.dart';
 import './step/i_start_work_in_this_project.dart';
 import './step/the_repository_is_not_offered_to_start_in.dart';
 import './step/the_repository_is_offered_to_start_in.dart';
 import './step/the_machine_says_the_repository_stands_against_central_with_no_count.dart';
+import './step/the_repository_does_not_say.dart';
 import './step/the_machine_says_it_carries_the_repository.dart';
-import './step/the_machine_counts_running_of_tasks_in_the_repository.dart';
 
 void main() {
   group('''What a machine says of each repository of a project it holds''', () {
@@ -35,8 +34,7 @@ void main() {
       await bddSetUp(tester);
       await theMachineSaysItDoesNotCarryTheRepository(tester, 'billing');
       await iOpenFromTheProjectsOfThisMachine(tester, 'checkout');
-      await theRepositorySays(tester, 'billing', 'not carried here');
-      await theRepositoryDoesNotSay(tester, 'billing', 'on the machine');
+      await theRepositorySays(tester, 'billing', 'Where it is, is not known');
       await theRepositoryCannotBeStartedFromItsRow(tester, 'billing');
     });
     testWidgets('''a repository the machine does not carry is not offered to start in''', (tester) async {
@@ -50,29 +48,22 @@ void main() {
       await bddSetUp(tester);
       await theMachineSaysTheRepositoryStandsAgainstCentralWithNoCount(tester, 'payments-api', 'ahead');
       await iOpenFromTheProjectsOfThisMachine(tester, 'checkout');
-      await theRepositorySays(tester, 'payments-api', 'ahead of central, by how much not reported');
-      await theRepositoryDoesNotSay(tester, 'payments-api', '0 commits');
+      await theRepositorySays(tester, 'payments-api', 'not on the central forge yet, how many is not known');
+      await theRepositoryDoesNotSay(tester, 'payments-api', '0 approved');
     });
     testWidgets('''a central state not reported yet is never at central''', (tester) async {
       await bddSetUp(tester);
       await theMachineSaysItCarriesTheRepository(tester, 'payments-api');
       await iOpenFromTheProjectsOfThisMachine(tester, 'checkout');
-      await theRepositorySays(tester, 'payments-api', 'central: not reported');
-      await theRepositoryDoesNotSay(tester, 'payments-api', 'at central');
+      await theRepositorySays(tester, 'payments-api', 'how main stands on the central forge is not known');
+      await theRepositoryDoesNotSay(tester, 'payments-api', 'the same as');
     });
-    testWidgets('''a central state of a later Porelo is shown as it comes, never as at central''', (tester) async {
+    testWidgets('''a central state of a later Porelo is said as not known, never as at central''', (tester) async {
       await bddSetUp(tester);
       await theMachineSaysTheRepositoryStandsAgainstCentralWithNoCount(tester, 'payments-api', 'diverged');
       await iOpenFromTheProjectsOfThisMachine(tester, 'checkout');
-      await theRepositorySays(tester, 'payments-api', 'central: diverged');
-      await theRepositoryDoesNotSay(tester, 'payments-api', 'at central');
-    });
-    testWidgets('''work the machine counts as running is never said to be none''', (tester) async {
-      await bddSetUp(tester);
-      await theMachineCountsRunningOfTasksInTheRepository(tester, '1', '1', 'billing');
-      await iOpenFromTheProjectsOfThisMachine(tester, 'checkout');
-      await theRepositorySays(tester, 'billing', '1 of 1 task running');
-      await theRepositoryDoesNotSay(tester, 'billing', 'no task running');
+      await theRepositorySays(tester, 'payments-api', 'how main stands on the central forge is not known');
+      await theRepositoryDoesNotSay(tester, 'payments-api', 'the same as');
     });
   });
 }

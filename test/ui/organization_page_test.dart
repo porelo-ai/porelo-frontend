@@ -15,7 +15,6 @@ import 'package:porelo_frontend/src/ui/filtered_list_section.dart';
 import 'package:porelo_frontend/src/ui/organization_dialogs.dart';
 import 'package:porelo_frontend/src/ui/organization_page.dart';
 import 'package:porelo_frontend/src/ui/tokens.dart';
-import 'package:porelo_frontend/src/ui/shell_rail.dart';
 
 import '../features/support/world.dart';
 import '../features/support/tiles.dart';
@@ -137,19 +136,6 @@ void main() {
     await tester.tap(find.byKey(const Key('refresh-all')));
     await World.settle(tester);
     expect(find.text('aaron'), findsOneWidget);
-  });
-
-  // Harm: `default` and a project registered on this machine alone are out of reach once an organization is read.
-  testWidgets('with an organization, the projects outside it stand in the same list', (tester) async {
-    await World.startBackend(World.work);
-    await World.startApp(tester, organizationSource: FixtureOrganization(organizationFor('mia')));
-    await tester.ensureVisible(find.byKey(const ValueKey('rail projects')));
-    await tester.tap(find.byKey(const ValueKey('rail projects')));
-    await World.settle(tester);
-    final machine = World.machines.current.name;
-    expect(find.byKey(const ValueKey('my-project demo')), findsOneWidget);
-    expect(find.byKey(ValueKey<String>('project $machine/default')), findsOneWidget);
-    expect(find.byKey(ValueKey<String>('project $machine/checkout')), findsOneWidget);
   });
 
   // Harm: in the foo test a project stood under My projects with its repository unmade and nothing said so:
@@ -585,15 +571,9 @@ void main() {
     );
   });
 
-  testWidgets('with an organization, Projects lists one\'s own, and the organization opens one of them', (
-    tester,
-  ) async {
+  testWidgets('a project of the organization opens inside it, and back leads to its list', (tester) async {
     await World.startBackend(World.work);
     await World.startApp(tester, organizationSource: FixtureOrganization(organizationFor('mia')));
-    await tester.ensureVisible(find.byKey(const ValueKey('rail projects')));
-    await tester.tap(find.byKey(const ValueKey('rail projects')));
-    await World.settle(tester);
-    expect(find.byKey(const ValueKey('my-project demo')), findsOneWidget);
     await toTheOrganization(tester, section: OrganizationSection.projects);
     await World.settle(tester);
     await tester.scrollUntilVisible(
@@ -606,7 +586,6 @@ void main() {
     await pressOrganizationAction(tester, 'goToProject/demo');
     await World.settle(tester);
     expect(find.byKey(const ValueKey('organization-project demo')), findsOneWidget);
-    expect(find.text('Project Admin pat. Only they change this project.'), findsOneWidget);
     await tester.tap(find.byKey(const Key('organization-project-back')));
     await World.settle(tester);
     expect(World.shell.place.section, Section.organization);
@@ -651,7 +630,7 @@ void main() {
       expect(_action('withdrawCard'), findsOneWidget);
       expect(_action('revokeCard/olive'), findsNothing, reason: 'Their own card is withdrawn, not revoked.');
       expect(_action('revokeCard/rex'), findsNothing, reason: 'A revoked card has nothing left to revoke.');
-      expect(_action('goToProject/demo'), findsNothing, reason: 'They are not in it.');
+      expect(_action('goToProject/demo'), findsOneWidget, reason: 'A project opens for whoever is not in it too.');
       expect(_action('openHost/build'), findsNothing, reason: 'They are not its host admin.');
       expect(_action('enterHost/spare'), findsOneWidget);
     });
@@ -762,10 +741,9 @@ void main() {
     expect(find.textContaining('Kept in the GitHub organization acme'), findsOneWidget);
   });
 
-  // Harm: a row names a person's standing or a project's admin wrongly, and the wrong person is asked.
+  // Harm: a row names a person's standing wrongly, and the wrong person is asked.
   testWidgets('rows say who holds what, and how one stands in a project', (tester) async {
     await _pump(tester, 'mia');
-    expect(find.textContaining('Project Admin pat'), findsOneWidget);
     expect(find.textContaining('you are a member'), findsOneWidget);
     expect(find.textContaining('you are not a member'), findsOneWidget);
     expect(find.textContaining('203.0.113.7:22'), findsOneWidget);
@@ -965,28 +943,6 @@ void main() {
     testWidgets('an owner with a backup key says so', (tester) async {
       await _pump(tester, 'olive', view: organizationFor('olive', ownersWithBackup: ['olive']));
       expect(find.text('organization owner · has a backup key'), findsOneWidget);
-    });
-
-    // Harm: the rail says one number and the page it opens lists another.
-    test('the rail counts what the My projects page lists', () {
-      int count(OrganizationView? view) => projectsInRail(view, onMachines: 7, fromOrganization: true);
-      expect(count(organizationFor('olive')), 7, reason: 'A role in neither: only the machines\' own rows.');
-      expect(count(organizationFor('pat')), 8, reason: 'A role in one of two, beside the machines\' seven rows.');
-      expect(
-        count(
-          organizationFor(
-            'pat',
-            moreProjects: const [
-              OrganizationProject(name: 'fresh', admins: ['pat'], opened: false),
-            ],
-          ),
-        ),
-        8,
-        reason: 'One with no repository yet stands on the Organization page.',
-      );
-      expect(count(null), 0, reason: 'With nothing read the page has no rows.');
-      expect(projectsInRail(organizationFor('pat'), onMachines: 7), 7, reason: 'All projects on the machines.');
-      expect(projectsInRail(null, onMachines: 7), 7);
     });
 
     // Harm: a closed explanation back on every visit, pushing the page down.
