@@ -718,6 +718,14 @@ Worth knowing before designing around them:
 
 - **`Stop` answers `surviving`, the names of the helpers that outlived the stop**; an empty list is none.
 
+### A task's view
+
+- **`Task.view` is there only where the task has a screen**, and its `open` says whether a view of it is open, whoever
+  opened it. The row's line follows it alone, never the viewer this window started.
+- **`CloseView` ends the open view and leaves the task running**; `closed` is false where none was open. `ViewNotClosed`
+  is told in words, with the view still open.
+- The screen itself is no call: `porelo task view <task> --stdio` carries it, as `porelo task attach` a session.
+
 ### Hand-in parts and limits
 
 - **`HandIn` goes in parts, each a call of its own.** A request may be at most 4 MiB, the JSON around the base64

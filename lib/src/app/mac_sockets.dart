@@ -128,6 +128,9 @@ void makeOwnFolder(String path) {
   }
 }
 
+/// Makes the file at [path] readable and writable for this account alone (`0600`), and answers whether it did.
+bool chmodOwnOnly(String path) => _named(path, (name) => _chmod(name, 0x180)) == 0;
+
 /// `sun_path` holds 104 bytes with the terminating zero.
 const _pathBytes = 103;
 const _addressBytes = 106;
@@ -177,6 +180,7 @@ final _lstatInto = _libc
     );
 final _unlink = _libc.lookupFunction<Int32 Function(Pointer<Uint8>), int Function(Pointer<Uint8>)>('unlink');
 final _mkdir = _libc.lookupFunction<Int32 Function(Pointer<Uint8>, Uint16), int Function(Pointer<Uint8>, int)>('mkdir');
+final _chmod = _libc.lookupFunction<Int32 Function(Pointer<Uint8>, Uint16), int Function(Pointer<Uint8>, int)>('chmod');
 final _getuid = _libc.lookupFunction<Uint32 Function(), int Function()>('getuid');
 final _procPidInfo = _libc
     .lookupFunction<

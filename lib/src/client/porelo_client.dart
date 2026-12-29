@@ -330,6 +330,9 @@ class PoreloClient {
   /// See [TasksApi.stop].
   Future<Stopped> stop(String task) => _tasks.stop(task);
 
+  /// Ends the view of a task that is open; false where none was.
+  Future<bool> closeView(String task) => _tasks.closeView(task);
+
   /// See [TasksApi.remove].
   Future<Removed> remove(String task, {bool? rescue, bool? force}) => _tasks.remove(task, rescue: rescue, force: force);
 

@@ -25,6 +25,7 @@ import 'src/app/emergency_stop.dart';
 import 'src/app/start_work.dart';
 import 'src/app/keystore.dart';
 import 'src/app/login_forward.dart';
+import 'src/app/task_view.dart';
 import 'src/app/service_forward.dart' show letGoOfTheServiceForwards;
 import 'src/app/vault.dart';
 import 'src/app/widening.dart';
@@ -165,6 +166,7 @@ Future<PoreloApp> _compose() async {
   // Nothing is opened here: a session exists only once somebody asks for one, and the list is
   // what makes several of them tellable apart.
   final sessions = Sessions();
+  final views = TaskViews();
   final blocks = BlockWindow.of(makeBlocks, machines: machines, shell: shell, settings: settings);
   final whereYouWere = WhereYouWere(settings, machines, shell, hasBlock: (id) => blocks.blocks.named(id) != null);
   final operations = Operations(store: FileOperationsStore());
@@ -177,7 +179,13 @@ Future<PoreloApp> _compose() async {
   // One watch of the ending signals: the tunnels and the forwards go at once, then the window exits.
   letGoOnSignals(
     endingSignals(),
-    letGo: [machines.letGoOfTheTunnels, letGoOfTheForwards, letGoOfTheServiceForwards, hostCollectors.letGo],
+    letGo: [
+      machines.letGoOfTheTunnels,
+      letGoOfTheForwards,
+      letGoOfTheServiceForwards,
+      views.letGo,
+      hostCollectors.letGo,
+    ],
     exit: exit,
   );
   final app = PoreloApp(
@@ -200,6 +208,7 @@ Future<PoreloApp> _compose() async {
     vault: Vault(keys: PlatformDeviceKeyStore()),
     newerVersion: newerVersion,
     sessions: sessions,
+    views: views,
     deleting: ProjectDeletion(),
     readiness: HostReadiness(),
     authentication: Authentication(),

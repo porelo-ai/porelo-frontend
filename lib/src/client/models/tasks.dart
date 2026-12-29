@@ -516,7 +516,11 @@ class Task {
     this.built,
     this.checkoutMade,
     this.noAgent = false,
+    this.viewOpen,
   });
+
+  /// Whether a view of its screen is open now, whoever opened it; null for a task without one.
+  final bool? viewOpen;
 
   /// Whether it was started without an agent, so only a shell is ever attached to it; false where the machine does not
   /// say, as every task started before the field existed ran its agent.
@@ -773,6 +777,7 @@ class Task {
     built: said.built,
     checkoutMade: readOrNull(said.checkoutMade, MadeCheckout.from),
     noAgent: said.noAgent,
+    viewOpen: said.view?.open,
   );
 }
 

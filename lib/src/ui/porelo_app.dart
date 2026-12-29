@@ -40,6 +40,7 @@ import '../app/fleet_backend.dart';
 import 'walk_texts.dart';
 import '../app/project_deletion.dart';
 import '../app/session.dart';
+import '../app/task_view.dart' show TaskViews;
 import '../app/settings.dart';
 import '../app/block_window.dart';
 import '../app/shell_model.dart';
@@ -65,6 +66,7 @@ class PoreloApp extends StatelessWidget {
     required this.vault,
     required this.newerVersion,
     required this.sessions,
+    required this.views,
     required this.deleting,
     required this.readiness,
     required this.authentication,
@@ -162,6 +164,9 @@ class PoreloApp extends StatelessWidget {
   /// The shells somebody has open inside running work.
   final Sessions sessions;
 
+  /// The views of tasks' screens this window opened.
+  final TaskViews views;
+
   /// Removing what Porelo built for a project.
   final ProjectDeletion deleting;
 
@@ -255,6 +260,7 @@ class PoreloApp extends StatelessWidget {
           vault.devices,
           newerVersion,
           sessions,
+          views,
           deleting,
           readiness,
           authentication,
@@ -282,6 +288,7 @@ class PoreloApp extends StatelessWidget {
               vault: vault,
               newerVersion: newerVersion,
               sessions: sessions,
+              views: views,
               deleting: deleting,
               readiness: readiness,
               authentication: authentication,

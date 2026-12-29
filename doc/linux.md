@@ -66,4 +66,21 @@ Open *Porelo Control Tower* among your applications if it is not open yet, and g
 
 A newer version comes with your system's updates.
 
+## See a task's screen
+
+You want to watch what a task shows on its screen, or click in it yourself.
+
+1. Install TigerVNC once:
+
+   ```bash
+   sudo apt install tigervnc-viewer   # Ubuntu and Debian
+   sudo dnf install tigervnc          # Fedora
+   ```
+
+2. In *Work*, open the menu of the task's row and press *View*. The screen opens in a window of its own.
+3. Close that window, or press *Close the view* in the task's row. The task goes on working.
+
+You see the task's own working state there, which nobody has reviewed yet. TigerVNC is not part of Porelo, and it reads
+what that unreviewed work sends it. So keep it up to date: it comes with your system's updates.
+
 In detail: [Design](design.md).

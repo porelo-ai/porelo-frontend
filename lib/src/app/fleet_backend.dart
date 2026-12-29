@@ -425,6 +425,9 @@ abstract interface class StartsWork {
   /// Stops a task, keeping it and its workspace.
   Future<Stopped> stopTask(String task);
 
+  /// Ends the open view of a task; false where none was open.
+  Future<bool> closeView(String task);
+
   /// Removes a task, or refuses and says why.
   ///
   /// Refusing is the interesting answer: a task holding commits that never reached the gate comes
@@ -1264,6 +1267,9 @@ class PoreloBackend
 
   @override
   Future<Stopped> stopTask(String task) => _opened().stop(task);
+
+  @override
+  Future<bool> closeView(String task) => _opened().closeView(task);
 
   @override
   Future<List<AgentSignIn>> agentSignIns() => _opened().agentSignIns();

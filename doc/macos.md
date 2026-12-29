@@ -147,6 +147,24 @@ To set it up:
 4. In KeePassXC's settings, under *SSH Agent*, turn on *Enable SSH Agent integration*.
 5. Lock the database and unlock it again, since the setting counts from the next time it is opened.
 
+## See a task's screen
+
+You want to watch what a task shows on its screen, or click in it yourself.
+
+1. Install TigerVNC once:
+
+   ```bash
+   brew install --cask tigervnc
+   ```
+
+2. In *Work*, open the menu of the task's row and press *View*. The screen opens in a window of its own.
+3. Close that window, or press *Close the view* in the task's row. The task goes on working.
+
+You see the task's own working state there, which nobody has reviewed yet. TigerVNC is not part of Porelo, and it reads
+what that unreviewed work sends it. So keep it up to date with `brew upgrade --cask tigervnc`.
+
+In detail: [the view of a task's screen](design.md#the-view-of-a-tasks-screen).
+
 ## Download through the browser instead
 
 There is no release for the Mac yet, so the app comes from the snapshots, the builds of the newest state.

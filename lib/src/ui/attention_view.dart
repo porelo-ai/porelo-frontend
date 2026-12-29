@@ -30,6 +30,7 @@ import 'block_element.dart';
 import 'block_task_elements.dart';
 import 'command_menu.dart';
 import 'command_to_copy.dart';
+import 'task_view_acts.dart';
 import 'expandable_list_row.dart';
 import 'grant_view.dart';
 import 'held_message_view.dart';
@@ -1921,6 +1922,7 @@ class WorkRow extends StatelessWidget {
     this.onNewTerminal,
     this.onReadLog,
     this.onImageSettings,
+    this.onCloseView,
     this.onSeeInNeedsYou,
     this.highlight,
     this.onShown,
@@ -1928,6 +1930,9 @@ class WorkRow extends StatelessWidget {
     this.blockTasks,
     super.key,
   });
+
+  /// Closes the open view of its screen.
+  final VoidCallback? onCloseView;
 
   /// What building blocks say of its work, or null in a window without blocks.
   final BlockTasks? blockTasks;
@@ -2174,6 +2179,7 @@ class WorkRow extends StatelessWidget {
                   ),
                 },
               ),
+            if (task != null && task.running && (task.viewOpen ?? false)) ViewOpenLine(onClose: onCloseView),
             // Folded too: what a restart of its host did to it is the one thing a person must know it by.
             if (task != null)
               if (afterRestartWords(task) case final said?)

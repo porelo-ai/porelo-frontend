@@ -10,6 +10,7 @@ import 'package:porelo_frontend/src/app/identity.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/operations.dart';
 import 'package:porelo_frontend/src/app/porelo_organization_source.dart';
+import 'package:porelo_frontend/src/app/task_view.dart' show TaskViews;
 import 'package:porelo_frontend/src/app/session.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
@@ -98,6 +99,8 @@ class _Counting {
     final shell = _CountedShell();
     final sessions = _CountedSessions();
     addTearDown(sessions.dispose);
+    final views = TaskViews();
+    addTearDown(views.dispose);
     final operations = _CountedOperations();
     addTearDown(operations.dispose);
     final connections = _CountedConnections();
@@ -129,6 +132,7 @@ class _Counting {
       vault: world.vault,
       newerVersion: world.newerVersion,
       sessions: sessions,
+      views: views,
       deleting: world.deleting,
       readiness: world.readiness,
       authentication: world.authentication,

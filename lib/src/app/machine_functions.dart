@@ -219,6 +219,7 @@ const functionsOfCommands = <String, Set<String>>{
   'work.session': {},
   'work.start': {},
   'work.stop': {},
+  'work.view': {},
   // What waits for a person.
   'authorization.grant': {VaultContract.name},
   'host.identity.keep': {VaultContract.name},

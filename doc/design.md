@@ -92,6 +92,34 @@ own, and the window sees to four things around it:
 the line under the terminal, in a list with the addresses in full, the newest first, each to open or to copy. Only a
 login's own page is a button in sight. The terminal keeps no link with its cells, so a click on the words opens nothing.
 
+## The view of a task's screen
+
+A task may have a screen of its own, which the machine says with `Task.view`. *View* in its row's menu opens it in
+TigerVNC, a program of its own: the window draws nothing of it and installs nothing.
+
+- **The way.** The window runs `porelo task view <task> --stdio`, over ssh or `wsl.exe` where the machine is another one,
+  and hands its input and output to the viewer through one connection. The first one the viewer makes is taken, no second.
+- **The way in is the person's alone.** On Linux and macOS it is a socket in a folder only this account may enter. On
+  Windows the viewer takes none, so it is a port of the loopback, open until the viewer has connected; the window asks
+  Windows which process holds the other end and takes the viewer's alone.
+- **What ends one part ends all.** The viewer closed, the command ended, *Close the view* or the window left: the
+  viewer, the command and the folder go together. A killed window ends them too: its ends of the pipes and the socket
+  close, which both take as their end, and on Windows both run in a job that ends with it. On Linux and macOS a window
+  killed before the viewer connected leaves the empty folder of its socket.
+- **A view that ended before the first byte says why**: the last 8 lines the command wrote, at most 400 characters,
+  without control characters. What a login printed before the command is left out; where ssh itself failed, its words
+  are shown.
+- **Over ssh a view has a connection of its own**, but for a host card's machine and a Lima VM, which are reached only
+  over the connection the window keeps for them.
+
+**What the viewer is trusted with.** It is a foreign program that reads data made by code nobody reviewed yet: a fault in
+it is a way from a task to this computer's account. So it is to be kept up to date, by the system's own updates. The
+window starts it without the clipboard in both directions, without a password and without its own offer to connect again;
+what the person sets in the viewer by hand is theirs.
+
+**What is seen there is working state**, not what passed the gate. The viewer cannot say so, so the window alone does, in
+the task's row for as long as the machine says that the view is open.
+
 ## Testing
 
 Tests are written as Gherkin `.feature` files and run as ordinary Flutter widget tests, via

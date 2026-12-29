@@ -824,7 +824,14 @@ class MockMachine {
     final commit = _waiting[name]?.commit ?? '';
     final size = reviewPageSize;
     if (size == null) {
-      return ReviewAnswer(commit: commit, diff: whole.diff, log: whole.log, files: whole.files, commits: whole.commits);
+      return ReviewAnswer(
+        commit: commit,
+        base: '',
+        diff: whole.diff,
+        log: whole.log,
+        files: whole.files,
+        commits: whole.commits,
+      );
     }
     final files = _entriesPage(whole.files, 0, size);
     final commits = _entriesPage(whole.commits, 0, size);
@@ -832,6 +839,7 @@ class MockMachine {
     final diff = _textPage(whole.diff, 0, size);
     return ReviewAnswer(
       commit: commit,
+      base: '',
       diff: diff.text,
       log: log.text,
       files: files.entries,

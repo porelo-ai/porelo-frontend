@@ -180,6 +180,24 @@ in that distribution ends too. Its files and settings stay. The app starts or st
 All WSL 2 distributions share one virtual machine and its memory. With the usual settings, the memory comes free
 about a minute after the last running distribution ends. A different idle timeout can change that wait.
 
+## See a task's screen
+
+You want to watch what a task shows on its screen, or click in it yourself.
+
+1. Install TigerVNC once:
+
+   ```powershell
+   winget install --id TigerVNC.TigerVNC -e
+   ```
+
+2. In *Work*, open the menu of the task's row and press *View*. The screen opens in a window of its own.
+3. Close that window, or press *Close the view* in the task's row. The task goes on working.
+
+You see the task's own working state there, which nobody has reviewed yet. TigerVNC is not part of Porelo, and it reads
+what that unreviewed work sends it. So keep it up to date with `winget upgrade --id TigerVNC.TigerVNC -e`.
+
+In detail: [the view of a task's screen](design.md#the-view-of-a-tasks-screen).
+
 ## A terminal that takes no keys
 
 You type or scroll in a task's terminal, and nothing happens.

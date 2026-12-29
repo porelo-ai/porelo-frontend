@@ -21,4 +21,16 @@ class Window {
       // Running under a host with no window — a test, or a headless build.
     }
   }
+
+  /// Hands this window's place in front to the program [pid] on macOS, where a program started from here opens behind
+  /// it; nothing where this window is not the one in front. Quiet when it cannot, as [comeForward].
+  static Future<void> handFrontTo(int pid) async {
+    try {
+      await _channel.invokeMethod<bool>('handFrontTo', pid);
+    } on PlatformException {
+      // The viewer is open all the same, behind this window.
+    } on MissingPluginException {
+      // Running under a host with no window.
+    }
+  }
 }

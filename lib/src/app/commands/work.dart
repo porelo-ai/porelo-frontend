@@ -65,6 +65,8 @@ List<Command> workCommands({
   required void Function(Task task) widenTheWork,
   required void Function(Task task) enforceOnTheWork,
   required void Function(Task task) narrowTheWork,
+  void Function(Machine machine, Task task)? openView,
+  bool Function(Machine machine, Task task)? holdsView,
   void Function(Task task)? talkForTheWork,
   void Function(Task task)? roomOfTheWork,
   void Function(Task task)? tellTheWork,
@@ -122,6 +124,18 @@ List<Command> workCommands({
       // with the reason rather than offered and refused.
       unavailable: task == null ? nothingSelected : Sessions.whyNot(task, machine)?.words,
     ),
+    // Only where the machine says that the task has one; a task that does not run shows nothing.
+    if (task != null && task.running && task.viewOpen != null)
+      Command(
+        id: 'work.view',
+        label: 'View',
+        group: 'Work',
+        home: Home.tileMenu,
+        run: () => openView?.call(machine, task),
+        unavailable: task.viewOpen! || (holdsView?.call(machine, task) ?? false)
+            ? 'it is open'
+            : Sessions.whyNot(task, machine)?.words,
+      ),
     Command(
       id: 'work.log',
       label: 'Read one of its logs',

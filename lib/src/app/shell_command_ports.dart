@@ -51,6 +51,8 @@ class ShellCommandPorts {
     required this.askToRemove,
     required this.askWhichLog,
     required this.openSession,
+    required this.openView,
+    required this.holdsView,
     required this.openWork,
     required this.recreate,
     required this.nameTheWork,
@@ -203,6 +205,12 @@ class ShellCommandPorts {
 
   /// Opens a session of a work.
   final void Function(Task task, {Machine? on}) openSession;
+
+  /// Opens the virtual screen of a work in the viewer.
+  final void Function(Machine machine, Task task) openView;
+
+  /// Whether this window holds a view of a work.
+  final bool Function(Machine machine, Task task) holdsView;
 
   /// Opens the work's details.
   final void Function() openWork;

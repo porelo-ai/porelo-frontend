@@ -165,6 +165,7 @@ import 'shell/work_area.dart';
 import '../app/machine_acts.dart';
 import '../app/project_acts.dart';
 import '../app/run_porelo.dart' show PoreloNotStarted;
+import 'task_view_acts.dart';
 import '../app/service_forward.dart' show letGoOfTheServiceForwards;
 import '../telemetry/press_binding.dart';
 import 'shell/about_dialog.dart';
@@ -583,6 +584,7 @@ class _ShellState extends State<Shell> {
       ),
       letGoOfTheForwards: letGoOfTheForwards,
       letGoOfTheServiceForwards: letGoOfTheServiceForwards,
+      letGoOfTheViews: widget.services.views.letGo,
       stillThere: () => mounted,
     );
     return leaves ? AppExitResponse.exit : AppExitResponse.cancel;
@@ -686,6 +688,8 @@ class _ShellState extends State<Shell> {
     askToRemove: _askToRemove,
     askWhichLog: _askWhichLog,
     openSession: _openSession,
+    openView: (machine, task) => unawaited(openTaskView(context, widget.services.views, machine, task)),
+    holdsView: (machine, task) => widget.services.views.holds(machine, task.name),
     openWork: _openWork,
     recreate: _recreate,
     nameTheWork: _nameTheWork,

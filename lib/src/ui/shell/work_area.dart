@@ -16,6 +16,7 @@ import '../page_words.dart';
 import '../refusal.dart';
 import '../running_view.dart';
 import '../shell_services.dart';
+import '../task_view_acts.dart' show closeTaskView;
 import '../status_line.dart';
 import '../work_page.dart';
 
@@ -280,6 +281,7 @@ class WorkTile extends StatelessWidget {
       onNewTerminal: task == null ? null : () => workView.showNewTerminal(tile.machine.name, task),
       onReadLog: task == null ? null : () => onReadLog(tile),
       onImageSettings: task == null ? null : () => showImageSettingsOf(context, tile),
+      onCloseView: task == null ? null : () => unawaited(closeTaskView(services.views, tile.fleet, tile.machine, task)),
       onSeeInNeedsYou: () => services.shell.goTo(Section.attention),
       settings: services.machines.settings,
       blockTasks: blockTasks,

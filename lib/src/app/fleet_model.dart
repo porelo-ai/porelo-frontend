@@ -696,6 +696,23 @@ class FleetModel extends ChangeNotifier {
     });
   }
 
+  /// Ends the open view of [task], whoever opened it: its viewer closes, the task goes on. Its row tells that it did.
+  Future<void> closeView(String task) async {
+    await _acting(() async {
+      try {
+        await backend.closeView(task);
+      } on DaemonRefusal catch (refused) {
+        if (refused.name != 'ViewNotClosed') rethrow;
+        _say(
+          'The view of $task did not end in time and may still be open. Close it again.',
+          log: (LogLevel.warn, 'A view was not closed.'),
+          error: refused,
+        );
+      }
+      await _readOnce();
+    });
+  }
+
   /// Removes a task, or takes the refusal and keeps it for somebody to decide about.
   ///
   /// [rescue] pushes what it holds into the mirror first; [force] stops it if it runs and

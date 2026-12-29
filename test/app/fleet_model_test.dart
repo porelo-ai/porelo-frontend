@@ -69,6 +69,9 @@ class _Wedged implements FleetBackend {
   Future<Stopped> stopTask(String task) async => throw const Disconnected('nothing there');
 
   @override
+  Future<bool> closeView(String task) async => throw const Disconnected('nothing there');
+
+  @override
   Future<Removed> removeTask(String task, {bool? rescue, bool? force}) async =>
       throw const Disconnected('nothing there');
 
@@ -658,6 +661,9 @@ class _Machine implements FleetBackend {
 
   @override
   Future<Stopped> stopTask(String task) async => throw UnimplementedError();
+
+  @override
+  Future<bool> closeView(String task) async => throw UnimplementedError();
 
   @override
   Future<Removed> removeTask(String task, {bool? rescue, bool? force}) async => throw UnimplementedError();

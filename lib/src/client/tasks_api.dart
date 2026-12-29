@@ -374,6 +374,12 @@ class TasksApi {
     await _session.call((transport) => contract.TaskControlClient(transport).stop(contract.StopRequest(task: task))),
   );
 
+  /// Ends the view of a task that is open, whoever opened it; false where none was. One that does not end in time is
+  /// refused as `ViewNotClosed`.
+  Future<bool> closeView(String task) async => (await _session.call(
+    (transport) => contract.TaskControlClient(transport).closeView(contract.CloseViewRequest(task: task)),
+  )).closed;
+
   /// Removes a task, or refuses rather than destroys.
   ///
   /// A task holding commits that never reached the gate comes back as [Outcome.holdsWork],

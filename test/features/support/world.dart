@@ -38,6 +38,8 @@ import 'package:porelo_frontend/src/app/start_work.dart';
 import 'package:porelo_frontend/src/app/project_deletion.dart';
 import 'package:porelo_frontend/src/app/pty.dart';
 import 'package:porelo_frontend/src/app/run_here.dart' show Ran, RunHere;
+import 'package:porelo_frontend/src/app/task_view.dart' show TaskViews;
+import 'package:porelo_frontend/src/app/viewer_systems.dart' show LinuxViewer, ViewerSystem;
 import 'package:porelo_frontend/src/app/session.dart';
 import 'package:porelo_frontend/src/app/vault.dart';
 import 'package:porelo_frontend/src/app/device_key.dart';
@@ -649,6 +651,33 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
 
   /// The trace each stop was asked for in; null while nobody keeps traces.
   final List<TraceContext?> stopTraces = <TraceContext?>[];
+
+  /// Every view asked to be closed, by task.
+  final List<String> closedViews = <String>[];
+
+  @override
+  Future<bool> closeView(String task) async {
+    closedViews.add(task);
+    final open = _tasks.any((each) => each.name == task && (each.viewOpen ?? false));
+    viewIs(task, open: false);
+    return open;
+  }
+
+  /// Says that [task] has a view, and whether it is open, as the machine's own list does.
+  void viewIs(String task, {required bool open}) {
+    _tasks = [
+      for (final each in _tasks)
+        each.name == task
+            ? Task.from(
+                said(contract.Task.fromJson, <String, dynamic>{
+                  ...wire(each),
+                  'view': {'open': open},
+                }),
+              )
+            : each,
+    ];
+    _changes.add(_tasks);
+  }
 
   /// Keeps the task listed, stopped: a stop keeps the workspace.
   @override
@@ -4827,6 +4856,14 @@ class World {
   /// The shells somebody has open inside running work.
   static late Sessions sessions;
 
+  /// The views of this window; its viewer is one no computer has, until a scenario gives another.
+  static late TaskViews views;
+
+  /// The viewer of this computer in the scenario.
+  static ViewerSystem Function() viewerSystem = _noViewer;
+
+  static ViewerSystem _noViewer() => LinuxViewer(environment: const {}, osRelease: () => 'ID=ubuntu\n');
+
   /// Removing what Porelo built for a project.
   static late ProjectDeletion deleting;
 
@@ -5286,6 +5323,9 @@ class World {
       },
     );
     addTearDown(sessions.dispose);
+    viewerSystem = _noViewer;
+    views = TaskViews(system: () => viewerSystem());
+    addTearDown(views.dispose);
     notifier = RecordingNotifier();
     notifications = Notifications(notifier, settings)
       ..watchOperations(operations, open: (operation) => shell.openOperation(operation.id));
@@ -5354,6 +5394,7 @@ class World {
           vault: vault,
           newerVersion: newerVersion,
           sessions: sessions,
+          views: views,
           deleting: deleting,
           readiness: readiness,
           authentication: authentication,
@@ -5442,6 +5483,7 @@ class World {
           vault: vault,
           newerVersion: newerVersion,
           sessions: sessions,
+          views: views,
           deleting: deleting,
           readiness: readiness,
           authentication: authentication,
@@ -5483,6 +5525,7 @@ class World {
           vault: vault,
           newerVersion: newerVersion,
           sessions: sessions,
+          views: views,
           deleting: deleting,
           readiness: readiness,
           authentication: authentication,
@@ -6116,6 +6159,7 @@ Map<String, dynamic> wire(Task task) => <String, dynamic>{
   'workspace': ?task.workspace,
   'place': ?task.place?.toWire(),
   if (task.noAgent) 'noAgent': true,
+  if (task.viewOpen case final open?) 'view': {'open': open},
   'conversation': ?task.conversation,
   if (task.callerKey.isNotEmpty) 'callerKey': task.callerKey,
   'rights': ?task.rights,

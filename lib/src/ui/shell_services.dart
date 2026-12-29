@@ -28,6 +28,7 @@ import '../app/operations.dart';
 import '../app/connections.dart';
 import '../app/project_deletion.dart';
 import '../app/session.dart';
+import '../app/task_view.dart' show TaskViews;
 import 'organization_access_dialogs.dart';
 import '../app/settings.dart';
 import '../app/shell_model.dart';
@@ -64,6 +65,7 @@ class ShellServices {
     required this.vault,
     required this.newerVersion,
     required this.sessions,
+    required this.views,
     required this.deleting,
     required this.readiness,
     required this.authentication,
@@ -161,6 +163,9 @@ class ShellServices {
 
   /// The shells somebody has open inside running work.
   final Sessions sessions;
+
+  /// The views of tasks' screens this window opened.
+  final TaskViews views;
 
   /// Removing what Porelo built for a project.
   final ProjectDeletion deleting;

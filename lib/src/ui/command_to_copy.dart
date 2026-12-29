@@ -9,13 +9,16 @@ import 'tokens.dart';
 /// how a command ends up almost right.
 class CommandToCopy extends StatelessWidget {
   /// Constructor taking the command and the key its text goes by.
-  const CommandToCopy({required this.command, this.textKey, super.key});
+  const CommandToCopy({required this.command, this.textKey, this.tooltip = 'Copy the command', super.key});
 
   /// The command, exactly as it is to be run.
   final String command;
 
   /// The key of the command's text, where a test or a walk names it.
   final Key? textKey;
+
+  /// What the button says it copies.
+  final String tooltip;
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +40,7 @@ class CommandToCopy extends StatelessWidget {
           ),
           IconButton(
             icon: const Icon(Icons.copy_outlined, size: Sizes.rowIcon),
-            tooltip: 'Copy the command',
+            tooltip: tooltip,
             onPressed: () => Clipboard.setData(ClipboardData(text: command)),
           ),
         ],

@@ -28,6 +28,7 @@ void main() {
 
   Map<String, dynamic> pagedReview({Map<String, dynamic> paged = const <String, dynamic>{}}) => <String, dynamic>{
     'commit': commit,
+    'base': base,
     'diff': 'diff --git a/a b/a\n',
     'log': '',
     'files': <Map<String, dynamic>>[

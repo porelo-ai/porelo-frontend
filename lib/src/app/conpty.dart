@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show immutable, visibleForTesting;
 
+import 'kernel32.dart';
 import 'pty.dart';
 import '../wire/limit_factors.dart';
 
@@ -45,7 +46,7 @@ class ConPty implements SessionChannel {
     int rows = 24,
     Map<String, String> environment = const <String, String>{},
   }) {
-    final k = _Kernel32();
+    final k = Kernel32();
     // The first pipe: the pseudoconsole reads what is typed from it; the second: it writes what the program printed.
     final pipes = openPipes(() {
       final ends = k.alloc(2 * sizeOf<IntPtr>()).cast<IntPtr>();
@@ -77,7 +78,7 @@ class ConPty implements SessionChannel {
     final list = k.alloc(listSize.value);
     final startup = k.alloc(_startupInfoExBytes);
     final information = k.alloc(_processInformationBytes);
-    final line = _wide(k, windowsCommandLine(<String>[executable, ...arguments]));
+    final line = wideString(k, windowsCommandLine(<String>[executable, ...arguments]));
     var listMade = false;
     try {
       listMade = k.initializeProcThreadAttributeList(list, 1, 0, listSize) != 0;
@@ -131,7 +132,7 @@ class ConPty implements SessionChannel {
       final process = information.cast<IntPtr>().value;
       // The thread's handle is not needed; the process's is waited for and closed by the waiter.
       k.closeHandle(information.cast<IntPtr>()[1]);
-      final job = _killedWithUs(k, process);
+      final job = killedWithUs(k, process);
 
       final output = StreamController<List<int>>.broadcast();
       final ended = Completer<int>();
@@ -139,15 +140,15 @@ class ConPty implements SessionChannel {
         hpc,
         job,
         ConsoleRelease(
-          closeInput: () => _Kernel32().closeHandle(inputWrite),
-          endJob: job == 0 ? null : () => _Kernel32().terminateJobObject(job, _closedFromHere) != 0,
+          closeInput: () => Kernel32().closeHandle(inputWrite),
+          endJob: job == 0 ? null : () => Kernel32().terminateJobObject(job, _closedFromHere) != 0,
           closeJob: () {
-            if (job != 0) _Kernel32().closeHandle(job);
+            if (job != 0) Kernel32().closeHandle(job);
           },
-          closeConsole: () => _Kernel32().closePseudoConsole(hpc),
+          closeConsole: () => Kernel32().closePseudoConsole(hpc),
           closeConsoleAway: () => _closeAway(hpc),
           // Asked for no more: the program and all it started have ended.
-          closeProcess: () => _Kernel32().closeHandle(process),
+          closeProcess: () => Kernel32().closeHandle(process),
         ),
       );
       _pump(closing, process, outputRead, output, ended);
@@ -178,7 +179,7 @@ class ConPty implements SessionChannel {
   @override
   void send(String input) {
     if (_shut || _console.release.inputEnded) return;
-    final k = _Kernel32();
+    final k = Kernel32();
     final bytes = utf8.encode(input);
     final buffer = k.alloc(bytes.length).cast<Uint8>();
     buffer.asTypedList(bytes.length).setAll(0, bytes);
@@ -196,7 +197,7 @@ class ConPty implements SessionChannel {
   @override
   void resize({required int columns, required int rows}) {
     if (_shut) return;
-    if (!_console.release.closing) _Kernel32().resizePseudoConsole(_console.handle, _coord(columns, rows));
+    if (!_console.release.closing) Kernel32().resizePseudoConsole(_console.handle, _coord(columns, rows));
   }
 
   Future<void>? _closing;
@@ -245,7 +246,7 @@ class ConPty implements SessionChannel {
     await exited.first;
   }
 
-  static void _closeConsoleOn(int handle) => _Kernel32().closePseudoConsole(handle);
+  static void _closeConsoleOn(int handle) => Kernel32().closePseudoConsole(handle);
 
   /// Reads the output on one isolate and waits for the program on another.
   static void _pump(
@@ -261,12 +262,12 @@ class ConPty implements SessionChannel {
     // A reader that dies, whatever it posted last, says so on the same port, after its output, as null.
     read: (to) => Isolate.spawn(_readUntilItEnds, <Object>[to, outputRead], onExit: to).catchError((Object error) {
       // Nothing reads the output: closed, so the console writes into nothing rather than blocking.
-      _Kernel32().closeHandle(outputRead);
+      Kernel32().closeHandle(outputRead);
       throw error;
     }),
     // A waiter that fails after it started says so on the same port, as its error and stack.
     wait: (to) => Isolate.spawn(_waitForIt, <Object>[to, process, console.job], onError: to),
-    endedNow: () => _endedNow(_Kernel32(), process, console.job),
+    endedNow: () => _endedNow(Kernel32(), process, console.job),
   );
 
   /// Ends [output] and completes [ended] from what [read] and [wait] post, each from an isolate it starts.
@@ -376,7 +377,7 @@ class ConPty implements SessionChannel {
   static void _readUntilItEnds(List<Object> arguments) {
     final send = arguments[0] as SendPort;
     final pipe = arguments[1] as int;
-    final k = _Kernel32();
+    final k = Kernel32();
     final buffer = k.alloc(_readChunk).cast<Uint8>();
     final read = k.alloc(sizeOf<Uint32>()).cast<Uint32>();
     try {
@@ -396,7 +397,7 @@ class ConPty implements SessionChannel {
     final send = arguments[0] as SendPort;
     final process = arguments[1] as int;
     final job = arguments[2] as int;
-    final k = _Kernel32();
+    final k = Kernel32();
     k.waitForSingleObject(process, _infinite);
     send.send(waitUntilEnded(() => _endedNow(k, process, job), () => k.sleep(_pollMilliseconds)));
   }
@@ -412,7 +413,7 @@ class ConPty implements SessionChannel {
 
   /// The program's end once it and every process in its [job] have ended, or it alone where the job cannot say; null
   /// while one runs.
-  static ProgramEnd? _endedNow(_Kernel32 k, int process, int job) => endedFrom(
+  static ProgramEnd? _endedNow(Kernel32 k, int process, int job) => endedFrom(
     processEnded: () => k.waitForSingleObject(process, 0) == _waitObject0,
     activeInJob: job == 0
         ? null
@@ -479,33 +480,8 @@ class ConPty implements SessionChannel {
     return (input: input, output: output);
   }
 
-  /// A job object that kills [process], and whatever it starts, when the job's handle closes; 0
-  /// where Windows would not make one, and the program then only ends as its console closes.
-  static int _killedWithUs(_Kernel32 k, int process) {
-    final job = k.createJobObject(nullptr, nullptr);
-    if (job == 0) return 0;
-    final limits = k.alloc(_extendedLimitBytes);
-    (limits.cast<Uint8>() + _limitFlagsOffset).cast<Uint32>().value = _killOnJobClose;
-    final set = k.setInformationJobObject(job, _extendedLimitInformation, limits, _extendedLimitBytes);
-    k.free(limits);
-    if (set == 0 || k.assignProcessToJobObject(job, process) == 0) {
-      k.closeHandle(job);
-      return 0;
-    }
-    return job;
-  }
-
   /// A `COORD` passed by value: columns in the low half, rows in the high.
   static int _coord(int columns, int rows) => (rows & 0xffff) << 16 | (columns & 0xffff);
-
-  static Pointer<Uint16> _wide(_Kernel32 k, String value) {
-    final units = value.codeUnits;
-    final buffer = k.alloc((units.length + 1) * 2).cast<Uint16>();
-    buffer.asTypedList(units.length + 1)
-      ..setAll(0, units)
-      ..[units.length] = 0;
-    return buffer;
-  }
 }
 
 /// A pseudoconsole, closed once its program has ended.
@@ -728,13 +704,6 @@ const int _extendedStartupInfoPresent = 0x00080000;
 const int _startfUseStdHandles = 0x00000100;
 const int _errorFileNotFound = 2;
 const int _errorAccessDenied = 5;
-const int _heapZeroMemory = 0x00000008;
-
-// JOBOBJECT_EXTENDED_LIMIT_INFORMATION on 64-bit Windows, and its LimitFlags after two LARGE_INTEGERs.
-const int _extendedLimitInformation = 9;
-const int _extendedLimitBytes = 144;
-const int _limitFlagsOffset = 16;
-const int _killOnJobClose = 0x00002000;
 
 // STARTUPINFOEXW on 64-bit Windows: STARTUPINFOW is 104 bytes, its dwFlags at 60, and the
 // attribute list's pointer follows it.
@@ -743,158 +712,3 @@ const int _startupFlagsOffset = 60;
 const int _attributeListOffset = 104;
 // PROCESS_INFORMATION: two handles and two ids.
 const int _processInformationBytes = 24;
-
-/// The handful of `kernel32` calls a pseudoconsole is made of.
-class _Kernel32 {
-  factory _Kernel32() => _instance ??= _Kernel32._(DynamicLibrary.open('kernel32.dll'));
-
-  _Kernel32._(DynamicLibrary k)
-    : createPipe = k
-          .lookupFunction<
-            Int32 Function(Pointer<IntPtr>, Pointer<IntPtr>, Pointer<Void>, Uint32),
-            int Function(Pointer<IntPtr>, Pointer<IntPtr>, Pointer<Void>, int)
-          >('CreatePipe'),
-      createPseudoConsole = k
-          .lookupFunction<
-            Int32 Function(Uint32, IntPtr, IntPtr, Uint32, Pointer<IntPtr>),
-            int Function(int, int, int, int, Pointer<IntPtr>)
-          >('CreatePseudoConsole'),
-      resizePseudoConsole = k.lookupFunction<Int32 Function(IntPtr, Uint32), int Function(int, int)>(
-        'ResizePseudoConsole',
-      ),
-      closePseudoConsole = k.lookupFunction<Void Function(IntPtr), void Function(int)>('ClosePseudoConsole'),
-      initializeProcThreadAttributeList = k
-          .lookupFunction<
-            Int32 Function(Pointer<Void>, Uint32, Uint32, Pointer<IntPtr>),
-            int Function(Pointer<Void>, int, int, Pointer<IntPtr>)
-          >('InitializeProcThreadAttributeList'),
-      updateProcThreadAttribute = k
-          .lookupFunction<
-            Int32 Function(Pointer<Void>, Uint32, IntPtr, Pointer<Void>, IntPtr, Pointer<Void>, Pointer<IntPtr>),
-            int Function(Pointer<Void>, int, int, Pointer<Void>, int, Pointer<Void>, Pointer<IntPtr>)
-          >('UpdateProcThreadAttribute'),
-      deleteProcThreadAttributeList = k.lookupFunction<Void Function(Pointer<Void>), void Function(Pointer<Void>)>(
-        'DeleteProcThreadAttributeList',
-      ),
-      createProcess = k
-          .lookupFunction<
-            Int32 Function(
-              Pointer<Uint16>,
-              Pointer<Uint16>,
-              Pointer<Void>,
-              Pointer<Void>,
-              Int32,
-              Uint32,
-              Pointer<Void>,
-              Pointer<Uint16>,
-              Pointer<Void>,
-              Pointer<Void>,
-            ),
-            int Function(
-              Pointer<Uint16>,
-              Pointer<Uint16>,
-              Pointer<Void>,
-              Pointer<Void>,
-              int,
-              int,
-              Pointer<Void>,
-              Pointer<Uint16>,
-              Pointer<Void>,
-              Pointer<Void>,
-            )
-          >('CreateProcessW'),
-      readFile = k
-          .lookupFunction<
-            Int32 Function(IntPtr, Pointer<Void>, Uint32, Pointer<Uint32>, Pointer<Void>),
-            int Function(int, Pointer<Void>, int, Pointer<Uint32>, Pointer<Void>)
-          >('ReadFile'),
-      writeFile = k
-          .lookupFunction<
-            Int32 Function(IntPtr, Pointer<Void>, Uint32, Pointer<Uint32>, Pointer<Void>),
-            int Function(int, Pointer<Void>, int, Pointer<Uint32>, Pointer<Void>)
-          >('WriteFile'),
-      waitForSingleObject = k.lookupFunction<Uint32 Function(IntPtr, Uint32), int Function(int, int)>(
-        'WaitForSingleObject',
-      ),
-      getExitCodeProcess = k
-          .lookupFunction<Int32 Function(IntPtr, Pointer<Uint32>), int Function(int, Pointer<Uint32>)>(
-            'GetExitCodeProcess',
-          ),
-      closeHandle = k.lookupFunction<Int32 Function(IntPtr), int Function(int)>('CloseHandle'),
-      createJobObject = k
-          .lookupFunction<
-            IntPtr Function(Pointer<Void>, Pointer<Uint16>),
-            int Function(Pointer<Void>, Pointer<Uint16>)
-          >('CreateJobObjectW'),
-      setInformationJobObject = k
-          .lookupFunction<
-            Int32 Function(IntPtr, Int32, Pointer<Void>, Uint32),
-            int Function(int, int, Pointer<Void>, int)
-          >('SetInformationJobObject'),
-      assignProcessToJobObject = k.lookupFunction<Int32 Function(IntPtr, IntPtr), int Function(int, int)>(
-        'AssignProcessToJobObject',
-      ),
-      terminateJobObject = k.lookupFunction<Int32 Function(IntPtr, Uint32), int Function(int, int)>(
-        'TerminateJobObject',
-      ),
-      queryInformationJobObject = k
-          .lookupFunction<
-            Int32 Function(IntPtr, Int32, Pointer<Void>, Uint32, Pointer<Uint32>),
-            int Function(int, int, Pointer<Void>, int, Pointer<Uint32>)
-          >('QueryInformationJobObject'),
-      sleep = k.lookupFunction<Void Function(Uint32), void Function(int)>('Sleep'),
-      getLastError = k.lookupFunction<Uint32 Function(), int Function()>('GetLastError'),
-      _heap = k.lookupFunction<IntPtr Function(), int Function()>('GetProcessHeap')(),
-      _heapAlloc = k
-          .lookupFunction<Pointer<Void> Function(IntPtr, Uint32, IntPtr), Pointer<Void> Function(int, int, int)>(
-            'HeapAlloc',
-          ),
-      _heapFree = k
-          .lookupFunction<Int32 Function(IntPtr, Uint32, Pointer<Void>), int Function(int, int, Pointer<Void>)>(
-            'HeapFree',
-          );
-
-  static _Kernel32? _instance;
-
-  final int Function(Pointer<IntPtr>, Pointer<IntPtr>, Pointer<Void>, int) createPipe;
-  final int Function(int, int, int, int, Pointer<IntPtr>) createPseudoConsole;
-  final int Function(int, int) resizePseudoConsole;
-  final void Function(int) closePseudoConsole;
-  final int Function(Pointer<Void>, int, int, Pointer<IntPtr>) initializeProcThreadAttributeList;
-  final int Function(Pointer<Void>, int, int, Pointer<Void>, int, Pointer<Void>, Pointer<IntPtr>)
-  updateProcThreadAttribute;
-  final void Function(Pointer<Void>) deleteProcThreadAttributeList;
-  final int Function(
-    Pointer<Uint16>,
-    Pointer<Uint16>,
-    Pointer<Void>,
-    Pointer<Void>,
-    int,
-    int,
-    Pointer<Void>,
-    Pointer<Uint16>,
-    Pointer<Void>,
-    Pointer<Void>,
-  )
-  createProcess;
-  final int Function(int, Pointer<Void>, int, Pointer<Uint32>, Pointer<Void>) readFile;
-  final int Function(int, Pointer<Void>, int, Pointer<Uint32>, Pointer<Void>) writeFile;
-  final int Function(int, int) waitForSingleObject;
-  final int Function(int, Pointer<Uint32>) getExitCodeProcess;
-  final int Function(int) closeHandle;
-  final int Function(Pointer<Void>, Pointer<Uint16>) createJobObject;
-  final int Function(int, int, Pointer<Void>, int) setInformationJobObject;
-  final int Function(int, int) assignProcessToJobObject;
-  final int Function(int, int) terminateJobObject;
-  final int Function(int, int, Pointer<Void>, int, Pointer<Uint32>) queryInformationJobObject;
-  final void Function(int) sleep;
-  final int Function() getLastError;
-  final int _heap;
-  final Pointer<Void> Function(int, int, int) _heapAlloc;
-  final int Function(int, int, Pointer<Void>) _heapFree;
-
-  /// Zeroed memory from the process heap, which every structure here is expected to start as.
-  Pointer<Void> alloc(int bytes) => _heapAlloc(_heap, _heapZeroMemory, bytes);
-
-  void free(Pointer<Void> pointer) => _heapFree(_heap, 0, pointer);
-}
