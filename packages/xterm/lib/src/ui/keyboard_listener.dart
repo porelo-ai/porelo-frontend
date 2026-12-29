@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
+import 'package:xterm/src/ui/custom_text_edit.dart';
 
-class CustomKeyboardListener extends StatelessWidget {
+class CustomKeyboardListener extends StatefulWidget {
   final Widget child;
 
   final FocusNode focusNode;
@@ -23,14 +24,33 @@ class CustomKeyboardListener extends StatelessWidget {
     required this.onKeyEvent,
   });
 
+  @override
+  State<CustomKeyboardListener> createState() => _CustomKeyboardListenerState();
+}
+
+class _CustomKeyboardListenerState extends State<CustomKeyboardListener> {
+  @override
+  void didUpdateWidget(CustomKeyboardListener oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.focusNode != oldWidget.focusNode) {
+      leaveKeys(oldWidget.focusNode, _onKeyEvent);
+    }
+  }
+
+  @override
+  void dispose() {
+    leaveKeys(widget.focusNode, _onKeyEvent);
+    super.dispose();
+  }
+
   KeyEventResult _onKeyEvent(FocusNode focusNode, KeyEvent keyEvent) {
     // First try to handle the key event directly.
-    final handled = onKeyEvent(focusNode, keyEvent);
+    final handled = widget.onKeyEvent(focusNode, keyEvent);
     if (handled == KeyEventResult.ignored) {
       // If it was not handled, but the key corresponds to a character,
       // insert the character.
       if (keyEvent.character != null && keyEvent.character != "") {
-        onInsert(keyEvent.character!);
+        widget.onInsert(keyEvent.character!);
         return KeyEventResult.handled;
       }
     }
@@ -40,10 +60,10 @@ class CustomKeyboardListener extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Focus(
-      focusNode: focusNode,
-      autofocus: autofocus,
+      focusNode: widget.focusNode,
+      autofocus: widget.autofocus,
       onKeyEvent: _onKeyEvent,
-      child: child,
+      child: widget.child,
     );
   }
 }

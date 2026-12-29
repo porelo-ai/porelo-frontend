@@ -4,6 +4,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+/// Takes [handler] off [node], where it is still the one there. Flutter leaves it on a node that outlives its [Focus],
+/// and whatever is given the node next would hand its keys to a terminal no longer shown.
+void leaveKeys(FocusNode node, FocusOnKeyEventCallback handler) {
+  if (node.onKeyEvent == handler) node.onKeyEvent = null;
+}
+
 class CustomTextEdit extends StatefulWidget {
   CustomTextEdit({
     super.key,
@@ -68,6 +74,7 @@ class CustomTextEditState extends State<CustomTextEdit> with TextInputClient {
 
     if (widget.focusNode != oldWidget.focusNode) {
       oldWidget.focusNode.removeListener(_onFocusChange);
+      leaveKeys(oldWidget.focusNode, _onKeyEvent);
       widget.focusNode.addListener(_onFocusChange);
     }
 
@@ -83,6 +90,7 @@ class CustomTextEditState extends State<CustomTextEdit> with TextInputClient {
   @override
   void dispose() {
     widget.focusNode.removeListener(_onFocusChange);
+    leaveKeys(widget.focusNode, _onKeyEvent);
     _idle?.cancel();
     _closeInputConnectionIfNeeded();
     super.dispose();

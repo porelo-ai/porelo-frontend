@@ -260,6 +260,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- After the consoles of *Running* were shown, the keys work in the list again. Before, the console left behind took every key, so Return in a task's menu and Ctrl+K did nothing.
+- An open menu keeps its submenu, the marked entry and the keyboard while its task changes. Before, an entry locked or unlocked meanwhile closed the submenu, so the arrows went on to *Remove it*, and a marked entry that was locked, or one above it that was freed, gave the keyboard to another one, which Return then ran.
 - A screen reader is given every entry of an open menu and of its submenus as a button with its name, a locked one with its reason. In a list only the first row's menu reached it, and its entries were read as mere texts.
 - *Try again* on a page of a machine that does not answer connects to it anew; it only read again over the lost connection, so the page went on saying that the machine does not answer.
 - A message the filter refused or held stays under *Needs you*, and is counted there, until you decide on it or it no longer waits on its machine. Opening it, or *Leave it for now*, no longer moves it to *Recently resolved*.

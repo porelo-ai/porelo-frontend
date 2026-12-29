@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderProxyBox;
 
 import '../../app/commands.dart';
-import '../command_menu.dart' show MenuReadOut, keptOffTheEdges;
+import '../command_menu.dart' show MenuEntry, MenuReadOut, keptOffTheEdges, keptWhileOpen;
 import '../../app/settings.dart';
 import '../tokens.dart';
 
@@ -120,10 +120,23 @@ class _OptionsMenuState extends State<OptionsMenu> {
   /// Whether a pointer pressed the settings menu's button since the menu last opened.
   var _byPointer = false;
 
+  /// The entries the open menu was opened with, which stay while it is open; null while it is closed.
+  List<Command>? _openedWith;
+
+  List<Command> get _offered => [
+    for (final command in widget.commands)
+      if (command.home == Home.appBar) command,
+  ];
+
+  void _closed() {
+    if (mounted) setState(() => _openedWith = null);
+  }
+
   /// Gives the menu's first entry the keyboard only where the keyboard opened it: a menu a pointer opened shows no
   /// entry as focused, so Enter must not press one. Once the menu closes, its focus scope gives the keyboard back to
   /// where it was.
   void _opened() {
+    setState(() => _openedWith = _offered);
     final byPointer = _byPointer;
     _byPointer = false;
     if (byPointer) return;
@@ -134,27 +147,27 @@ class _OptionsMenuState extends State<OptionsMenu> {
 
   @override
   Widget build(BuildContext context) {
+    final openedWith = _openedWith;
+    final shown = openedWith == null ? _offered : keptWhileOpen(openedWith, _offered);
     List<Command> inGroup(String group) => [
-      for (final command in widget.commands)
-        if (command.home == Home.appBar && command.group == group) command,
+      for (final command in shown)
+        if (command.group == group) command,
     ];
     final options = inGroup('Options');
     final logs = inGroup(logsGroup);
     bool startsWith(Command command, String prefix) => command.id.startsWith(prefix);
 
+    String? why(Command command) => command.available ? null : 'Unavailable: ${command.unavailable}';
+
     // One of several alternatives keeps the mark's place before its words; one alone has it behind them, as the arrow
     // of a submenu stands, so that every line of the menu begins at the same place.
-    Widget entry(Command command, String label, {bool? mark, bool on = false}) => MenuItemButton(
-      key: Key(command.id),
+    Widget entry(Command command, String label, {bool? mark, bool on = false}) => MenuEntry(
+      entryKey: Key(command.id),
       leadingIcon: mark == null ? null : Icon(mark ? Icons.check : null),
       trailingIcon: on ? const Icon(Icons.check) : null,
+      said: [label, ?why(command)].join('\n'),
       onPressed: command.available ? command.run : null,
-      // Flutter hands an entry on as a mere text.
-      child: Semantics(
-        button: true,
-        hint: command.available ? null : 'Unavailable: ${command.unavailable}',
-        child: Text(label),
-      ),
+      child: Semantics(hint: why(command), child: Text(label)),
     );
     String after(Command command) {
       final at = command.label.indexOf(': ');
@@ -162,15 +175,16 @@ class _OptionsMenuState extends State<OptionsMenu> {
     }
 
     // Why a block keeps a level of its own, which is a sentence of any length.
-    Widget reason(Command command) => MenuItemButton(
-      key: Key(command.id),
+    Widget reason(Command command) => MenuEntry(
+      entryKey: Key(command.id),
+      said: after(command),
       overflowAxis: Axis.vertical,
       leadingIcon: const Icon(null),
       onPressed: null,
       child: _NoWidthOfItsOwn(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: Space.tight),
-          child: Semantics(button: true, child: Text(after(command))),
+          child: Text(after(command)),
         ),
       ),
     );
@@ -211,6 +225,7 @@ class _OptionsMenuState extends State<OptionsMenu> {
           // Opened from the keyboard, the arrows walk the menu from its button, never the page behind it.
           childFocusNode: widget.optionsFocus,
           onOpen: _opened,
+          onClose: _closed,
           builder: (context, controller, _) => Listener(
             onPointerDown: (_) => _byPointer = true,
             // The press's tap, which opens the menu, runs right after its release; a press that opens nothing, as one slid

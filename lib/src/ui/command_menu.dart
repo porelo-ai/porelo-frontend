@@ -230,22 +230,7 @@ class _CommandMenuState extends State<CommandMenu> {
   List<Command> _shown() {
     final openedAs = _openedAs;
     if (openedAs == null) return _visible;
-    final now = openedAs == _subject ? _visible : const <Command>[];
-    return [
-      for (final opened in _opened)
-        now.where((each) => each.id == opened.id).firstOrNull ??
-            Command(
-              id: opened.id,
-              label: opened.label,
-              group: opened.group,
-              home: opened.home,
-              danger: opened.danger,
-              submenu: opened.submenu,
-              checked: opened.checked,
-              unavailable: 'no longer offered here',
-              run: () {},
-            ),
-    ];
+    return keptWhileOpen(_opened, openedAs == _subject ? _visible : const []);
   }
 
   @override
@@ -267,6 +252,10 @@ class _CommandMenuState extends State<CommandMenu> {
       first = false;
       return _first;
     }
+
+    // Fixed at the opening: handed on to an entry unlocked later, it would take the keyboard there with it.
+    bool freeAtTheOpening(Command command) =>
+        openedAs == null ? command.available : _opened.any((opened) => opened.id == command.id && opened.available);
 
     final marking = _marking;
     Widget entry(Command command, {FocusNode? focusNode}) => _entry(
@@ -290,7 +279,7 @@ class _CommandMenuState extends State<CommandMenu> {
           menuChildren: [
             for (final (name, commands) in commandMenuLayout(_shown()))
               if (name == null)
-                entry(commands.single, focusNode: firstOf(focusable: commands.single.available))
+                entry(commands.single, focusNode: firstOf(focusable: freeAtTheOpening(commands.single)))
               else
                 _submenu(
                   context,
@@ -321,6 +310,136 @@ class _CommandMenuState extends State<CommandMenu> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The entries an open menu shows: those it was [opened] with, each as it is offered [now], and one no longer offered
+/// locked.
+List<Command> keptWhileOpen(List<Command> opened, List<Command> now) => [
+  for (final was in opened)
+    now.where((each) => each.id == was.id).firstOrNull ??
+        Command(
+          id: was.id,
+          label: was.label,
+          group: was.group,
+          home: was.home,
+          danger: was.danger,
+          submenu: was.submenu,
+          checked: was.checked,
+          unavailable: 'no longer offered here',
+          run: () {},
+        ),
+];
+
+/// One entry of a menu, which leaves the open menu as it is while entries are locked and unlocked under it.
+///
+/// Flutter closes every open submenu as soon as any entry beside it is locked or unlocked, since it takes that for the
+/// keyboard moving on, and it gives the keyboard of an entry that is locked itself to another one. Keys meant for the
+/// entry a person sees marked would then run something else.
+class MenuEntry extends StatefulWidget {
+  /// Constructor taking what the entry says and what it runs, or null while it is locked.
+  const MenuEntry({
+    required this.entryKey,
+    required this.said,
+    required this.child,
+    required this.onPressed,
+    this.focusNode,
+    this.leadingIcon,
+    this.trailingIcon,
+    this.overflowAxis = Axis.horizontal,
+    super.key,
+  });
+
+  /// What the entry itself is found by.
+  final Key entryKey;
+
+  /// What the entry says to a screen reader while it keeps the keyboard though it is locked.
+  final String said;
+
+  /// What the entry says.
+  final Widget child;
+
+  /// What it runs, or null while it is locked.
+  final VoidCallback? onPressed;
+
+  /// What it takes the keyboard with, where whoever opens the menu gives it.
+  final FocusNode? focusNode;
+
+  /// What stands before its words.
+  final Widget? leadingIcon;
+
+  /// What stands behind its words.
+  final Widget? trailingIcon;
+
+  /// The way its words may run out of room.
+  final Axis overflowAxis;
+
+  @override
+  State<MenuEntry> createState() => _MenuEntryState();
+}
+
+class _MenuEntryState extends State<MenuEntry> {
+  /// Its own, so what Flutter closes on a lock is what hangs on this entry: nothing.
+  final _own = MenuController();
+  FocusNode? _made;
+
+  /// Whether it was locked while it had the keyboard, which it then keeps until the person moves on.
+  var _held = false;
+
+  FocusNode get _focus => widget.focusNode ?? (_made ??= FocusNode(debugLabel: 'menu entry'));
+
+  @override
+  void didUpdateWidget(MenuEntry old) {
+    super.didUpdateWidget(old);
+    if (widget.onPressed != null) {
+      _held = false;
+    } else if (old.onPressed != null) {
+      _held = (old.focusNode ?? _made)?.hasPrimaryFocus ?? false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _made?.dispose();
+    super.dispose();
+  }
+
+  void _focusChanged(bool focused) {
+    // The keyboard came to this entry, so a submenu open beside it closes.
+    if (focused) return MenuController.maybeOf(context)?.closeChildren();
+    if (_held && mounted) setState(() => _held = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final locked = Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38);
+    final entry = RawMenuAnchorGroup(
+      controller: _own,
+      child: MenuItemButton(
+        key: widget.entryKey,
+        focusNode: _focus,
+        overflowAxis: widget.overflowAxis,
+        leadingIcon: widget.leadingIcon,
+        trailingIcon: widget.trailingIcon,
+        onFocusChange: _focusChanged,
+        closeOnActivate: !_held,
+        onPressed: widget.onPressed ?? (_held ? () {} : null),
+        // Drawn as Flutter draws a locked entry.
+        style: _held ? MenuItemButton.styleFrom(foregroundColor: locked, iconColor: locked) : null,
+        // Flutter hands an entry on as a mere text.
+        child: Semantics(button: true, child: widget.child),
+      ),
+    );
+    // Flutter would hand on an entry that takes a press, which a locked one does not.
+    return Semantics(
+      container: _held,
+      excludeSemantics: _held,
+      button: _held ? true : null,
+      enabled: _held ? false : null,
+      focused: _held ? true : null,
+      label: _held ? widget.said : null,
+      child: entry,
     );
   }
 }
@@ -402,6 +521,9 @@ List<(String?, List<Command>)> commandMenuLayout(List<Command> commands) {
   ];
 }
 
+String _said(Command command) =>
+    [command.label, if (command.unavailable case final reason?) 'Unavailable: $reason'].join('\n');
+
 Widget _entry(
   BuildContext context,
   Command command, {
@@ -410,34 +532,31 @@ Widget _entry(
   FocusNode? focusNode,
 }) {
   final theme = Theme.of(context);
-  return MenuItemButton(
+  return MenuEntry(
     // The finder's destination carries a key of its own, so the way there can be followed.
-    key: marked ? const Key('highlighted') : ValueKey<String>(command.id),
+    entryKey: marked ? const Key('highlighted') : ValueKey<String>(command.id),
+    said: _said(command),
     focusNode: focusNode,
     overflowAxis: Axis.vertical,
     onPressed: command.available ? onPressed : null,
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: Sizes.menuEntry),
-      child: Semantics(
-        // Flutter hands an entry on as a mere text.
-        button: true,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: Space.tight),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                command.label,
-                style: command.danger && command.available ? TextStyle(color: theme.colorScheme.error) : null,
-              ),
-              if (command.detail case final detail? when command.available)
-                Text(detail, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-              if (command.unavailable case final reason?)
-                // Without a color of its own, so it is drawn as grey as the entry it explains.
-                Text('Unavailable: $reason', style: TextStyle(fontSize: theme.textTheme.bodySmall?.fontSize)),
-            ],
-          ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: Space.tight),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              command.label,
+              style: command.danger && command.available ? TextStyle(color: theme.colorScheme.error) : null,
+            ),
+            if (command.detail case final detail? when command.available)
+              Text(detail, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
+            if (command.unavailable case final reason?)
+              // Without a color of its own, so it is drawn as grey as the entry it explains.
+              Text('Unavailable: $reason', style: TextStyle(fontSize: theme.textTheme.bodySmall?.fontSize)),
+          ],
         ),
       ),
     ),
