@@ -28,7 +28,6 @@ Feature: Reading and deciding about what work says to other work
         When I read the message from {'porelo-checkout-shell'}
         Then the message reads exactly {'**now** [see](https://evil.example/x) <b>here</b>'}
         And nothing in the message can be pressed
-        And it says {'Held until somebody reads it'}
 
     # What was read is what is decided: the decision names the file that was on screen.
     Scenario: releasing a message names the message that was read
@@ -97,17 +96,14 @@ Feature: Reading and deciding about what work says to other work
         Then nothing was decided about any message
         And what needs a person shows a message from {'porelo-checkout-shell'}
 
-    # Decided: a refused message is read in full, and a person may still
-    # deliver it. It is then said as delivered despite the filter, never as released.
-    # Walk 8: "Held until…" said less than what the message says. Its text is not shown
-    # before a person opens it where the filter refused it: that text is what the filter kept back.
-    Scenario: a held message shows the start of its text in its row, one the filter refused never does
+    # Harm: previewing an unreviewed message exposes content before the person chooses to read it.
+    Scenario: a message is never exposed before the person opens it
         Given a backend with work on it
         And {'porelo-checkout-shell'} has a message held for {'reviewer'} saying {'please look at the diff'}
         And {'porelo-billing-shell'} has a message the filter refused, for {'partner'}, saying {'key AKIA0000'}
         And the app is running
         And I go to what needs a person
-        Then the row of the message from {'porelo-checkout-shell'} previews {'please look at the diff'}
+        Then the row of the message from {'porelo-checkout-shell'} previews {''}
         And the row of the message from {'porelo-billing-shell'} previews {''}
 
     Scenario: a message the filter refused is read in full, and can be delivered despite the filter
@@ -117,8 +113,6 @@ Feature: Reading and deciding about what work says to other work
         And I go to what needs a person
         When I read the message from {'porelo-checkout-shell'}
         Then the message reads exactly {'key AKIA0000'}
-        And it says {'rule aws-key'}
-        And it says {'checks it again with its own filter'}
         And the message can be delivered despite the filter or kept refused
         When I release the message
         Then the machine was told to release {'msg-1.json'} of {'porelo-checkout-shell'}
@@ -229,20 +223,6 @@ Feature: Reading and deciding about what work says to other work
         And it does not say {'msg-8.json'}
         And it says {'the machine does not stream what came before'}
 
-    # One arriving from an external peer is held on its way in, before any task has seen it, so the
-    # list says which way each message was going.
-    Scenario: a held message says which way it was going
-        Given a backend with work on it
-        And {'porelo-checkout-shell'} has a message held for {'reviewer'} saying {'please look at the diff'}
-        And {'porelo-checkout-shell'} has a message held coming in from {'partner'} saying {'here is the file'}
-        And the app is running
-        And I go to what needs a person
-        Then it says {'going out from porelo-checkout-shell to reviewer'}
-        And it says {'coming in from partner to porelo-checkout-shell'}
-        # Walk 10: one held on its way in was taken for the one sent. What is decided is only the task's copy.
-        And it says {'Whoever wrote it has sent it already; it only waits to reach porelo-checkout-shell.'}
-        And it says {'Read it, and decide whether porelo-checkout-shell gets it'}
-
     # Absent is not zero: a daemon that does not count says nothing about what was used.
     # Whether anything to that peer is held right now, read from what the machine lists as waiting.
     Scenario: a peer says how many messages with it wait for a person now
@@ -277,7 +257,7 @@ Feature: Reading and deciding about what work says to other work
         And I go to what needs a person
         When I read the message from {'porelo-checkout-shell'}
         And I release the message
-        Then it says {'Released. The next pass checks it again, as every arrival is checked'}
+        Then it says {'Released. This task gets it on the next pass'}
         And it says {'one held for its signature is held again'}
         And it does not say {'goes out'}
 

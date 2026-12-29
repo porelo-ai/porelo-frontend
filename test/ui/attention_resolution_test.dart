@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_contracts_daemon/messaging.dart' as contract;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/attention.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
@@ -268,7 +268,7 @@ void main() {
       );
       await state.machines.of(machine).mailboxes.refresh();
       await World.settle(tester);
-      expect(find.text('Recently resolved'), findsNothing, reason: 'a preview is not an explicit read');
+      expect(find.text('Recently resolved'), findsNothing, reason: 'listing is not an explicit read');
       await expandListRows(tester);
       await World.settle(tester);
       final read = find.byKey(const ValueKey('read-message alpha/held.json'));
@@ -300,9 +300,9 @@ void main() {
         reason: 'a decided message must not remain an open decision',
       );
       expect(
-        tester.widget<OutlinedButton>(find.descendant(of: resolved, matching: read)).onPressed,
-        isNull,
-        reason: 'retained message actions must not decide the message again',
+        find.descendant(of: resolved, matching: read),
+        findsNothing,
+        reason: 'retained messages must not offer another decision action',
       );
       expect(tester.namelessButtons, isEmpty, reason: 'a screen reader says which message the row opens');
       // The machine no longer answers for it, so only what the window kept can be shown.
@@ -330,6 +330,83 @@ void main() {
         reason: 'a retained read must not offer another refusal',
       );
       expect(backend.released, isEmpty, reason: 'reading retained text must never deliver the message');
+    } finally {
+      await state.dispose();
+    }
+  });
+
+  // Harm: a narrow row can hide who writes or target another machine when the person decides.
+  testWidgets('a message row at 390 keeps its own machine names and one reachable decision action', (tester) async {
+    const taskName = 'porelo-example-a-task-with-a-long-name';
+    final task = Task.from(
+      said(contract.Task.fromJson, const {
+        'name': taskName,
+        'task': 'a-task-with-a-long-name',
+        'project': 'example',
+        'agent': 'writer',
+      }),
+    );
+    final state = await prepare(tester, locked: false, tasks: [task]);
+    try {
+      tester.view.physicalSize = const Size(390, 800);
+      final machine = state.machines.all.last;
+      state.attention.agentsFor = (on) => [
+        Agent(
+          name: 'writer',
+          label: 'Writer on ${on.name}',
+          binary: '',
+          version: '',
+          from: '',
+          allowedDomains: const [],
+        ),
+      ];
+      final backend = state.backends[machine.name]!;
+      final message = HeldMessage.from(
+        said(contract.HeldMessage.fromJson, const {
+          'task': taskName,
+          'message': 'held.json',
+          'standing': 'refused-by-filter',
+          'direction': 'out',
+          'peer': 'reviewer',
+        }),
+      );
+      backend.heldForAPerson.add(message);
+      backend.readable[message.handle] = HeldMessageRead.from(
+        said(contract.ReadHeldAnswer.fromJson, {
+          'outcome': 'FOUND',
+          'message': message.handle,
+          'standing': 'refused-by-filter',
+          'direction': 'out',
+          'peer': 'reviewer',
+          'text': ['Please review this work.'],
+        }),
+      );
+      await state.machines.of(machine).mailboxes.refresh();
+      await World.settle(tester);
+      await expandListRows(tester);
+      final read = find.byKey(const ValueKey('read-message $taskName/held.json'));
+      expect(read, findsOneWidget, reason: 'expanding a message must not duplicate its decision action');
+      expect(
+        find.textContaining('Writer on ${machine.name}'),
+        findsOneWidget,
+        reason: 'a message must use its own machines agent inventory',
+      );
+      expect(tester.takeException(), isNull, reason: 'long participant names must wrap at the supported narrow width');
+      await tester.ensureVisible(read);
+      await tester.tap(read);
+      await World.settle(tester);
+      await tester.tap(find.byKey(const Key('refuse-message')));
+      await World.settle(tester);
+      expect(backend.released.single, (
+        task: taskName,
+        id: 'held.json',
+        refuse: true,
+      ), reason: 'the reachable safe action must decide only the message on this machine');
+      expect(
+        state.backends[state.machines.current.name]!.released,
+        isEmpty,
+        reason: 'the selected machine must never replace the messages own machine',
+      );
     } finally {
       await state.dispose();
     }

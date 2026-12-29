@@ -627,7 +627,8 @@ class ShellWiring {
 
   /// Makes what needs the person, before the boards, which leave out what it marks seen, with the blocks' panels.
   void _startAttention() {
-    attention = Attention(machines, settings, operations);
+    attention = Attention(machines, settings, operations)
+      ..agentsFor = (machine) => watch.toolsFor(machine).inventory.agents;
     final made = blocks?.blocks;
     final panels = blockPanels = made == null ? null : BlockPanels(made);
     blockTasks = made == null || panels == null ? null : BlockTasks(made, panels);
@@ -638,13 +639,35 @@ class ShellWiring {
       ..hostRuns = hostRuns
       ..signInsNeeded = signInsNeeded;
     _listen(attention, storeMissingForgeTokens);
+    _listen(attention, _nameTheWriters);
     homeservers = HomeserverForwards(settings);
     // One that cannot be raised is said under Needs you.
     attention.homeservers = homeservers;
   }
 
+  final _naming = <Machine>{};
+  bool _disposed = false;
+
+  /// Asks a machine whose message waits what its agents are called, once: the row names the one that wrote it.
+  void _nameTheWriters() {
+    for (final machine in machines.all) {
+      final fleet = machines.watching(machine);
+      if (fleet == null || fleet.mailboxes.waiting.isEmpty) continue;
+      final inventory = watch.toolsFor(machine).inventory;
+      if (inventory.asked || inventory.busy || inventory.problem != null || !_naming.add(machine)) continue;
+      // After this turn: the row may be drawn right now, and what it shows must not change meanwhile.
+      scheduleMicrotask(() async {
+        if (_disposed) return;
+        await inventory.load(fleet.backend);
+        _naming.remove(machine);
+        attention.writersNamed();
+      });
+    }
+  }
+
   /// Removes every listener and clears every hook, in the reverse order they were added, then lets go of what it built.
   void dispose() {
+    _disposed = true;
     for (final undo in _undo.reversed) {
       undo();
     }

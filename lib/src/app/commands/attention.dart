@@ -72,12 +72,7 @@ Command replaceHostIdentityCommand({required String host, required VoidCallback 
 
 /// Reads a held message before any release or refusal can be decided.
 Command readAttentionMessageCommand({required HeldMessage message, required VoidCallback run, String? unavailable}) =>
-    _attentionRowCommand(
-      id: 'message.read',
-      label: message.direction == 'in' ? 'Read it, and decide whether ${message.task} gets it' : 'Read it and decide',
-      run: run,
-      unavailable: unavailable,
-    );
+    _attentionRowCommand(id: 'message.read', label: 'Read it and decide', run: run, unavailable: unavailable);
 
 /// Starts the existing grant flow for the credential named by the row.
 Command grantAttentionCommand({required VoidCallback run, String? unavailable}) =>

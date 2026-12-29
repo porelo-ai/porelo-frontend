@@ -5683,6 +5683,8 @@ class World {
     required String standing,
     required String reason,
     String direction = 'out',
+    String cause = '',
+    List<HeldExplanation> explanations = const [],
   }) {
     final number = backend.heldForAPerson.length + 1;
     final fields = <String, dynamic>{
@@ -5696,6 +5698,10 @@ class World {
       'at': '2026-09-29T07:0$number:00Z',
       'reason': reason,
       'direction': direction,
+      'cause': cause,
+      'explanations': [
+        for (final each in explanations) {'ruleId': each.ruleId, 'summary': each.summary, 'reason': each.reason},
+      ],
     };
     final message = HeldMessage.from(said(contract.HeldMessage.fromJson, fields));
     backend.heldForAPerson.add(message);

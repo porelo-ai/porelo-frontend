@@ -96,6 +96,25 @@ class MatrixPort {
       MatrixPort(port: said.matrixPort, refused: said.matrixPortRefused);
 }
 
+/// One thing that makes a message wait, worded where it was found and never here.
+class HeldExplanation {
+  /// The filter's name for its rule, or empty where the explanation is Porelo's.
+  final String ruleId;
+
+  /// Why the message waits, in one short sentence.
+  final String summary;
+
+  /// What was found, in full, or empty.
+  final String reason;
+
+  /// Constructor taking every field.
+  const HeldExplanation({required this.summary, this.ruleId = '', this.reason = ''});
+
+  /// Reads one from a reply.
+  factory HeldExplanation.from(contract.HeldExplanation said) =>
+      HeldExplanation(ruleId: said.ruleId, summary: said.summary, reason: said.reason);
+}
+
 /// One message a person is asked to decide about, as `Held` lists it: **never its text**, which is
 /// read on its own with `ReadHeld` when somebody opens it.
 class HeldMessage {
@@ -131,6 +150,12 @@ class HeldMessage {
   /// field, which says nothing either way.
   final String direction;
 
+  /// filter, every-message, outside, or empty for any other: what kind of reason it waits for.
+  final String cause;
+
+  /// Why it waits, each in the machine's order.
+  final List<HeldExplanation> explanations;
+
   /// Constructor taking every field.
   const HeldMessage({
     required this.task,
@@ -143,6 +168,8 @@ class HeldMessage {
     required this.at,
     required this.reason,
     this.direction = '',
+    this.cause = '',
+    this.explanations = const [],
   });
 
   /// Reads one from a reply.
@@ -157,6 +184,8 @@ class HeldMessage {
     at: said.at,
     reason: said.reason,
     direction: said.direction,
+    cause: said.cause,
+    explanations: [for (final each in said.explanations) HeldExplanation.from(each)],
   );
 
   /// Whether a person still has something to decide: held, or refused by the filter and so still
@@ -204,6 +233,12 @@ class HeldMessageRead {
   /// out, in, or empty, as [HeldMessage.direction].
   final String direction;
 
+  /// filter, every-message, outside, or empty for any other: what kind of reason it waits for.
+  final String cause;
+
+  /// Why it waits, each in the machine's order.
+  final List<HeldExplanation> explanations;
+
   /// Constructor taking every field.
   const HeldMessageRead({
     required this.outcome,
@@ -217,6 +252,8 @@ class HeldMessageRead {
     required this.text,
     required this.reason,
     this.direction = '',
+    this.cause = '',
+    this.explanations = const [],
   });
 
   /// Reads one from a reply.
@@ -232,6 +269,8 @@ class HeldMessageRead {
     text: said.text,
     reason: said.reason,
     direction: said.direction,
+    cause: said.cause,
+    explanations: [for (final each in said.explanations) HeldExplanation.from(each)],
   );
 
   /// Whether it was there to read.

@@ -9,10 +9,9 @@ import '../../support/expand_list_rows.dart';
 /// Empty words: it previews nothing at all.
 Future<void> theRowOfTheMessageFromPreviews(WidgetTester tester, String task, String words) async {
   await expandListRows(tester);
-  // The preview is read after the row is drawn.
   await World.settle(tester);
   final row = find.byWidgetPredicate(
-    (each) => each is Card && '${each.key}'.contains("held-message ") && '${each.key}'.contains('/$task/'),
+    (each) => '${each.key}'.contains("held-message ") && '${each.key}'.contains('/$task/'),
   );
   final preview = find.descendant(
     of: row,

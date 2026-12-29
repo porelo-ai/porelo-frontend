@@ -6,6 +6,9 @@ import 'package:porelo_block/porelo_block.dart' show BlockSlot;
 import 'package:porelo_frontend/client.dart';
 
 import '../app/agent_sign_in.dart';
+import '../app/held_reason.dart';
+import '../app/shown_text.dart' show lineWhole;
+import '../app/shown_address.dart' show withoutAddressSecrets;
 import '../app/builds.dart';
 import '../app/granting.dart';
 import '../app/host_runs.dart';
@@ -515,8 +518,18 @@ extension on _AttentionViewState {
         primary = askForHeldMessages(each.machine, attention.fleetOf(each.machine)).unless(reason);
       case AttentionKind.message:
         final each = row.value as ({Machine machine, HeldMessage message});
-        title = HeldMessageRow.headline(each.message);
-        state = each.message.standing;
+        title = attention.messageHeadline(each.machine, each.message);
+        subtitle = attention.messageReason(each.message);
+        state = lineWhole(
+          withoutAddressSecrets(
+            heldMessageChoice(
+              standing: each.message.standing,
+              cause: heldReasonForMessage(each.message).cause,
+              direction: each.message.direction,
+            ).state,
+          ),
+        );
+        primaryKey = ValueKey<String>('read-message ${each.message.task}/${each.message.handle}');
         icon = Icons.mail_outline;
         // A machine reconnecting has no fleet to read the message from: the row opens its details until it answers.
         final fleet = attention.fleetOf(each.machine);
@@ -527,6 +540,7 @@ extension on _AttentionViewState {
               builder: (_) => HeldMessageDialog(
                 fleet: fleet,
                 message: each.message,
+                agents: attention.agentsFor?.call(each.machine) ?? const [],
                 readOnly: resolved,
                 initialRead: row.read,
                 onRead: resolved ? null : (read) => attention.messageRead(each.machine, each.message, read),
@@ -766,8 +780,14 @@ extension on _AttentionViewState {
       leading: row.kind == AttentionKind.tile
           ? _StateMark((row.value as Tile).demand, Theme.of(context).colorScheme)
           : Icon(icon),
-      title: said?.title ?? NeedsYouTitle.of(row.kind, title, row.machine),
-      wrapTitle: row.kind == AttentionKind.forwardMoved,
+      title:
+          said?.title ??
+          NeedsYouTitle.of(
+            row.kind,
+            title,
+            row.kind == AttentionKind.message ? lineWhole(withoutAddressSecrets(row.machine)) : row.machine,
+          ),
+      wrapTitle: row.kind == AttentionKind.forwardMoved || row.kind == AttentionKind.message,
       subtitle: said?.under ?? subtitle,
       // Which limit was reached, and on which machine, stand at its end.
       subtitleMaxLines: endedForMemory ? null : 2,
@@ -1072,6 +1092,7 @@ extension on _AttentionViewState {
           machine: each.machine,
           fleet: fleet,
           message: each.message,
+          agents: attention.agentsFor?.call(each.machine) ?? const [],
           resolved: resolved,
           read: row.read,
           onRead: resolved ? null : (read) => attention.messageRead(each.machine, each.message, read),

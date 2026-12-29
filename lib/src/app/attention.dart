@@ -1,5 +1,7 @@
 import 'homeserver_forwards.dart';
 import 'host_runs.dart';
+import 'held_reason.dart';
+import 'held_message_words.dart';
 
 import 'dart:async';
 
@@ -255,6 +257,27 @@ class Attention extends ChangeNotifier {
     _operations?.addListener(_changed);
     _follow();
   }
+
+  /// The installed agents of the row's own machine, where the frame has read them.
+  List<Agent> Function(Machine machine)? agentsFor;
+
+  /// Shows the rows again once [agentsFor] can name who wrote.
+  void writersNamed() {
+    if (!_disposed) notifyListeners();
+  }
+
+  /// Who wants to write to whom, with only names known on that machine.
+  String messageHeadline(Machine machine, HeldMessage message) => heldMessageWho(
+    message,
+    task: fleetOf(machine)?.tasks.where((each) => each.name == message.task).firstOrNull,
+    agents: agentsFor?.call(machine) ?? const [],
+  );
+
+  /// Why it waits, on the two lines a row has. More than fits is marked, never left out unseen.
+  String messageReason(HeldMessage message) => switch (heldReasonForMessage(message).sentences) {
+    [final first, final second, _, ...] => '$first\n${second.replaceFirst(RegExp(r'\.$'), '')}…',
+    final all => all.join('\n'),
+  };
 
   /// Host setup owned by the frame, including stops before a Machine exists.
   HostRuns? get hostRuns => _hostRuns;

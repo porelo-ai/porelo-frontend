@@ -129,13 +129,16 @@ class ToldDetail extends StatelessWidget {
   );
 }
 
-/// A box for text shown exactly as it is, whose long lines stay whole and are scrolled to.
+/// A box for text shown exactly as it is, whose long lines stay whole and are scrolled to, or go on in the next line.
 class ToldBox extends StatefulWidget {
   /// Constructor taking what it holds.
-  const ToldBox({required this.child, super.key});
+  const ToldBox({required this.child, this.wraps = false, super.key});
 
   /// The text.
   final Widget child;
+
+  /// Whether it is read rather than copied into a file, so that nobody has to scroll for the rest of a sentence.
+  final bool wraps;
 
   @override
   State<ToldBox> createState() => _ToldBoxState();
@@ -153,6 +156,10 @@ class _ToldBoxState extends State<ToldBox> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final said = DefaultTextStyle.merge(
+      style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+      child: widget.child,
+    );
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
@@ -160,20 +167,19 @@ class _ToldBoxState extends State<ToldBox> {
         border: Border.all(color: scheme.outlineVariant),
         borderRadius: BorderRadius.circular(Radii.medium),
       ),
-      child: Scrollbar(
-        controller: _scroll,
-        thumbVisibility: true,
-        child: SingleChildScrollView(
-          controller: _scroll,
-          primary: false,
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.all(Space.normal),
-          child: DefaultTextStyle.merge(
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-            child: widget.child,
-          ),
-        ),
-      ),
+      child: widget.wraps
+          ? Padding(padding: const EdgeInsets.all(Space.normal), child: said)
+          : Scrollbar(
+              controller: _scroll,
+              thumbVisibility: true,
+              child: SingleChildScrollView(
+                controller: _scroll,
+                primary: false,
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.all(Space.normal),
+                child: said,
+              ),
+            ),
     );
   }
 }

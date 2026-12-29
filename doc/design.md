@@ -719,6 +719,31 @@ asked first who the account is; one that is neither root nor in a group that may
 - Leaving asks only about what the person gave (`StartWork.givenByThePerson`), never about what the machine's answers
   filled in.
 
+### Stopped messages
+
+- The dialog names the agent, task, project and peer using the task list and agent inventory of the message's own
+  machine. A task absent from that list keeps its raw name. Personal messages retain their own authorship, and a
+  missing direction makes no claim that a message is outgoing. The dialog shares `ToldPart`, `ToldWarning`,
+  `ToldBox` and `ToldDetail` with the question before a first start, at the same dialog width.
+- The machine says why a message waits: a `cause`, and a list of findings, each with its name, one short sentence and
+  an explanation. The window words none of it and never reads a cause or a finding out of the filter's raw answer. The
+  sentences stand one below the other, an equal one once; without any the window says *Why it waits was not said.*
+  *The full answer of the filter* shows each finding's name and explanation, and *Copy* takes the raw answer.
+- `held_reason.dart` parses the cause without guessing: unrecognized and empty words stay unknown. Its pure
+  presentation function combines cause, standing and direction. A filter refusal always has a red warning and
+  highlights *Keep it refused*. A held message with cause `filter` highlights *Refuse it*: an arrival says
+  *Why the filter stopped it*, and an outgoing message says *The filter warns about it*. Other held messages show
+  the sentence as a plain line and highlight *Release it*. The highlighted answer is filled, stands on the right
+  and receives Enter. The full filter answer, with *Copy*, and the machine record open separately below, both
+  closed initially.
+- Message parts remain whole, selectable, inert text, with invisible characters written out. Reading, leaving,
+  retained reads and decisions keep their existing paths. A delivery failure stays open, saying nothing was sent
+  with the machine's explanation when supplied. Refusing an incoming message tells only this task's agent, and
+  the report says the sender is not told.
+- Under *Needs you*, a message has one *Read it and decide* action, its writer and receiver, and the machine's
+  sentences. A filter refusal or held filter arrival says *Stopped by the filter*; other rows keep their standing.
+  The expanded detail names its machine and task, without previewing the message or repeating the action.
+
 ### Repeating setup
 
 - **A ready server's *Run its setup again*** runs `up` once more in the interface's own run, with the arguments its

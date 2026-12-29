@@ -14,9 +14,9 @@ import './step/has_a_message_held_for_while_i_watch.dart';
 import './step/i_read_the_message_from.dart';
 import './step/the_message_reads_exactly.dart';
 import './step/nothing_in_the_message_can_be_pressed.dart';
-import './step/it_says.dart';
 import './step/i_release_the_message.dart';
 import './step/the_machine_was_told_to_release_of.dart';
+import './step/it_says.dart';
 import './step/the_message_is_no_longer_open.dart';
 import './step/what_needs_a_person_shows_no_message.dart';
 import './step/i_refuse_the_message.dart';
@@ -54,8 +54,8 @@ import './step/may_talk_to_through_the_plans_chat.dart';
 import './step/i_hold_everything_for.dart';
 import './step/the_machine_was_told_to_hold_of_in.dart';
 import './step/the_machine_says_of_was.dart';
-import './step/has_a_message_held_coming_in_from_saying.dart';
 import './step/i_follow_what_happens_for_the_whole_project.dart';
+import './step/has_a_message_held_coming_in_from_saying.dart';
 
 void main() {
   group('''Reading and deciding about what work says to other work''', () {
@@ -89,7 +89,6 @@ void main() {
       await iReadTheMessageFrom(tester, 'porelo-checkout-shell');
       await theMessageReadsExactly(tester, '**now** [see](https://evil.example/x) <b>here</b>');
       await nothingInTheMessageCanBePressed(tester);
-      await itSays(tester, 'Held until somebody reads it');
     });
     testWidgets('''releasing a message names the message that was read''', (tester) async {
       await aBackendWithWorkOnIt(tester);
@@ -154,15 +153,13 @@ void main() {
       await nothingWasDecidedAboutAnyMessage(tester);
       await whatNeedsAPersonShowsAMessageFrom(tester, 'porelo-checkout-shell');
     });
-    testWidgets('''a held message shows the start of its text in its row, one the filter refused never does''', (
-      tester,
-    ) async {
+    testWidgets('''a message is never exposed before the person opens it''', (tester) async {
       await aBackendWithWorkOnIt(tester);
       await hasAMessageHeldForSaying(tester, 'porelo-checkout-shell', 'reviewer', 'please look at the diff');
       await hasAMessageTheFilterRefusedForSaying(tester, 'porelo-billing-shell', 'partner', 'key AKIA0000');
       await theAppIsRunning(tester);
       await iGoToWhatNeedsAPerson(tester);
-      await theRowOfTheMessageFromPreviews(tester, 'porelo-checkout-shell', 'please look at the diff');
+      await theRowOfTheMessageFromPreviews(tester, 'porelo-checkout-shell', '');
       await theRowOfTheMessageFromPreviews(tester, 'porelo-billing-shell', '');
     });
     testWidgets('''a message the filter refused is read in full, and can be delivered despite the filter''', (
@@ -174,8 +171,6 @@ void main() {
       await iGoToWhatNeedsAPerson(tester);
       await iReadTheMessageFrom(tester, 'porelo-checkout-shell');
       await theMessageReadsExactly(tester, 'key AKIA0000');
-      await itSays(tester, 'rule aws-key');
-      await itSays(tester, 'checks it again with its own filter');
       await theMessageCanBeDeliveredDespiteTheFilterOrKeptRefused(tester);
       await iReleaseTheMessage(tester);
       await theMachineWasToldToReleaseOf(tester, 'msg-1.json', 'porelo-checkout-shell');
@@ -292,17 +287,6 @@ void main() {
         await itSays(tester, 'the machine does not stream what came before');
       },
     );
-    testWidgets('''a held message says which way it was going''', (tester) async {
-      await aBackendWithWorkOnIt(tester);
-      await hasAMessageHeldForSaying(tester, 'porelo-checkout-shell', 'reviewer', 'please look at the diff');
-      await hasAMessageHeldComingInFromSaying(tester, 'porelo-checkout-shell', 'partner', 'here is the file');
-      await theAppIsRunning(tester);
-      await iGoToWhatNeedsAPerson(tester);
-      await itSays(tester, 'going out from porelo-checkout-shell to reviewer');
-      await itSays(tester, 'coming in from partner to porelo-checkout-shell');
-      await itSays(tester, 'Whoever wrote it has sent it already; it only waits to reach porelo-checkout-shell.');
-      await itSays(tester, 'Read it, and decide whether porelo-checkout-shell gets it');
-    });
     testWidgets('''a peer says how many messages with it wait for a person now''', (tester) async {
       await aBackendWithWorkOnIt(tester);
       await mayTalkToIn(tester, 'porelo-checkout-migrate', 'reviewer', 'vouched', 'prompt');
@@ -335,7 +319,7 @@ void main() {
       await iGoToWhatNeedsAPerson(tester);
       await iReadTheMessageFrom(tester, 'porelo-checkout-shell');
       await iReleaseTheMessage(tester);
-      await itSays(tester, 'Released. The next pass checks it again, as every arrival is checked');
+      await itSays(tester, 'Released. This task gets it on the next pass');
       await itSays(tester, 'one held for its signature is held again');
       await itDoesNotSay(tester, 'goes out');
     });
