@@ -1475,6 +1475,8 @@ abstract final class PressWords {
     'start-refused-late',
     'start-result',
     'start-setting',
+    'start-settings-more',
+    'start-settings-names',
     'start-show-output',
     'start-sign-in',
     'start-source',

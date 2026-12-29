@@ -956,14 +956,15 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// Whether an allowance is on its way to the machine, so that it is not sent twice.
   bool allowing = false;
 
-  /// Allows what the repository's `porelo.yml` sets, exactly as shown, then asks again whether work can start.
-  Future<void> allowTheSettings() async {
-    final shown = readiness;
+  /// Allows what the repository's `porelo.yml` sets, exactly as in the answer [shown] to the person - one that arrived
+  /// since may ask for something else - then asks again whether work can start.
+  Future<void> allowTheSettings(Readiness shown) async {
     final repository = this.repository;
     final machine = _machine;
-    if (allowing || shown == null || shown.outcome != StartOutcome.settingsNotAllowed) return;
+    if (allowing) return;
     if (shown.settingsHash.isEmpty || repository == null || machine == null) return;
     allowing = true;
+    _settingsAnswered = shown;
     problem = null;
     notifyListeners();
     final opening = _opening;
@@ -978,14 +979,35 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     } on DaemonRefusal catch (refusal) {
       if (opening != _opening) return;
       problem = _refused(refusal, "allowing $repository's settings");
+    } on Disconnected catch (lost) {
+      if (opening != _opening) return;
+      problem = lostContact(lost);
     } finally {
-      allowing = false;
+      if (opening == _opening) {
+        readiness = null;
+        notifyListeners();
+        try {
+          await _askWhetherItCanStart(machine);
+        } finally {
+          if (opening == _opening) {
+            allowing = false;
+            _settingsAnswered = null;
+            notifyListeners();
+          }
+        }
+      }
     }
-    if (opening != _opening) return;
-    readiness = null;
-    notifyListeners();
-    await _askWhetherItCanStart(machine);
   }
+
+  /// The machine's answer that asks to allow a repository's settings, or null where it asks nothing of them. It stays
+  /// until the machine has answered anew after an allowance, so that the question does not go and come back.
+  Readiness? get settingsQuestion => switch (readiness) {
+    final answer? when answer.outcome == StartOutcome.settingsNotAllowed && answer.settingsToAllow.isNotEmpty => answer,
+    null => _settingsAnswered,
+    _ => null,
+  };
+
+  Readiness? _settingsAnswered;
 
   /// Whether the agent list is being read.
   bool busy = false;
@@ -1691,6 +1713,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// about another project, or one this machine is too old to give, is worse than none.
   void _forgetReadiness() {
     _opening++;
+    allowing = false;
+    _settingsAnswered = null;
     _agentIsGone = false;
     givenByThePerson = false;
     _askProblem = null;

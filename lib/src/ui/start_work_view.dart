@@ -27,6 +27,7 @@ import 'missing_credentials_view.dart';
 import 'sign_in_panel.dart';
 import 'start_parts.dart';
 import 'start_review_view.dart';
+import 'start_settings_view.dart';
 import 'start_place_view.dart';
 import 'start_sources_view.dart';
 import 'wizard.dart';
@@ -299,6 +300,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     }
     _subtrees.dispose();
     _sources?.dispose();
+    _goBackTo.dispose();
     super.dispose();
   }
 
@@ -332,6 +334,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     builder: (context, _) {
       final starting = widget.starting;
       final place = widget.place;
+      final settings = starting.settingsQuestion;
       return Wizard(
         title: 'Start work',
         titleAt: (step) => switch (starting.startsIn) {
@@ -349,6 +352,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
         action: 'Start it',
         actionKey: const Key('start-go'),
         start: _start,
+        goBackTo: _goBackTo,
         steps: <WizardStep>[
           WizardStep(
             title: 'Machine & project',
@@ -380,16 +384,31 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             ),
           WizardStep(
             title: 'The task',
-            next: _moreOptions ? 'More options' : 'Check and start',
-            mayBeLast: _moreOptions,
+            next: settings != null
+                ? 'Next: the settings'
+                : _moreOptions
+                ? 'More options'
+                : 'Check and start',
+            mayBeLast: _moreOptions && settings == null,
             words: '',
             // With a credential given, what the machine holds may be that one: its step stays within reach to take it
             // back, and holds the start itself.
-            check: () => starting.credentials.isEmpty ? _taskProblem : starting.givenProblem,
+            // Settings to allow hold their own step.
+            check: () => starting.credentials.isEmpty && settings == null ? _taskProblem : starting.givenProblem,
             summary: () => const <String>[],
             panel: (context) => _onLightFields(context, _taskPanel),
             foot: (context) => _onLightFields(context, _taskMessages),
           ),
+          if (settings != null)
+            WizardStep(
+              title: 'Settings',
+              words: '',
+              next: _moreOptions ? 'More options' : 'Check and start',
+              saysWhyItself: true,
+              check: () => settings.whatToDo,
+              summary: () => const <String>[],
+              panel: (context) => StartSettingsStep(starting: starting, onAnswered: _settingsAnswered),
+            ),
           if (_moreOptions)
             WizardStep(
               title: 'More options',
@@ -403,6 +422,17 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       );
     },
   );
+
+  /// Leads back to the task where the machine, once the settings were answered, names something else in the way: only
+  /// that step says it.
+  void _settingsAnswered() {
+    final starting = widget.starting;
+    if (!mounted || starting.settingsQuestion != null || _taskProblem == null) return;
+    _goBackTo.value = starting.withoutAGate ? 1 : 2;
+    _goBackTo.value = null;
+  }
+
+  final _goBackTo = ValueNotifier<int?>(null);
 
   /// Whether the step of more options is there: a review is given no credential beyond its own, and talks in no chat.
   bool get _moreOptions =>
@@ -631,20 +661,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        if (starting.problem != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: Space.normal),
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(Space.normal),
-              decoration: BoxDecoration(
-                border: Border.all(color: Theme.of(context).colorScheme.outlineVariant, width: Sizes.divider),
-                color: Theme.of(context).colorScheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(Radii.small),
-              ),
-              child: Text(starting.problem!, key: const Key('start-problem')),
-            ),
-          ),
+        if (starting.problem != null) StartProblem(starting.problem!),
         if (starting.mayAskWhetherAgain)
           Padding(
             padding: const EdgeInsets.only(bottom: Space.normal),
@@ -677,6 +694,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             !(starting.signIn.served == true && starting.signIn.heldByCanStart) &&
             !starting.readinessIsAboutTheName &&
             !starting.readinessIsAboutTheRepository &&
+            // Asked in a step of its own.
+            starting.settingsQuestion == null &&
             // Said under the choice.
             !starting.reviewCannotBeOnline &&
             // Said on the first step, on the row of each directory.
@@ -1466,13 +1485,6 @@ class _NotReady extends StatelessWidget {
   final Future<void> Function()? onOpenWithThisDevice;
   final Future<void> Function()? onFixInATerminal;
 
-  /// One setting to allow, in the machine's words: where, what it was, and what it is to be.
-  static String _settingWords(SettingToAllow setting) => switch (setting) {
-    SettingToAllow(removed: true, :final key, :final was) => '$key  removed${was.isEmpty ? '' : ' (was $was)'}',
-    SettingToAllow(:final key, :final value, was: '') => '$key  $value  (new)',
-    SettingToAllow(:final key, :final value, :final was) => '$key  $value  (was $was)',
-  };
-
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -1580,24 +1592,6 @@ class _NotReady extends StatelessWidget {
                 'compare one with what the machine publishes, and trust it at the machine.',
                 style: Theme.of(context).textTheme.bodySmall,
               ),
-          ],
-          // In default the person allows what the repository's porelo.yml sets: only what changed, and exactly that.
-          if (answer.outcome == StartOutcome.settingsNotAllowed && answer.settingsToAllow.isNotEmpty) ...<Widget>[
-            const SizedBox(height: Space.small),
-            for (final each in answer.settingsToAllow)
-              SelectableText(
-                _settingWords(each),
-                key: ValueKey<String>('start-setting ${each.key}'),
-                style: const TextStyle(fontFamily: 'monospace'),
-              ),
-            if (answer.settingsHash.isNotEmpty) ...<Widget>[
-              const SizedBox(height: Space.small),
-              FilledButton(
-                key: const Key('start-allow-settings'),
-                onPressed: starting.allowing ? null : () => starting.allowTheSettings(),
-                child: const Text('Allow these settings on this machine, and ask again'),
-              ),
-            ],
           ],
           // The one way a locked vault opens from here: a device enrolled there, never a passphrase.
           if (onOpenWithThisDevice != null && answer.outcome.name == 'VAULT_LOCKED') ...<Widget>[

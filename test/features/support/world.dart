@@ -711,11 +711,15 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
   /// The wait asked last, which the scenario ends: nothing here is on a clock.
   StreamController<SignInWaited>? signInWait;
 
+  /// Holds every `AgentSignIns` until the scenario completes it; null while it answers at once.
+  Completer<void>? signInsHeld;
+
   @override
   Future<List<AgentSignIn>> agentSignIns() async {
     _mustOffer(PoreloFunction.agents, 'AgentSignIns');
     if (!signsIn) throw const FeatureNotSupported('AgentSignIns');
     signInsAsked++;
+    if (signInsHeld case final held?) await held.future;
     if (signInsFail case final failure?) throw failure;
     return <AgentSignIn>[
       for (final each in theAgentsItHas) signInOf[each.name] ?? AgentSignIn(agent: each.name, state: 'SIGNED_IN'),

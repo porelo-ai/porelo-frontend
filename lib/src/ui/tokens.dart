@@ -553,6 +553,12 @@ abstract final class Sizes {
   /// An icon inside a row.
   static const rowIcon = 18.0;
 
+  /// The icon and the arrow of a line that unfolds what stands below it.
+  static const foldIcon = 20.0;
+
+  /// Where what such a line unfolds begins, under its title.
+  static const foldStart = foldIcon + Space.small;
+
   /// Where the details of a credential begin: under its name, past its mark.
   static const detailsStart = rowIcon + 2 * Space.small;
 

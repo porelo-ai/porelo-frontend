@@ -144,7 +144,7 @@ void main() {
     expect(starting.readiness?.settingsToAllow.map((each) => each.key), <String>['egress.domains', 'limits.memory']);
     expect(starting.ready, isFalse, reason: 'nothing starts before the settings are allowed');
 
-    await starting.allowTheSettings();
+    await starting.allowTheSettings(starting.readiness!);
 
     expect(machine.settingsAllowedAsked, <(String, String)>[('x', 'h1')]);
     expect(starting.ready, isTrue, reason: 'the machine answered READY after the allowance');
@@ -269,6 +269,25 @@ void main() {
     );
   });
 
+  // Harm: content allowed that arrived after what the person read and pressed the button for.
+  test('an answer that arrives after the one shown is not allowed in its place', () async {
+    final machine = _SettingsToAllow();
+    final starting = StartWork();
+    addTearDown(starting.dispose);
+    await starting.open(machine, machine.theProjectsItHas.first, repository: 'x');
+    final shown = starting.readiness!;
+    machine
+      ..setting = const SettingToAllow(key: 'egress.domains', value: 'elsewhere.example.org')
+      ..hash = 'h2';
+    await starting.askAgain();
+    expect(starting.readiness?.settingsHash, 'h2');
+
+    await starting.allowTheSettings(shown);
+
+    expect(machine.settingsAllowedAsked, <(String, String)>[('x', 'h1')]);
+    expect(machine.allowedHash, isEmpty);
+  });
+
   // Harm: an allowance taken for a file that changed after it was shown.
   test('settings that changed after they were shown are not allowed, and the new ones are shown', () async {
     final machine = _SettingsToAllow();
@@ -284,7 +303,7 @@ void main() {
       ..setting = const SettingToAllow(key: 'egress.domains', value: 'elsewhere.example.org')
       ..hash = 'h2';
 
-    await starting.allowTheSettings();
+    await starting.allowTheSettings(starting.readiness!);
 
     expect(machine.settingsAllowedAsked, <(String, String)>[('x', 'h1')]);
     expect(machine.allowedHash, isEmpty);

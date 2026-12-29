@@ -265,6 +265,7 @@ class _WizardState extends State<Wizard> {
   @override
   void didUpdateWidget(Wizard oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _index = _where(oldWidget.steps);
     if (oldWidget.changes != widget.changes) {
       oldWidget.changes?.removeListener(_changed);
       widget.changes?.addListener(_changed);
@@ -276,6 +277,16 @@ class _WizardState extends State<Wizard> {
     widget.changes?.removeListener(_changed);
     widget.goBackTo?.removeListener(_goBack);
     super.dispose();
+  }
+
+  /// Where the step shown stands now that questions may have come or gone before it. One that went itself leaves the
+  /// next in its place.
+  int _where(List<WizardStep> before) {
+    if (_index >= before.length) return _index + widget.steps.length - before.length;
+    final title = before[_index].title;
+    if (_index < widget.steps.length && widget.steps[_index].title == title) return _index;
+    final at = widget.steps.indexWhere((each) => each.title == title);
+    return at < 0 ? _index : at;
   }
 
   void _changed() {
@@ -801,19 +812,26 @@ class WizardFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     final said = this.said;
     final at = this.at;
+    // A low window keeps its room for the fields, not for the space around them.
+    final low = marksSteps && MediaQuery.sizeOf(context).height < Sizes.startWizardHeight;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) onLeave();
       },
       child: AlertDialog(
-        insetPadding: const EdgeInsets.all(Space.wide),
+        insetPadding: EdgeInsets.symmetric(horizontal: Space.wide, vertical: low ? Space.small : Space.wide),
         // One height for every step, or each answer that arrives would move what the person is about to click.
         constraints: marksSteps ? const BoxConstraints(maxHeight: Sizes.startWizardHeight) : null,
         title: title,
         // The scrollbar stands in the dialog's margin, so that what scrolls ends flush with the steps and the buttons.
         contentPadding: marksSteps
-            ? const EdgeInsets.fromLTRB(Space.loose, Space.wide, Space.loose - Space.normal, Space.loose)
+            ? EdgeInsets.fromLTRB(
+                Space.loose,
+                low ? Space.small : Space.wide,
+                Space.loose - Space.normal,
+                low ? 0 : Space.loose,
+              )
             : null,
         content: SizedBox(
           width: marksSteps ? width + Space.normal : width,

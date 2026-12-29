@@ -24,6 +24,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- When a repository's `porelo.yml` sets something this machine has not allowed yet, *New work* asks in a step of its own, *Settings*, after *The task*: by subject, in plain words, with the button in sight and the settings as the file names them one click away. Once the machine allows them, the step is gone. In a low window *The task* needs less room around its fields.
 - A message that waits for you says in plain words who wants to write to whom and why it waits, and what each answer does. Where the filter found something, each finding stands in a red warning at the top, and refusing is the highlighted answer and the one Enter gives. The filter's whole answer and what the machine recorded open below.
 - The window log records how long each organization command took and how it ended, without addresses or values.
 - Missing repository rows say when they are being gotten and show a failed getting beside the row that asked for it.
