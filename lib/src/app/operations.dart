@@ -993,7 +993,7 @@ class Operations extends ChangeNotifier {
         error is OperationFailed && error.exitCode == 69 && error.reason == null && operation.steps.isNotEmpty
             ? ''
             : startsWork && error is OperationFailed
-            ? error.said(output: 'below')
+            ? error.words(output: 'below')
             : startRefusalWords(error, machine: machine.isEmpty ? 'the machine' : machine),
       ),
       onDone: () {

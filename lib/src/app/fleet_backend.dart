@@ -2254,7 +2254,7 @@ class OperationFailed implements Exception {
   bool get nothingRan => exitCode == 69;
 
   /// What it says to a person, with where the [output] stands on the page that says it.
-  String said({String output = 'above'}) => notCertified
+  String words({String output = 'above'}) => notCertified
       ? 'It was not certified, so no agent ran. What to do is in the output $output.'
       : switch ((startReasonWords(reason, ofAReview: ofAReview), exitCode)) {
           (final cause?, _) => '$cause (exit code $exitCode). What it said is in the output $output.',
@@ -2274,7 +2274,7 @@ class OperationFailed implements Exception {
         };
 
   @override
-  String toString() => said();
+  String toString() => words();
 }
 
 /// What one start has done about being certified.
