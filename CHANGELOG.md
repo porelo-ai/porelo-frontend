@@ -422,6 +422,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- *Which server do I need?* on *My machines* asks for the people, agents, builds and VMs a server is for, what you build and whether it runs Forgejo, and shows at once the CPUs, memory and disk to rent, the kind of server and why.
 - *Hide addresses* in the Options menu covers the addresses of your servers and every SSH key and fingerprint with plain blocks, in every page and dialog and while you type them, and leaves them out of the desktop's notifications, so that you can record the window. What you copy stays the real text. The built-in terminals are not covered.
 - *Health* cleans up what earlier projects and tasks left on a machine: *Clean up…* shows first what would go and what stays, and removes it only after your yes.
 - On Windows, the planner's page works for a connected host, over ssh connections of its own. Some connections wait ready for each service, so a press need not wait for a login. *Connections held ready* in the Options menu sets how many wait for each service, from 0 to 4; a change holds at once.

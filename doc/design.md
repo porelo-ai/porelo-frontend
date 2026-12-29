@@ -779,6 +779,19 @@ organization's host adds its own signal, waits and menu entries to the same page
 Stopping everything on every machine stands once, in the title bar, at every width; stopping everything on one machine
 stands once, on that machine's page.
 
+### Which server to rent
+
+*Which server do I need?* follows the rule of porelo-host's page *Which server for what*. The rule is
+`lib/src/app/server_advisor.dart`, which draws nothing; `test/fixtures/server-advisor-examples.json` holds that page's
+worked examples, and a test holds the rule to each of them.
+
+- A size carries the work when its CPUs, memory and disk are enough and each person's share of the memory is, as
+  `porelo-host up` divides it evenly among the people, with one share more for all VMs.
+- `BuildKind` holds the memory counted for each kind of build. One that was not measured counts as Java, and the page says
+  so.
+- Where the next smaller size lacks something other than memory, the page names it.
+- The page names no provider and no price, and asks no machine.
+
 ### A restarted host
 
 A host that says a hold of kind `restart` stands after its restart (`doc/Backend-API.md`, *A restarted host's held starts*)

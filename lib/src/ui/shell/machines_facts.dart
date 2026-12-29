@@ -7,10 +7,12 @@ import '../../app/host_runs.dart';
 import '../../app/machines.dart';
 import '../facts_page.dart';
 import '../machines_page.dart';
+import '../server_advisor_page.dart';
 import '../shell_services.dart';
 
-/// The facts of *My machines*: how many there are, how many answer, and the work that waits.
-class MachinesFacts extends StatelessWidget {
+/// The facts of *My machines*: how many there are, how many answer, and the work that waits; or, once asked, which
+/// server the person needs.
+class MachinesFacts extends StatefulWidget {
   /// The facts page of the machines in [services], with the commands of the frame in [commands].
   const MachinesFacts({
     required this.services,
@@ -37,7 +39,16 @@ class MachinesFacts extends StatelessWidget {
   final bool inOrganization;
 
   @override
+  State<MachinesFacts> createState() => _MachinesFactsState();
+}
+
+class _MachinesFactsState extends State<MachinesFacts> {
+  bool _advising = false;
+
+  @override
   Widget build(BuildContext context) {
+    if (_advising) return ServerAdvisorPage(onBack: () => setState(() => _advising = false));
+    final services = widget.services;
     final machines = services.machines;
     final answering = machines.all
         .where((machine) => machines.watching(machine)?.reachability == Reachability.connected)
@@ -52,7 +63,7 @@ class MachinesFacts extends StatelessWidget {
     final notRead = onlyStopped
         ? 'not read while ${silent.map((machine) => machine.name).join(', ')} is stopped'
         : 'not read — no complete answer from the machines';
-    final rows = machinesPageRows(machines, hostRuns);
+    final rows = machinesPageRows(machines, widget.hostRuns);
     return FactsPage(
       title: 'My machines',
       highlight: services.shell.highlight,
@@ -75,16 +86,22 @@ class MachinesFacts extends StatelessWidget {
         (
           label: 'Work',
           value: read
-              ? '${attention.machinesOnce.fold<int>(0, (sum, machine) => sum + (machines.watching(machine)?.tasks.length ?? 0))}'
+              ? '${widget.attention.machinesOnce.fold<int>(0, (sum, machine) => sum + (machines.watching(machine)?.tasks.length ?? 0))}'
               : notRead,
           known: read || onlyStopped,
         ),
-        (label: 'Needs you', value: read ? '${attention.needingSomebody}' : notRead, known: read || onlyStopped),
+        (label: 'Needs you', value: read ? '${widget.attention.needingSomebody}' : notRead, known: read || onlyStopped),
       ],
       commands: [
-        ...commands.where(
-          (command) =>
-              {'machines.add', 'refresh.all'}.contains(command.id) || command.id == 'host.prepare' && !inOrganization,
+        ...widget.commands.where((command) => command.id == 'machines.add'),
+        Command(
+          id: 'server-advisor-open',
+          label: 'Which server do I need?',
+          group: 'Machines',
+          run: () => setState(() => _advising = true),
+        ),
+        ...widget.commands.where(
+          (command) => command.id == 'refresh.all' || command.id == 'host.prepare' && !widget.inOrganization,
         ),
       ],
       primary: 'machines.add',

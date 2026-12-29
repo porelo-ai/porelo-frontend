@@ -571,6 +571,12 @@ abstract final class Sizes {
   /// The body of the wizard that starts work: a repository's row keeps its branch beside its name.
   static const startWizard = 716.0;
 
+  /// The page that says which server to rent, as wide as the wizard that starts work.
+  static const serverAdvisor = startWizard;
+
+  /// The number a counter shows between its buttons, wide enough for three digits.
+  static const counterNumber = 44.0;
+
   /// How tall the dialog that starts work stands, in every step and whatever arrives; less where the window is lower.
   static const startWizardHeight = 880.0;
 

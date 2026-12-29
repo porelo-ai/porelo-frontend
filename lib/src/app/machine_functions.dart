@@ -282,6 +282,7 @@ const functionsOfCommands = <String, Set<String>>{
   'log.level.kept': {},
   'log.window': {},
   'machines.add': {},
+  'server-advisor-open': {},
   'operations.file': {},
   'operations.latest': {},
   'operations.show': {},

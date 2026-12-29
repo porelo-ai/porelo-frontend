@@ -58,6 +58,12 @@ The first time a machine answers, you see what it says about itself, as `porelo 
 terminal: each check green, yellow or red, with what to do. Nothing is repaired from here, and the
 machine is added either way.
 
+### Choosing a server to rent
+
+You want to rent a server and do not know which. Press *Which server do I need?* on *My machines* and say how many
+people, agents, builds and VMs it is for, and what you build. The page shows at once the CPUs, memory and disk to look
+for, the kind of server, and why.
+
 ### Working in a project
 
 You want work to run with settings of its own. Under *My projects*, start it in a project of your
