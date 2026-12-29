@@ -229,6 +229,8 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
   /// last read that was checked stays until this read's check answers. Stale, nothing is changed from it.
   void _showKept(int read, ProjectView kept) {
     if (!mounted || read != _reads || !(_view?.stale ?? true)) return;
+    // An unchecked answer with no names must not empty repositories already shown while the check still runs.
+    if ((_view?.repositories.isNotEmpty ?? false) && kept.repositories.isEmpty) return;
     setState(() => _view = kept);
   }
 
@@ -499,7 +501,13 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
     return ProjectPartsSection(
       // A list that was not read has no number.
       title: problem == null ? 'Repositories (${view.repositories.length})' : 'Repositories',
-      notes: [if (problem != null) _Problem(problem, onRetry: () => unawaited(_read()))],
+      notes: [
+        if (problem != null)
+          if (_reading)
+            const Text('Reading the repositories…')
+          else
+            _Problem(problem, onRetry: () => unawaited(_read())),
+      ],
       empty: problem == null ? 'No repositories yet.' : null,
       action: isAdmin
           ? OutlinedButton(

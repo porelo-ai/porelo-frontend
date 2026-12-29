@@ -263,6 +263,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A project says it is reading its repositories until the read ends, then shows any refusal with Try again.
 - *Start work in* a repository of *Default*, and *Work on it in the Default project* on a forge's page, open the start with that repository chosen under *Worked on before*. Before, it opened on another tab with nothing chosen. Where the checkout is gone, it says so.
 - What a project or a repository may reach is shown for an agent the person chooses among those installed; at first the one last worked with there, else the one the project names, else the first installed. Before, a machine with several agents refused the page, which said only *Refused: Failed.* above empty lists. The page says in short parts what the agent itself needs, what the project or repository needs and why, and what the agent asks for and does not get; an address only the repository names is marked in red. The groups of addresses the machine knows and where all this is read from open below. A refusal says the machine's reason, or that the machine could not say which agents are installed, and no list stands beside it.
 - After the consoles of *Running* were shown, the keys work in the list again. Before, the console left behind took every key, so Return in a task's menu and Ctrl+K did nothing.

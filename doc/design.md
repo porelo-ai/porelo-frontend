@@ -790,6 +790,9 @@ asked first who the account is; one that is neither root nor in a group that may
   show` takes two to three seconds. Opened again, it shows the session's last read of the project at once, marked as
   read again, and offers no change while it shows it, since a change carries the revision of the read it was made on;
   a read again that fails keeps the last read and says so.
+- **While repositories are unknown and their read runs**, their section says *Reading the repositories…*, without a
+  refusal or *Try again*. A reason from an earlier read stays hidden until the new read ends without the repositories;
+  then its reason and *Try again* stand there. Repositories already shown stay shown while they are read again.
 
 ### A project on its machine
 

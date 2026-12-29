@@ -78,12 +78,14 @@ final _keptDemo = ProjectView(
 class _KeptFirst extends _HeldReads implements ReadsKeptFirst {
   _KeptFirst(super.view);
 
+  ProjectView keptView = _keptDemo;
+
   @override
   Future<OrganizationView> readKeptFirst(void Function(OrganizationView kept) kept) => read();
 
   @override
   Future<ProjectView> readProjectKeptFirst(String project, void Function(ProjectView kept) kept) {
-    kept(_keptDemo);
+    kept(keptView);
     return readProject(project);
   }
 }
@@ -142,6 +144,87 @@ Future<void> _close(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a running read never empties repository rows already shown from a stale last read', (tester) async {
+    final fixture = _KeptFirst(organizationFor('pat'))
+      ..keptView = const ProjectView(
+        name: 'demo',
+        revision: 'p0',
+        stale: true,
+        repositoriesProblem: 'Its repositories could not be read just now.',
+      )
+      ..held = Completer<void>();
+    final organization = Organization(fixture);
+    addTearDown(organization.dispose);
+    await organization.refresh();
+    organization.rememberProjectRevision(_keptDemo);
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: OrganizationProjectPage(organization: organization, project: 'demo', onBack: () {}),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('demo-old'), findsOneWidget);
+    expect(find.text('Its repositories could not be read just now.'), findsNothing);
+    fixture.held!.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('demo-old'), findsNothing);
+    expect(find.text('demo-docs'), findsOneWidget);
+  });
+
+  for (final stale in [false, true]) {
+    testWidgets('a running repository read is not shown as refused, including a retry: stale=$stale', (tester) async {
+      const why = 'Its repositories could not be read just now.';
+      final unread = ProjectView(name: 'demo', revision: 'p0', stale: stale, repositoriesProblem: why);
+      final fixture = _KeptFirst(organizationFor('pat'))
+        ..keptView = unread
+        ..projects = {'demo': unread}
+        ..held = Completer<void>();
+      final organization = Organization(fixture);
+      addTearDown(organization.dispose);
+      await organization.refresh();
+      if (!stale) organization.rememberProjectRevision(unread);
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: OrganizationProjectPage(organization: organization, project: 'demo', onBack: () {}),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Reading the repositories…'), findsOneWidget);
+      expect(find.text(why), findsNothing);
+      expect(find.byKey(const Key('organization-project-read-again')), findsNothing);
+      fixture.held!.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Reading the repositories…'), findsNothing, reason: 'a failed read has ended');
+      expect(find.text(why), findsOneWidget);
+      final retry = find.byKey(const Key('organization-project-read-again'));
+      expect(retry, findsOneWidget);
+      fixture.held = Completer<void>();
+      await tester.ensureVisible(retry);
+      await tester.tap(retry);
+      await tester.pump();
+      expect(find.text(why), findsNothing, reason: 'the previous refusal belongs to the previous read');
+      expect(find.text('Reading the repositories…'), findsOneWidget);
+      expect(retry, findsNothing);
+      fixture.held!.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(why), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   // Harm: a refusal or an unopened repository is mistaken for a successfully empty project.
   for (final project in [
     const ProjectView(name: 'demo', revision: 'p1', repositoriesProblem: 'Repository read refused.'),
