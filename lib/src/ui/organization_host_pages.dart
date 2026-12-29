@@ -1351,7 +1351,7 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
       if (change.input['host'] == host.name &&
           (change.change == OrganizationChange.addProjectToHost ||
               change.change == OrganizationChange.removeProjectFromHost))
-        OrganizationPendingRow(widget.organization, change),
+        OrganizationPendingRow(widget.organization, change, key: ObjectKey(change)),
   ];
 
   /// The organization's projects on the machine, or of them [only] those named.
@@ -1384,6 +1384,7 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
           (
             words: name,
             child: Column(
+              key: ValueKey('host-project $name'),
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 ItemListRow(
@@ -1406,9 +1407,14 @@ class _OrganizationHostPageState extends State<OrganizationHostPage> {
           ),
       ],
     );
-    return pending.isEmpty
-        ? list
-        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [...pending, list]);
+    // One shape with and without pending rows, so a menu open on a project stays as the last of them ends.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ...pending,
+        KeyedSubtree(key: const ValueKey('host-projects'), child: list),
+      ],
+    );
   }
 
   /// The host's word on a project for its chip: never its raw word where this build knows what it means, and never

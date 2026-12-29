@@ -470,6 +470,8 @@ abstract final class PressWords {
     'host-needs',
     'host-page',
     'host-preparing',
+    'host-project',
+    'host-projects',
     'host-restarted',
     'host-restarted-details',
     'host-restarted-says',

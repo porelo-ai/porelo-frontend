@@ -115,6 +115,28 @@ class _Checking extends FixtureOrganization implements FoundingChecks {
 }
 
 void main() {
+  // Harm: a row added above takes the open menu's row away from it, and what the person came for cannot be pressed.
+  testWidgets('a menu open on a person stays theirs while another is added above', (tester) async {
+    final (fixture, organization, _) = await _pump(tester, 'olive');
+    await _open(tester, _action('revokeCard/pat'));
+    final entry = find.byKey(const ValueKey<String>('organization.revokeCard/pat'));
+    final before = tester.getRect(entry);
+    fixture.view = organizationFor(
+      'olive',
+      persons: [
+        const OrganizationPerson(login: 'aaron', key: 'SHA256:aaron', standing: CardStanding.trusted),
+        ...organizationFor('olive').persons,
+      ],
+    );
+    await organization.refresh();
+    await tester.pumpAndSettle();
+    expect(find.text('aaron'), findsOneWidget);
+    expect(tester.getRect(entry), before);
+    await tester.tapAt(before.center);
+    await tester.pumpAndSettle();
+    expect(find.text("Revoke pat's card?"), findsOneWidget);
+  });
+
   // Harm: the organization cannot be found, or the rail's place of a page that is one of its own is lost.
   // Harm: a person presses Refresh and goes on reading an organization that has moved on, a card filed or a
   // project added elsewhere, until some later write of theirs is refused.

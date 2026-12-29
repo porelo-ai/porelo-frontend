@@ -10,6 +10,7 @@ import 'package:porelo_frontend/src/app/host_progress.dart';
 import 'package:porelo_frontend/src/app/links.dart';
 import 'package:porelo_frontend/src/app/machine_page.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
+import 'package:porelo_frontend/src/ui/organization_dialogs.dart' show OrganizationPendingRow;
 import 'package:porelo_frontend/src/ui/organization_host_pages.dart';
 import 'package:porelo_frontend/src/ui/placing_project_dialog.dart' show GiveHostToken;
 import 'package:porelo_frontend/src/ui/organization_page.dart';
@@ -1267,6 +1268,48 @@ void main() {
       await pressOrganizationAction(tester, 'giveToken');
       expect(gave, ['build']);
       expect(_action('giveToken'), findsNothing);
+    });
+
+    // Harm: a request ending above takes the open menu away as the person reaches for it.
+    testWidgets('a menu open on a project stays while the last request above it ends', (tester) async {
+      final connections = FixtureConnections(['build'])
+        ..hostProgress = const HostProgress(
+          projects: [HostProjectProgress(project: 'demo', state: 'waiting-for-token')],
+        );
+      final gave = <String>[];
+      final made = await page(
+        tester,
+        'hana',
+        connections: connections,
+        onGiveToken: (host, {atOnce = false}) async {
+          gave.add(host);
+          return null;
+        },
+      );
+      final asked = Completer<void>();
+      made.source.holdWrites = asked.future;
+      final organization = tester.widget<OrganizationHostPage>(find.byType(OrganizationHostPage)).organization;
+      final ended = organization.write(OrganizationChange.addProjectToHost, {
+        'host': 'build',
+        'project': 'other',
+      }, provisional: true);
+      await tester.pump();
+      expect(find.byType(OrganizationPendingRow), findsOneWidget);
+      final button = find.byTooltip('What can be done with demo');
+      await tester.ensureVisible(button);
+      await tester.pump();
+      await tester.tap(button);
+      await tester.pump(const Duration(milliseconds: 300));
+      final entry = find.byType(MenuItemButton);
+      expect(entry, findsOneWidget);
+      asked.complete();
+      await ended;
+      await tester.pumpAndSettle();
+      expect(find.byType(OrganizationPendingRow), findsNothing);
+      expect(entry, findsOneWidget);
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(gave, ['build']);
     });
 
     /// Build as hana administers it, carrying her project `web` and, where [api], her project `api` too.

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show DisplayFeature, DisplayFeatureState, DisplayFeatureType;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 
 import '../app/commands.dart';
@@ -85,6 +86,7 @@ class _CommandMenuState extends State<CommandMenu> {
   final _first = FocusNode(debugLabel: 'command menu first entry');
   final _marked = FocusNode(debugLabel: 'command menu marked entry');
   final _submenus = <String, MenuController>{};
+  final _place = _MenuPlace();
   _CommandMenuAreaState? _area;
   String? _openedFor;
 
@@ -132,11 +134,16 @@ class _CommandMenuState extends State<CommandMenu> {
   /// What it opens for is taken after the opening: opening a menu still open closes it first, and that closing
   /// forgets what the open one was for.
   void _openFor({Offset? position, String? marking}) {
+    _place.release();
     _controller.open(position: position);
     setState(() {
       _openedAs = _subject;
       _opened = _visible;
       _marking = marking;
+    });
+    // Held only once the opening is drawn: a row brought into view for it has moved by then.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _controller.isOpen) _place.hold();
     });
   }
 
@@ -178,6 +185,7 @@ class _CommandMenuState extends State<CommandMenu> {
   void _onClose() {
     // A closing that ends after the menu opened again belongs to the menu that was, not to this one.
     if (!mounted || _controller.isOpen) return;
+    _place.release();
     setState(() {
       _openedAs = null;
       _opened = const [];
@@ -269,48 +277,119 @@ class _CommandMenuState extends State<CommandMenu> {
     return MediaQuery(
       data: keptOffTheEdges(MediaQuery.of(context)),
       child: MenuReadOut(
-        child: MenuAnchor(
-          controller: _controller,
-          consumeOutsideTap: true,
-          crossAxisUnconstrained: false,
-          childFocusNode: _button,
-          onOpen: _onOpen,
-          onClose: _onClose,
-          menuChildren: [
-            for (final (name, commands) in commandMenuLayout(_shown()))
-              if (name == null)
-                entry(commands.single, focusNode: firstOf(focusable: freeAtTheOpening(commands.single)))
-              else
-                _submenu(
-                  context,
-                  name,
-                  commands,
-                  controller: _submenus.putIfAbsent(name, MenuController.new),
-                  focusNode: firstOf(focusable: true),
-                  entries: [for (final command in commands) entry(command)],
+        child: _HeldInPlace(
+          place: _place,
+          child: MenuAnchor(
+            controller: _controller,
+            consumeOutsideTap: true,
+            crossAxisUnconstrained: false,
+            childFocusNode: _button,
+            onOpen: _onOpen,
+            onClose: _onClose,
+            menuChildren: [
+              for (final (name, commands) in commandMenuLayout(_shown()))
+                if (name == null)
+                  entry(commands.single, focusNode: firstOf(focusable: freeAtTheOpening(commands.single)))
+                else
+                  _submenu(
+                    context,
+                    name,
+                    commands,
+                    controller: _submenus.putIfAbsent(name, MenuController.new),
+                    focusNode: firstOf(focusable: true),
+                    entries: [for (final command in commands) entry(command)],
+                  ),
+            ],
+            builder: (context, controller, _) => _WithItsRow(
+              place: _place,
+              child: Listener(
+                key: _anchor,
+                onPointerDown: (_) => _byPointer = true,
+                // The press's tap, which opens the menu, runs right after its release; a press that opens nothing
+                // leaves no mark for the keyboard's next opening.
+                onPointerUp: (_) => scheduleMicrotask(() => _byPointer = false),
+                onPointerCancel: (_) => _byPointer = false,
+                // Whoever opened it, the arrows lead from the button into the open menu, never to the page behind it.
+                child: Actions(
+                  actions: {DirectionalFocusIntent: _IntoTheMenu(this)},
+                  child: IconButton(
+                    focusNode: _button,
+                    tooltip: widget.tooltip,
+                    icon: const Icon(Icons.more_vert, size: Sizes.rowIcon),
+                    onPressed: widget.enabled ? _toggle : null,
+                  ),
                 ),
-          ],
-          builder: (context, controller, _) => Listener(
-            key: _anchor,
-            onPointerDown: (_) => _byPointer = true,
-            // The press's tap, which opens the menu, runs right after its release; a press that opens nothing leaves no
-            // mark for the keyboard's next opening.
-            onPointerUp: (_) => scheduleMicrotask(() => _byPointer = false),
-            onPointerCancel: (_) => _byPointer = false,
-            // Whoever opened it, the arrows lead from the button into the open menu, never to the page behind it.
-            child: Actions(
-              actions: {DirectionalFocusIntent: _IntoTheMenu(this)},
-              child: IconButton(
-                focusNode: _button,
-                tooltip: widget.tooltip,
-                icon: const Icon(Icons.more_vert, size: Sizes.rowIcon),
-                onPressed: widget.enabled ? _toggle : null,
               ),
             ),
           ),
         ),
       ),
     );
+  }
+}
+
+/// Where an open menu stays while its row moves.
+///
+/// Flutter measures a menu's place at its button anew in every frame, so a list that sorts itself would take the open
+/// menu along, from under the pointer.
+class _MenuPlace {
+  _RenderHeldInPlace? _measured;
+  Offset? _held;
+
+  /// Keeps the menu where its button is now.
+  void hold() => _held = _measured?.localToGlobal(Offset.zero);
+
+  /// Lets the menu stand at its button again.
+  void release() => _held = null;
+
+  /// How far the button has moved away from the held place, in its own measure.
+  Offset get _back => switch ((_held, _measured)) {
+    (final held?, final measured?) => measured.globalToLocal(held),
+    _ => Offset.zero,
+  };
+}
+
+/// Tells whoever measures [child] the held place; it is drawn and pressed where it is.
+class _HeldInPlace extends SingleChildRenderObjectWidget {
+  const _HeldInPlace({required this.place, super.child});
+
+  final _MenuPlace place;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => place._measured = _RenderHeldInPlace(place);
+}
+
+class _RenderHeldInPlace extends RenderProxyBox {
+  _RenderHeldInPlace(this._place);
+
+  final _MenuPlace _place;
+
+  @override
+  void applyPaintTransform(RenderObject child, Matrix4 transform) {
+    final Offset(:dx, :dy) = _place._back;
+    transform.translateByDouble(dx, dy, 0, 1);
+  }
+}
+
+/// Takes the held place back for the button itself, which moves with its row.
+class _WithItsRow extends SingleChildRenderObjectWidget {
+  const _WithItsRow({required this.place, super.child});
+
+  final _MenuPlace place;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderWithItsRow(place);
+}
+
+class _RenderWithItsRow extends RenderProxyBox {
+  _RenderWithItsRow(this._place);
+
+  final _MenuPlace _place;
+
+  @override
+  void applyPaintTransform(RenderObject child, Matrix4 transform) {
+    final Offset(:dx, :dy) = _place._back;
+    transform.translateByDouble(-dx, -dy, 0, 1);
   }
 }
 

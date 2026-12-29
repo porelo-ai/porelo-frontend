@@ -346,6 +346,7 @@ class OrganizationListSection extends StatelessWidget {
     Widget pending(OrganizationRowChange change) => OrganizationPendingRow(
       organization,
       change,
+      key: _rowKey(change.inList(section.storageId)!.name),
       name: change.inList(section.storageId)!.name,
       onReview: reviewProject == null || change.input['project'] == null
           ? null
@@ -398,13 +399,16 @@ class OrganizationListSection extends StatelessWidget {
             words: row.words,
             child: changes.containsKey(names[index])
                 ? pending(changes[names[index]]!)
-                : _WhileIdle(organization, child: row.child),
+                : _WhileIdle(organization, key: _rowKey(names[index]), child: row.child),
           ),
         for (final name in added) (words: name, child: pending(changes[name]!)),
       ],
     );
   }
 }
+
+/// What a row is known by as its list changes around it, so a menu open on it stays its own.
+Key _rowKey(String name) => ValueKey(('organization row', name));
 
 /// [rows] by name, each with a running or refused change of the list [scope] in its place, and a row for each being
 /// added.
@@ -419,18 +423,21 @@ List<Widget> rowsWithOrganizationChanges(
       if (change.inList(scope) case final target?) target.name: change,
   };
   Widget pending(String name, OrganizationRowChange change) =>
-      OrganizationPendingRow(organization, change, name: name, onReview: onReview);
+      OrganizationPendingRow(organization, change, key: _rowKey(name), name: name, onReview: onReview);
   final names = {for (final row in rows) row.name};
   return [
     for (final (:name, :row) in rows)
-      if (changes[name] case final change?) pending(name, change) else _WhileIdle(organization, child: row),
+      if (changes[name] case final change?)
+        pending(name, change)
+      else
+        _WhileIdle(organization, key: _rowKey(name), child: row),
     for (final MapEntry(key: name, value: change) in changes.entries)
       if (!names.contains(name)) pending(name, change),
   ];
 }
 
 class _WhileIdle extends StatelessWidget {
-  const _WhileIdle(this.organization, {required this.child});
+  const _WhileIdle(this.organization, {required this.child, super.key});
 
   final Organization organization;
   final Widget child;
