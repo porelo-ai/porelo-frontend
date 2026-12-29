@@ -12,7 +12,7 @@ import './step/the_menu_holds.dart';
 import './step/the_menu_does_not_hold.dart';
 
 void main() {
-  group('''a plan's chat opens from its work''', () {
+  group('''a chat opens from the work that talks in it''', () {
     testWidgets('''work in a plan offers its plan's chat''', (tester) async {
       await aBackendWithWorkOnIt(tester);
       await workInHasTheConversation(tester, 'porelo-checkout-planned', 'checkout', 'plan-1');
@@ -20,11 +20,12 @@ void main() {
       await iOpenTheMenuOfTheTile(tester, 'porelo-checkout-planned');
       await theMenuHolds(tester, "Open its plan's chat");
     });
-    testWidgets('''work with a chat of its own offers none''', (tester) async {
+    testWidgets('''work in a chat of another name offers that chat''', (tester) async {
       await aBackendWithWorkOnIt(tester);
       await workInHasTheConversation(tester, 'porelo-checkout-alone', 'checkout', 'talk');
       await theAppIsRunning(tester);
       await iOpenTheMenuOfTheTile(tester, 'porelo-checkout-alone');
+      await theMenuHolds(tester, 'Open chat');
       await theMenuDoesNotHold(tester, "Open its plan's chat");
     });
     testWidgets('''work that stands alone offers none''', (tester) async {
@@ -32,6 +33,7 @@ void main() {
       await theAppIsRunning(tester);
       await iOpenTheMenuOfTheTile(tester, 'porelo-checkout-migrate');
       await theMenuDoesNotHold(tester, "Open its plan's chat");
+      await theMenuDoesNotHold(tester, 'Open chat');
     });
   });
 }

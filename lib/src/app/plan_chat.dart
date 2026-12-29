@@ -32,7 +32,21 @@ class ChatRefused implements Exception {
 typedef AskChatName = Future<String?> Function(Machine machine);
 
 /// Whether [conversation] is the chat of a plan, as the machine names one.
-bool isPlansChat(String? conversation) => conversation != null && conversation.startsWith('plan-');
+bool isPlansChat(String? conversation) => conversation != null && conversation.startsWith(_plans);
+
+const _plans = 'plan-';
+
+final _chatName = RegExp(r'^[a-z][a-z0-9-]*$');
+
+/// Why a person cannot name a task's chat [name], in words, or null where they can.
+String? chatNameProblem(String name) => !_chatName.hasMatch(name)
+    ? 'A chat\'s name starts with a lowercase letter and holds only lowercase letters, digits and "-".'
+    : name.length > 48
+    ? "A chat's name has at most 48 characters."
+    // A task there would read as the plan's own work, and talk in that plan's chat where there is one.
+    : isPlansChat(name)
+    ? 'Names that begin with "$_plans" are the chats of plans. Choose another.'
+    : null;
 
 /// [room] as the machine gave it, where it is a room's alias, `#name:server`, that one part of a link's path can
 /// carry; null for anything else, so nothing the machine says leads Element elsewhere.
@@ -233,11 +247,11 @@ class PlanChats {
     try {
       return await ask();
     } on FeatureNotSupported {
-      throw ChatRefused("${machine.name}'s Porelo cannot open a plan's chat.");
+      throw ChatRefused("${machine.name}'s Porelo cannot open a chat.");
     } on DaemonRefusal catch (refusal) {
       final said = refusal.parameters['message'];
       throw ChatRefused(switch (refusal.name) {
-        'NoRoom' => "${machine.name} does not find this plan's chat.",
+        'NoRoom' => "${machine.name} does not find this chat.",
         'NoTransport' => '${machine.name} has no transport that carries a chat.',
         'HomeserverUnreachable' => "${machine.name}'s homeserver is not reachable: ${said ?? 'it did not say why'}",
         final name => '${machine.name} refused it: ${said ?? name}',

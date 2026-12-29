@@ -1401,6 +1401,8 @@ abstract final class PressWords {
     'start-branch-default',
     'start-branches-count',
     'start-branches-search',
+    'start-chat',
+    'start-chats',
     'start-checkout-folder',
     'start-checkout-name',
     'start-chosen',

@@ -331,6 +331,7 @@ abstract interface class StartsWork {
   /// With [online] this one task's work goes to the central forge at once, without a review.
   /// With [noGate] the task gets an empty folder, no gate and no [repository]. [readOnly] and [allRepositories] name a
   /// task that only reads, which has no gate either and takes no [noGate].
+  /// [conversation] is the chat the task talks in, by name; null for none.
   Stream<StartEvent> startTask({
     String? task,
     String? project,
@@ -351,6 +352,7 @@ abstract interface class StartsWork {
     bool online = false,
     bool readOnly = false,
     bool allRepositories = false,
+    String? conversation,
   });
 
   /// Starts the review of the pull request at [url], open from the checkout at [checkout] on the machine, or runs the
@@ -1125,6 +1127,7 @@ class PoreloBackend
     bool online = false,
     bool readOnly = false,
     bool allRepositories = false,
+    String? conversation,
   }) => _followed(
     () => _opened().start(
       task: task,
@@ -1146,6 +1149,7 @@ class PoreloBackend
       online: online ? true : null,
       readOnly: readOnly ? true : null,
       allRepositories: allRepositories ? true : null,
+      conversation: conversation,
       certify: asksToCertify && !dryRun,
     ),
     project: project,
@@ -2216,6 +2220,7 @@ class OperationFailed implements Exception {
     this.reason,
     this.said = '',
     this.ofAReview = false,
+    this.inANamedChat = false,
   });
 
   /// What the launch returned. Never zero.
@@ -2232,6 +2237,19 @@ class OperationFailed implements Exception {
 
   /// Whether it was to start the review of a pull request.
   final bool ofAReview;
+
+  /// Whether the person named the chat the task was to talk in.
+  final bool inANamedChat;
+
+  /// The same of a start whose chat the person named.
+  OperationFailed ofANamedChat() => OperationFailed(
+    exitCode,
+    notCertified: notCertified,
+    reason: reason,
+    said: said,
+    ofAReview: ofAReview,
+    inANamedChat: true,
+  );
 
   /// Whether there is a log worth offering.
   ///
@@ -2256,7 +2274,7 @@ class OperationFailed implements Exception {
   /// What it says to a person, with where the [output] stands on the page that says it.
   String words({String output = 'above'}) => notCertified
       ? 'It was not certified, so no agent ran. What to do is in the output $output.'
-      : switch ((startReasonWords(reason, ofAReview: ofAReview), exitCode)) {
+      : switch ((startReasonWords(reason, ofAReview: ofAReview, inANamedChat: inANamedChat), exitCode)) {
           (final cause?, _) => '$cause (exit code $exitCode). What it said is in the output $output.',
           (_, final code) => switch (code) {
             // Four bands, not two. Reading every non-zero code as "it failed" throws away the two

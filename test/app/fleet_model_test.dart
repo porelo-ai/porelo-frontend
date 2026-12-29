@@ -62,6 +62,7 @@ class _Wedged implements FleetBackend {
     bool online = false,
     bool readOnly = false,
     bool allRepositories = false,
+    String? conversation,
   }) => const Stream<StartEvent>.empty();
 
   @override
@@ -651,6 +652,7 @@ class _Machine implements FleetBackend {
     bool online = false,
     bool readOnly = false,
     bool allRepositories = false,
+    String? conversation,
   }) => const Stream<StartEvent>.empty();
 
   @override

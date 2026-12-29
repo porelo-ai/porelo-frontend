@@ -221,7 +221,7 @@ void main() {
   // Harm: Element opens at a chat that is not there, and a person reads an empty room as nothing said.
   test('a room refused, unknown or unreachable opens nothing and says why', () async {
     for (final (refusal, words) in [
-      (DaemonRefusal('NoRoom', const {'project': 'demo'}), "does not find this plan's chat"),
+      (DaemonRefusal('NoRoom', const {'project': 'demo'}), 'does not find this chat'),
       (DaemonRefusal('NoTransport', const {'transport': 'matrix'}), 'no transport'),
       (DaemonRefusal('HomeserverUnreachable', const {'message': 'it is asleep'}), 'it is asleep'),
       (DaemonRefusal('ConversationRefused', const {'message': 'not for you'}), 'not for you'),

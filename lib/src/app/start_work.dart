@@ -5,6 +5,7 @@ import 'package:porelo_frontend/client.dart';
 
 import 'agent_sign_in.dart';
 import 'fleet_backend.dart';
+import 'plan_chat.dart' show chatNameProblem;
 import 'quiet_after_dispose.dart';
 import 'shown_address.dart';
 import 'start_refusals.dart' show SignInNeeded, checkoutRefusedWords, reviewClassRefusalWords, startRefusalWords;
@@ -111,6 +112,9 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// Whether the machine's folders and checkouts can be looked through.
   bool get readsFolders => _offers(PoreloFunction.machine);
 
+  /// Whether the task can talk in a chat.
+  bool get offersChats => _offers(PoreloFunction.messaging);
+
   /// Whether the work can be given credentials beyond what its project names.
   bool get givesCredentials => _offers(PoreloFunction.vault);
 
@@ -177,8 +181,10 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   void _goAnotherWay(StartWay chosen, {List<ChosenSource> of = const <ChosenSource>[]}) {
     givenByThePerson = true;
+    final before = startsIn;
     _forgetTheWay();
     way = chosen;
+    _leaveTheChatUnlessIn(before);
     sources = List<ChosenSource>.unmodifiable(of);
     repository = null;
     openedForRepository = null;
@@ -315,6 +321,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     prompt = choices._prompt;
     name = choices._name;
     _named = name.isNotEmpty;
+    chat = choices._chat;
+    _listed = const <Task>[];
     problem = null;
     _forgetTheModel();
     if (choices._modelChosen) {
@@ -1001,8 +1009,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// offered rather than sent and regretted.
   bool get takesAPrompt => mode == Mode.unattended;
 
-  /// Whether there is enough to start with: nothing is left to say of the repository or of the task.
-  bool get ready => repositoryProblem == null && taskProblem == null;
+  /// Whether there is enough to start with: nothing is left to say of the repository, the task or its chat.
+  bool get ready => repositoryProblem == null && taskProblem == null && chatProblem == null;
 
   /// Why the choice of repository holds the start, or null when it does not.
   String? get repositoryProblem => inANewCheckout
@@ -1314,6 +1322,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     prompt = '';
     name = '';
     _named = false;
+    chat = '';
     _taken = const <String>{};
     _listed = const <Task>[];
     problem = null;
@@ -1335,8 +1344,10 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Starts in Default, as [project] lists it now, on [repository], asked from [checkout] where there is one.
   void takeInDefault(Project project, String repository, {CheckoutHere? checkout}) {
+    final before = startsIn;
     this.project = project;
     this.checkout = checkout;
+    _leaveTheChatUnlessIn(before);
     _takeRepository(repository);
   }
 
@@ -1370,6 +1381,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     givenByThePerson = true;
     _machine = null;
     project = null;
+    chat = '';
+    _listed = const <Task>[];
     namesFirst = false;
     repository = null;
     openedForRepository = null;
@@ -1399,12 +1412,15 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// Moves the start to [project]: the repositories are chosen anew, and what does not hang on them stays.
   void moveTo(Project project) {
     givenByThePerson = true;
+    final before = startsIn;
+    if (project.name != this.project?.name) chat = '';
     this.project = project;
     namesFirst = project.name == defaultProject && putsTogether;
     openedForRepository = null;
     repository = null;
     checkout = null;
     _forgetTheWay();
+    _leaveTheChatUnlessIn(before);
     _offerEvery();
     // What the project gives its work anyway cannot be pointed elsewhere.
     credentials = <String, String>{
@@ -1497,6 +1513,40 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     if (machine != null && _localNameProblem == null) unawaited(_askWhetherItCanStart(machine));
   }
 
+  /// The chat the task is to talk in, as the person picked or typed it; empty for none.
+  String chat = '';
+
+  /// Whether the project's tasks take part in no chat, whatever a start names.
+  bool get takesNoChat => startsIn == project?.name && project?.securityClass == 'offline';
+
+  /// The chat the start names, or null for none.
+  String? get chatNamed => chat.isEmpty || takesNoChat || !offersChats || reviewing != null ? null : chat;
+
+  /// Why the chat cannot be the task's, or null.
+  String? get chatProblem => switch (chatNamed) {
+    final name? => chatNameProblem(name),
+    null => null,
+  };
+
+  /// The chats a person can name that tasks of the project on the machine are in, stopped ones too, by name.
+  List<String> get chatsThere => <String>{
+    for (final task in _listed)
+      if (task.project == startsIn)
+        if (task.conversation case final name? when chatNameProblem(name) == null) name,
+  }.toList()..sort();
+
+  /// Takes [name] as the chat's.
+  void talkIn(String name) {
+    givenByThePerson = true;
+    chat = name.trim();
+    notifyListeners();
+  }
+
+  /// Empties the chat where the start is no longer in the project [before]: the same name elsewhere is another chat.
+  void _leaveTheChatUnlessIn(String? before) {
+    if (startsIn != before) chat = '';
+  }
+
   /// Takes what was typed as the thing to ask for.
   void ask(String typed) {
     givenByThePerson = true;
@@ -1580,9 +1630,10 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     final from = checkoutBranch;
     final noGate = withoutAGate;
     final online = _sendsOnline;
+    final chat = chatNamed;
     // Only when there is one: absent, the machine takes the provider's default or the agent's own.
     final model = this.model.isEmpty ? null : this.model;
-    return () => backend.startTask(
+    Stream<StartEvent> start() => backend.startTask(
       task: task,
       project: project,
       agent: agent,
@@ -1597,6 +1648,14 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
       newCheckout: newCheckout,
       noGate: noGate,
       online: online,
+      conversation: chat,
+    );
+    if (chat == null) return start;
+    return () => start().transform(
+      StreamTransformer<StartEvent, StartEvent>.fromHandlers(
+        handleError: (error, stack, sink) =>
+            sink.addError(error is OperationFailed ? error.ofANamedChat() : error, stack),
+      ),
     );
   }
 
@@ -2073,6 +2132,7 @@ class StartChoices {
       _prompt = form.prompt,
       _minutesText = form.minutesText,
       _name = form.name,
+      _chat = form.chat,
       _model = form.model,
       _modelChosen = form._modelChosen,
       _modelFor = form._modelFor,
@@ -2095,6 +2155,7 @@ class StartChoices {
   final String _prompt;
   final String _minutesText;
   final String _name;
+  final String _chat;
   final String _model;
   final bool _modelChosen;
   final String _modelFor;

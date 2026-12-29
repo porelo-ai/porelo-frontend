@@ -360,9 +360,13 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
 
   @override
   Future<List<Task>> tasks() async {
+    if (tasksHeld case final held?) await held.future;
     if (holdsNow != null) _holds.add(holdsNow!);
     return _tasks;
   }
+
+  /// Holds every answer of [tasks] until completed.
+  Completer<void>? tasksHeld;
 
   final _holds = StreamController<HostHolds>.broadcast(sync: true);
 
@@ -613,6 +617,7 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
     bool online = false,
     bool readOnly = false,
     bool allRepositories = false,
+    String? conversation,
   }) {
     if (project != null && !(sources != null && project == defaultProject)) mustBeAProject(project);
     startedSources.add(sources == null ? null : (sources: sources, checkout: newCheckout!));
@@ -624,6 +629,7 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
     if (noGate && (readOnly || allRepositories)) throw StateError('noGate beside a task that only reads');
     startedNoGate.add(noGate);
     startedOnline.add(online);
+    startedInChat.add(conversation);
     startedReading.add((readOnly: readOnly, allRepositories: allRepositories));
     startedModels.add(model);
     starts.add((task: task, project: project, agent: agent, mode: mode, prompt: prompt, repository: repository));
@@ -2982,6 +2988,9 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
   /// Whether each start asked for an online task.
   final List<bool> startedOnline = <bool>[];
 
+  /// The chat each start named; null where it named none.
+  final List<String?> startedInChat = <String?>[];
+
   /// Where Porelo says the online work of [task] from the checkout entered as [repository] goes: onto the branch the
   /// checkout is on, but never onto the default one.
   WorkTarget _centralOf(String? repository, String? task) {
@@ -4986,9 +4995,12 @@ class World {
     readable: false,
   );
 
-  /// Running work in a conversation of its project: a plan's chat where its name begins with `plan-`.
-  static Task aConversingTask(String name, String project, String conversation) => Task.from(
-    said(contract.Task.fromJson, <String, dynamic>{...wire(_task(name, project)), 'conversation': conversation}),
+  /// Work in a conversation of its project: a plan's chat where its name begins with `plan-`.
+  static Task aConversingTask(String name, String project, String conversation, {bool running = true}) => Task.from(
+    said(contract.Task.fromJson, <String, dynamic>{
+      ...wire(_task(name, project, running: running)),
+      'conversation': conversation,
+    }),
   );
 
   /// An attended task of [agent] in [repository], named [task], running or stopped as the machine lists it.

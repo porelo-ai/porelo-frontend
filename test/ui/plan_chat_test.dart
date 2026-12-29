@@ -105,6 +105,21 @@ void main() {
     expect(element.opened, hasLength(2));
   });
 
+  // Harm: work in a chat the person named leads into another room, or nowhere.
+  testWidgets('a chat of another name opens its own room', (tester) async {
+    await prepare(tester);
+    World.backend
+      ..publish([World.aConversingTask('porelo-checkout-talk', 'checkout', 'price-display')])
+      ..roomsOf['checkout/price-display'] = const RoomMembers(room: '#price-display:localhost', members: []);
+    await World.settle(tester);
+    await iChooseFromTheMenuOfTheTile(tester, 'Open chat', 'porelo-checkout-talk');
+    await tester.enterText(find.byKey(const Key('join-person')), 'anna');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('join-it')));
+    await World.settle(tester);
+    expect(element.opened.single.room, '#price-display:localhost');
+  });
+
   // Harm: a chat that did not open says nothing or only half, and the person presses again and again.
   testWidgets('a chat that cannot be opened says why, whole, in a dialog that only closes', (tester) async {
     await prepare(tester);
@@ -153,7 +168,7 @@ void main() {
     World.backend.roomRefusal = DaemonRefusal('NoRoom', const {});
     await ask();
     final said = find.byKey(const Key('chat-refused'));
-    expect(find.descendant(of: said, matching: find.text("$machine does not find this plan's chat.")), findsOneWidget);
+    expect(find.descendant(of: said, matching: find.text('$machine does not find this chat.')), findsOneWidget);
     expect(ended, 1);
     await tester.tap(find.descendant(of: said, matching: find.text('Close')));
     await World.settle(tester);

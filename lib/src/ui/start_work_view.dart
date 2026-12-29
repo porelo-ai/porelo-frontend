@@ -118,6 +118,8 @@ class StartWorkDialog extends StatefulWidget {
 class _StartWorkDialogState extends State<StartWorkDialog> {
   late final TextEditingController _prompt = TextEditingController(text: widget.starting.prompt);
 
+  late final TextEditingController _chat = TextEditingController(text: widget.starting.chat);
+
   late final TextEditingController _minutes = TextEditingController(text: widget.starting.minutesText);
 
   late final TextEditingController _name = TextEditingController(text: widget.starting.name);
@@ -261,6 +263,17 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     return _model;
   }
 
+  /// The chat's field, showing what the form holds: a pick, or a change of the place, says it too.
+  TextEditingController _chatShown(String chat) {
+    if (_chat.text.trim() != chat) {
+      _chat.value = TextEditingValue(
+        text: chat,
+        selection: TextSelection.collapsed(offset: chat.length),
+      );
+    }
+    return _chat;
+  }
+
   /// The minutes field, showing what the model holds: set again under the open dialog, the field says it too.
   TextEditingController _minutesShown(String minutes) {
     if (_minutes.text != minutes) {
@@ -276,6 +289,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
   void dispose() {
     _prompt.dispose();
     _minutes.dispose();
+    _chat.dispose();
     _name.dispose();
     _model.dispose();
     _changes.removeListener(_nameInDefault);
@@ -381,7 +395,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
               title: 'More options',
               next: 'Check and start',
               words: 'Optional. Everything here has a default; you can go on without changing anything.',
-              check: () => starting.credentials.isEmpty ? null : starting.machineProblem,
+              check: () => starting.chatProblem ?? (starting.credentials.isEmpty ? null : starting.machineProblem),
               summary: () => const <String>[],
               panel: (context) => _onLightFields(context, _morePanel),
             ),
@@ -390,8 +404,9 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     },
   );
 
-  /// Whether the step of more options is there: a review is given no credential beyond its own.
-  bool get _moreOptions => widget.starting.givesCredentials && widget.starting.reviewing == null;
+  /// Whether the step of more options is there: a review is given no credential beyond its own, and talks in no chat.
+  bool get _moreOptions =>
+      (widget.starting.givesCredentials || widget.starting.offersChats) && widget.starting.reviewing == null;
 
   /// Every answer, read before the start: where it works, what on, and what it is given besides.
   Widget _review(BuildContext context) {
@@ -417,15 +432,17 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
           if (_moreOptions)
             ReviewedStep(
               answers: <Answer>[
-                (
-                  asked: 'More credentials',
-                  answer: starting.credentials.isEmpty
-                      ? 'None'
-                      : <String>[
-                          for (final given in starting.credentials.entries)
-                            '${saidShown(given.key)} for ${saidShown(given.value)}',
-                        ].join(', '),
-                ),
+                if (starting.offersChats) (asked: 'Chat', answer: starting.chatNamed ?? 'None'),
+                if (starting.givesCredentials)
+                  (
+                    asked: 'More credentials',
+                    answer: starting.credentials.isEmpty
+                        ? 'None'
+                        : <String>[
+                            for (final given in starting.credentials.entries)
+                              '${saidShown(given.key)} for ${saidShown(given.value)}',
+                          ].join(', '),
+                  ),
               ],
             ),
         ],
@@ -873,7 +890,88 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     );
   }
 
-  Widget _morePanel(BuildContext context) => StartCard(child: _MoreCredentials(starting: widget.starting));
+  Widget _morePanel(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    spacing: Space.normal,
+    children: <Widget>[
+      if (widget.starting.offersChats) StartCard(child: _chatField(context)),
+      if (widget.starting.givesCredentials) StartCard(child: _MoreCredentials(starting: widget.starting)),
+    ],
+  );
+
+  Widget _chatField(BuildContext context) {
+    final starting = widget.starting;
+    final theme = Theme.of(context);
+    final locked = starting.takesNoChat;
+    final problem = starting.chatProblem;
+    final there = locked ? const <String>[] : starting.chatsThere;
+    return LabelledField(
+      label: 'Chat',
+      child: LayoutBuilder(
+        builder: (context, room) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            DropDown(
+              width: room.maxWidth,
+              field: (context, toggle, {required open}) => TextField(
+                key: const Key('start-chat'),
+                controller: _chatShown(starting.chat),
+                enabled: !locked,
+                decoration: InputDecoration(
+                  border: const OutlineInputBorder(),
+                  errorMaxLines: 3,
+                  errorText: problem,
+                  suffixIcon: there.isEmpty
+                      ? null
+                      : IconButton(
+                          key: const Key('start-chats'),
+                          tooltip: 'Choose a chat',
+                          icon: Icon(open ? Icons.arrow_drop_up : Icons.arrow_drop_down),
+                          onPressed: toggle,
+                        ),
+                ),
+                onChanged: starting.talkIn,
+              ),
+              list: (context, close) => ListView(
+                shrinkWrap: true,
+                padding: EdgeInsets.zero,
+                children: <Widget>[
+                  for (final each in there)
+                    ListTile(
+                      key: ValueKey<String>('start-chat $each'),
+                      dense: true,
+                      selected: each == starting.chat,
+                      selectedColor: theme.colorScheme.onSurface,
+                      selectedTileColor: theme.colorScheme.primaryContainer.withValues(alpha: Opacities.chosenRow),
+                      title: Text(each),
+                      onTap: () {
+                        close();
+                        starting.talkIn(each);
+                      },
+                    ),
+                ],
+              ),
+            ),
+            if (problem == null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Space.fieldGroup, Space.tight, Space.fieldGroup, 0),
+                child: Text(
+                  locked
+                      ? 'This project is offline: its tasks take part in no chat.'
+                      : 'Tasks of this project on this machine that are started with the same name talk in one chat. '
+                            'Left empty, the task works on its own.',
+                  style: theme.textTheme.bodySmall!.copyWith(
+                    color: locked ? theme.disabledColor : theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Copies what the agent already holds on the machine into the vault there, by the machine's own command.

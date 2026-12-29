@@ -248,6 +248,7 @@ class TasksApi {
     List<ChosenSource>? sources,
     NewCheckout? checkout,
     bool? online,
+    String? conversation,
   }) async* {
     _onlyWholeSources(sources, checkout, repository ?? from);
     // Only what the caller named is sent, so the backend's own defaults stay the only defaults.
@@ -293,6 +294,7 @@ class TasksApi {
         projectServices: projectServices,
         sources: sources?.map((each) => each.toWire()).toList(),
         checkout: checkout?.toWire(),
+        conversation: conversation,
         // Only a help to find the task again.
         callerKey: callerKey,
       ).toJson(),

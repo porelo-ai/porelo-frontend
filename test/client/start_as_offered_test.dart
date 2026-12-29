@@ -48,6 +48,15 @@ void main() {
     expect(asked, hasLength(3));
   });
 
+  // Harm: the window shows a chat, and the machine starts a task that talks in none.
+  test('a chat that was named reaches the machine, and without one nothing is said of any', () async {
+    final every = await on(null);
+    await every.startTask(project: 'checkout', conversation: 'price-display').toList();
+    await every.startTask(project: 'checkout').toList();
+    expect(asked.first['conversation'], 'price-display');
+    expect(asked.last, isNot(contains('conversation')));
+  });
+
   test('where everything is offered it is sent as before, and no start says noGate', () async {
     final every = await on(null);
     await every.startTask(project: 'checkout', repository: 'one', from: 'main').toList();

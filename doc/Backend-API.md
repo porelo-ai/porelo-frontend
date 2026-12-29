@@ -818,7 +818,9 @@ Worth knowing before designing around them:
 ### Conversations
 
 - **`Task.conversation` names the conversation a task is in**, inside its project; absent for a task in none. A plan's is
-  `plan-<uuid>`.
+  `plan-<uuid>`. `Start` takes it as `conversation`, sent only where the person named one, and refuses with
+  `conversations_unreachable` where the task cannot take part in it. The names offered are those of the tasks `List`
+  answered when the form opened.
 - **`RoomMembers` answers a conversation's room**, its address and everybody in it or invited. With `paged`, the rest comes
   from `RoomMembersPage`; every page is read, and pages that do not fit together are an error, never a shorter list.
 - **`MessageMembers` names whom a join recorded**, not somebody only a task's start invited. Where it does not name the

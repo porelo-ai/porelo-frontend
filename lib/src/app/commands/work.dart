@@ -250,11 +250,11 @@ List<Command> workCommands({
           ? 'not offered here'
           : null,
     ),
-    // Absent for a task in no plan: there is no chat it could open.
-    if (task != null && isPlansChat(task.conversation))
+    // Absent for a task that talks in none.
+    if (task != null && (task.conversation?.isNotEmpty ?? false))
       Command(
         id: 'work.room',
-        label: "Open its plan's chat",
+        label: isPlansChat(task.conversation) ? "Open its plan's chat" : 'Open chat',
         group: 'Work',
         home: Home.tileMenu,
         submenu: 'What it may reach',

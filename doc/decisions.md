@@ -40,7 +40,7 @@ taken, `git log` answers.
 | [The review only shows; the whole push is approved or rejected](#the-review-only-shows) |
 | [A waiting push is read in the person's own clone, and never built there](#a-waiting-push-is-read-in-the-persons-own-clone-and-never-built-there) |
 | [Clearing a machine or a project is one action, and the forge's part is the person's](#clearing-a-machine-or-a-project-is-one-action-and-the-forges-part-is-the-persons) |
-| [A plan's chat opens in the person's own Matrix client, never in the window](#a-plans-chat-opens-in-the-persons-own-matrix-client-never-in-the-window) |
+| [A chat opens in the person's own Matrix client, never in the window](#a-chat-opens-in-the-persons-own-matrix-client-never-in-the-window) |
 | [The homeserver starts with a machine's first conversation, not with the machine](#the-homeserver-starts-with-a-machines-first-conversation-not-with-the-machine) |
 | [A push that changes only documentation starts no build](#a-push-that-changes-only-documentation-starts-no-build) |
 | [Where a Dart or Flutter skill says otherwise, this repository's measured rules win, and what was left is named](#where-a-dart-or-flutter-skill-says-otherwise) |
@@ -582,11 +582,12 @@ answer, the interface shows its name and the daemon's words verbatim, leaving it
 person. The person's token stays in each machine's vault until explicitly forgotten. One report says, thing by thing, what was removed and what was
 left and why, and one refusal does not stop the rest.
 
-## A plan's chat opens in the person's own Matrix client, never in the window
+## A chat opens in the person's own Matrix client, never in the window
 
 The work of a plan talks in one chat, a room on the homeserver of its machine. *Open its plan's chat* on a piece of that
 work, and the planning screen, open it in the person's own Element, started at that room; the window shows no message
-of it. Work in no plan has no such chat and offers none.
+of it. Work started in a chat of another name offers *Open chat*, which opens that one the same
+way; work in no chat offers neither.
 
 **The machine says where everything is**: the room's address comes from `RoomMembers` and the port from `Node`, and
 nothing is put together here. An address that is no room's alias, a port outside 1024 to 65535, or a room the machine

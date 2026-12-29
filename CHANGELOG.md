@@ -433,6 +433,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- *Start work* has a *Chat* under *More options*: tasks of one project on one machine started with the same name talk in one chat. The chats the project's tasks are in already can be picked. A task in such a chat has *Open chat* in its menu.
 - *Which server do I need?* on *My machines* asks for the people, agents, builds and VMs a server is for, what you build and whether it runs Forgejo, and shows at once the CPUs, memory and disk to rent, the kind of server and why.
 - *Hide addresses* in the Options menu covers the addresses of your servers and every SSH key and fingerprint with plain blocks, in every page and dialog and while you type them, and leaves them out of the desktop's notifications, so that you can record the window. What you copy stays the real text. The built-in terminals are not covered.
 - *Health* cleans up what earlier projects and tasks left on a machine: *Clean up…* shows first what would go and what stays, and removes it only after your yes.
