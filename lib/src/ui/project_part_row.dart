@@ -124,11 +124,18 @@ class ProjectPartsSection extends StatelessWidget {
         children: [
           ConstrainedBox(
             constraints: const BoxConstraints(minHeight: Sizes.touchTarget),
-            child: Row(
-              children: [
-                Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
-                ?action,
-              ],
+            child: LayoutBuilder(
+              builder: (context, room) => Row(
+                children: [
+                  Expanded(child: Text(title, style: theme.textTheme.titleMedium)),
+                  // Long words of an action wrap in a narrow window instead of leaving it.
+                  if (action case final button?)
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: room.maxWidth * Sizes.rowActionsShare),
+                      child: button,
+                    ),
+                ],
+              ),
             ),
           ),
           ...notes,

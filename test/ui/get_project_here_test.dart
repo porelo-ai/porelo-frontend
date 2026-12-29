@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +7,7 @@ import 'package:porelo_contracts_daemon/common.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
+import 'package:porelo_frontend/src/ui/project_part_row.dart';
 
 import '../features/support/explanations.dart';
 import '../features/support/world.dart';
@@ -46,27 +49,31 @@ OrganizationView _acme(String me, {bool machine = false}) {
 }
 
 /// The window of [me], this computer holding [here], while the organization's `demo` names four repositories.
-Future<void> _open(WidgetTester tester, {String me = 'pat', bool machine = false, required List<Project> here}) async {
+Future<FixtureOrganization> _open(
+  WidgetTester tester, {
+  String me = 'pat',
+  bool machine = false,
+  required List<Project> here,
+}) async {
   await World.startBackend(const []);
   World.backend.theProjectsItHas = here;
-  await World.startApp(
-    tester,
-    organizationSource: FixtureOrganization(_acme(me, machine: machine))
-      ..projects = {
-        'demo': ProjectView(
-          name: 'demo',
-          revision: 'p1',
-          address: _address,
-          roles: [me == 'pat' ? 'admin' : 'developer'],
-          repositories: const [
-            ProjectRepository(name: 'api'),
-            ProjectRepository(name: 'docs'),
-            ProjectRepository(name: 'shop'),
-            ProjectRepository(name: 'web'),
-          ],
-        ),
-      },
-  );
+  final source = FixtureOrganization(_acme(me, machine: machine))
+    ..projects = {
+      'demo': ProjectView(
+        name: 'demo',
+        revision: 'p1',
+        address: _address,
+        roles: [me == 'pat' ? 'admin' : 'developer'],
+        repositories: const [
+          ProjectRepository(name: 'api'),
+          ProjectRepository(name: 'docs'),
+          ProjectRepository(name: 'shop'),
+          ProjectRepository(name: 'web'),
+        ],
+      ),
+    };
+  await World.startApp(tester, organizationSource: source);
+  return source;
 }
 
 Future<void> _goTo(WidgetTester tester, ShellPlace place, String row) async {
@@ -114,6 +121,98 @@ void _readOnce() {
 }
 
 void main() {
+  for (final (page, open) in [('its machine', _onTheMachine), ('the organization', _inTheOrganization)]) {
+    for (final width in [1280.0, 390.0]) {
+      testWidgets('a getting and its failure are visible at the missing rows on $page at $width without overflow', (
+        tester,
+      ) async {
+        await _open(
+          tester,
+          here: [
+            _demo(const ['api', 'web']),
+          ],
+        );
+        tester.view.physicalSize = Size(width, 800);
+        tester.view.devicePixelRatio = 1;
+        await open(tester);
+        World.backend.theBuildEndsWith = 'FAILED';
+        World.backend.projectsHeld = Completer<void>();
+        await _openMenu(tester, 'docs');
+        await tester.tap(find.text('Get it on this machine').last);
+        await World.settle(tester);
+        final presentRow = find.byKey(const ValueKey('repository api'));
+        await World.reach(tester, presentRow);
+        final present = tester.widget<ProjectPartRow>(presentRow);
+        expect([present.chip, present.subtitle], isNot(contains('Getting it…')));
+        for (final name in ['docs', 'shop']) {
+          final row = find.byKey(ValueKey('repository $name'));
+          await World.reach(tester, row);
+          final state = find.descendant(of: row, matching: find.text('Getting it…'));
+          expect(state.hitTestable(), findsOneWidget, reason: 'every missing repository comes with the project');
+        }
+        World.backend.projectsHeld!.complete();
+        await World.settle(tester);
+        final row = find.byKey(const ValueKey('repository docs'));
+        await World.reach(tester, row);
+        final refusal = find.descendant(of: row, matching: find.byKey(const ValueKey('repository-get-refused docs')));
+        expect(refusal.hitTestable(), findsOneWidget);
+        final words = tester.widget<Text>(refusal);
+        expect(words.data, contains(World.backend.theBuildFailsWith));
+        expect(find.text(words.data!), findsOneWidget, reason: 'said in the row, not a second time above');
+        expect(words.style!.color, Theme.of(tester.element(refusal)).colorScheme.error);
+        expect(find.byKey(const ValueKey('repository-get-refused shop')), findsNothing);
+        World.backend.projectsHeld = Completer<void>();
+        await _openMenu(tester, 'shop');
+        await tester.tap(find.text('Get it on this machine').last);
+        await World.settle(tester);
+        expect(find.byKey(const ValueKey('repository-get-refused docs')), findsNothing);
+        World.backend.theProjectsItHas = [
+          _demo(const ['api', 'docs', 'shop', 'web']),
+        ];
+        World.backend.projectsHeld!.complete();
+        await World.settle(tester);
+        await World.reach(tester, find.byKey(const ValueKey('repository docs')));
+        expect(find.byKey(const ValueKey('repository-get-refused docs')), findsNothing);
+        expect(find.byKey(const ValueKey('repository-get-refused shop')), findsNothing);
+        expect(find.text('Getting it…'), findsNothing);
+        if (page == 'the organization') {
+          final arrived = tester.widget<ProjectPartRow>(find.byKey(const ValueKey('repository docs')));
+          expect(arrived.chip, contains('this machine'));
+        } else {
+          final arrived = find.descendant(
+            of: find.byKey(const Key('project-repositories')),
+            matching: find.byKey(const ValueKey('repository docs')),
+          );
+          expect(arrived, findsOneWidget);
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  // Harm: a getting that failed says so nowhere once which repositories are missing is no longer known.
+  testWidgets('a failed getting is still said when the missing repositories are not known any more', (tester) async {
+    final source = await _open(
+      tester,
+      here: [
+        _demo(const ['api', 'web']),
+      ],
+    );
+    await _onTheMachine(tester);
+    World.backend.theBuildEndsWith = 'FAILED';
+    await _openMenu(tester, 'docs');
+    await tester.tap(find.text('Get it on this machine').last);
+    await World.settle(tester);
+    expect(find.textContaining(World.backend.theBuildFailsWith), findsOneWidget);
+    source.projects = {
+      'demo': const ProjectView(name: 'demo', revision: 'p2', repositoriesProblem: 'The forge did not answer.'),
+    };
+    await tester.tap(find.text('Refresh'));
+    await World.settle(tester);
+    expect(find.byKey(const ValueKey('repository docs')), findsNothing, reason: 'which are missing is not known now');
+    expect(find.textContaining(World.backend.theBuildFailsWith), findsOneWidget);
+  });
+
   // Harm: a person cannot get what was added to a project, or starts work to get it, or is told it came when it did not.
   testWidgets('what this computer lacks of a project comes at one press, and the window says what came', (
     tester,

@@ -147,11 +147,13 @@ class OrganizationPageView extends StatelessWidget {
       busy: getting.busy(machine, project),
       refused: getting.refused(machine, project),
       came: getting.came(machine, project),
+      requested: getting.requested(machine, project),
       get: ([missing = const []]) => unawaited(
         getting.get(
           machine,
           project,
           repositories: {...?organization.addressOf(project, ask: false)?.repositories, ...missing}.toList(),
+          requested: missing,
         ),
       ),
     );

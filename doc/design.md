@@ -783,6 +783,10 @@ asked first who the account is; one that is neither root nor in a group that may
   built) and its list afterwards says what came. A project is read whole, so one repository comes with every other one
   missing. A refusal stands with the machine's words, and nothing is offered on a machine of the organization, whose
   projects its Machine Admin puts there.
+- **Every repository still missing here says *Getting it…* while the project is being gotten**, in its row's chip on
+  the organization's page and in its state on the machine's page. A row that asked for it shows a refusal in red on a
+  line below its words; the next getting clears it. A getting of the whole project keeps its refusal above the rows.
+  A repository that came stands with its ordinary state. Gettings belong to their own machine and project.
 
 ### Project page reads
 

@@ -1174,6 +1174,7 @@ abstract final class PressWords {
     'repositories-search',
     'repository',
     'repository-details',
+    'repository-get-refused',
     'repository-menu',
     'repository-served',
     'repository.default',

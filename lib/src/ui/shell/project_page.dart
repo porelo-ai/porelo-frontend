@@ -240,6 +240,12 @@ class ProjectPage extends StatelessWidget {
         readAgain: getsHere
             ? () => unawaited(ports.getting.get(machine, project.name, repositories: now ?? const []))
             : null,
+        getRepository: getsHere
+            ? (repository) => unawaited(
+                ports.getting.get(machine, project.name, repositories: now ?? const [], requested: [repository]),
+              )
+            : null,
+        requested: ports.getting.requested(machine, project.name),
         readingAgain: ports.getting.busy(machine, project.name),
         notReadAgain: ports.getting.refused(machine, project.name),
         came: ports.getting.came(machine, project.name),

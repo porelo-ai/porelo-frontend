@@ -70,6 +70,8 @@ class MachineProjectPage extends StatelessWidget {
     required this.putHere,
     required this.repositoryMenu,
     this.readAgain,
+    this.getRepository,
+    this.requested = const {},
     this.readingAgain = false,
     this.notReadAgain,
     this.came,
@@ -147,6 +149,12 @@ class MachineProjectPage extends StatelessWidget {
   /// Has a person's own computer read the project anew from the organization, or null where that is not offered.
   final VoidCallback? readAgain;
 
+  /// Gets a repository from its own row, remembering where a failure belongs.
+  final void Function(String repository)? getRepository;
+
+  /// The rows clicked for the last getting; empty when the whole project was asked for.
+  final Set<String> requested;
+
   /// Whether it is reading it now.
   final bool readingAgain;
 
@@ -217,7 +225,7 @@ class MachineProjectPage extends StatelessWidget {
     );
   }
 
-  Widget _notOnIt(Repository repository) {
+  Widget _notOnIt(BuildContext context, Repository repository) {
     final name = repository.name;
     final view = _view;
     final host = machine.hostCard?.name;
@@ -245,7 +253,7 @@ class MachineProjectPage extends StatelessWidget {
       key: Key('repository $name'),
       icon: Icons.book_outlined,
       title: name,
-      subtitle: words,
+      subtitle: readingAgain ? 'Getting it…' : words,
       action: offered
           ? OutlinedButton(
               key: Key('project-put-here $name'),
@@ -266,12 +274,20 @@ class MachineProjectPage extends StatelessWidget {
                   detail: here.away.length == 1 ? null : getsAllMissing,
                   group: 'Repositories',
                   home: Home.repositoryRow,
-                  run: readAgain!,
+                  run: () => getRepository != null ? getRepository!(name) : readAgain!(),
                   unavailable: readingAgain ? 'It is on its way.' : null,
                 ),
               ],
             ),
-      below: [if (offered && _answering && busy) const Text('Another change is still being asked for.')],
+      below: [
+        if (!readingAgain && requested.contains(name) && notReadAgain != null)
+          Text(
+            notReadAgain!,
+            key: Key('repository-get-refused $name'),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        if (offered && _answering && busy) const Text('Another change is still being asked for.'),
+      ],
     );
   }
 
@@ -406,6 +422,16 @@ class MachineProjectPage extends StatelessWidget {
             padding: const EdgeInsets.only(top: Space.small),
             child: Text(words, key: const Key('project-came')),
           ),
+        // Else its place is beside the missing ones.
+        if (notReadAgain case final why? when here.away.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.small),
+            child: Text(
+              why,
+              key: const Key('project-not-read-again'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
         const SizedBox(height: Space.small),
         if (here.here.isNotEmpty || !_isDefault && here.unknown.isEmpty)
           ProjectPartsSection(
@@ -448,14 +474,15 @@ class MachineProjectPage extends StatelessWidget {
                 const Text(
                   'This machine read the project before these were added. They come together: a project is read whole.',
                 ),
-              if (notReadAgain case final why?)
+              // Said once: in the row that asked for it, else here.
+              if (notReadAgain case final why? when !here.away.any((each) => requested.contains(each.name)))
                 Text(
                   why,
                   key: const Key('project-not-read-again'),
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
             ],
-            rows: [for (final each in here.away) _notOnIt(each)],
+            rows: [for (final each in here.away) _notOnIt(context, each)],
           ),
       ],
     );

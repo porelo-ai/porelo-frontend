@@ -15,6 +15,7 @@ typedef GetProjectHere = ({
   bool busy,
   String? refused,
   String? came,
+  Set<String> requested,
   void Function([List<String> missing]) get,
 });
 
@@ -78,6 +79,7 @@ class ProjectGetting extends ChangeNotifier {
   final _running = <(Machine, String)>{};
   final _refused = <(Machine, String), String>{};
   final _arrived = <(Machine, String), String>{};
+  final _requested = <(Machine, String), Set<String>>{};
   bool _gone = false;
 
   /// Whether [project] is being read on [machine].
@@ -89,6 +91,9 @@ class ProjectGetting extends ChangeNotifier {
   /// What the last reading of [project] brought to [machine], in words; null where nothing new came.
   String? came(Machine machine, String project) => _arrived[(machine, project)];
 
+  /// The rows clicked for the last getting of [project] on [machine]; empty for the whole project.
+  Set<String> requested(Machine machine, String project) => _requested[(machine, project)] ?? const {};
+
   Set<String>? _has(Machine machine, String project) {
     final there = projectsOnMachine(
       _machines,
@@ -99,11 +104,19 @@ class ProjectGetting extends ChangeNotifier {
   }
 
   /// Has [machine] read [project] anew from the organization and keep it. It is there afterwards with every one of
-  /// [repositories], or [refused] says why not.
-  Future<void> get(Machine machine, String project, {List<String> repositories = const []}) async {
+  /// [repositories], or [refused] says why not. [requested] keeps the clicked rows so a refusal can stand there;
+  /// empty, the whole project was asked for.
+  Future<void> get(
+    Machine machine,
+    String project, {
+    List<String> repositories = const [],
+    List<String> requested = const [],
+  }) async {
+    if (_gone) return;
     final fleet = _machines.watching(machine);
     final which = (machine, project);
     if (fleet == null || !_running.add(which)) return;
+    _requested[which] = Set.unmodifiable(requested);
     _refused.remove(which);
     _arrived.remove(which);
     final before = _has(machine, project);
@@ -119,6 +132,7 @@ class ProjectGetting extends ChangeNotifier {
     } on Object catch (error) {
       why = _said(error);
     }
+    if (_gone) return;
     try {
       await fleet.refresh(quietly: true);
     } on Object catch (error) {

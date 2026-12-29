@@ -318,7 +318,7 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
           Text(why, key: const Key('project-get-here-why')),
         if (widget.getMissing case final here? when view != null && view.opened) ...[
           if (here.came case final words?) Text(words, key: const Key('project-came')),
-          if (here.refused case final why?)
+          if (here.refused case final why? when !_saidInItsRow(here, view, organization))
             Text(
               why,
               key: const Key('project-get-here-refused'),
@@ -531,8 +531,17 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
   List<String> _machinesOf(ProjectView view, OrganizationView? organization, String repository) =>
       widget.machinesOf?.call(repository) ?? [?organization?.machineOf(view.name, repository)];
 
+  /// Whether a refused getting stands in the row that asked for it, so it is not said twice.
+  bool _saidInItsRow(GetProjectHere here, ProjectView view, OrganizationView? organization) => view.repositories.any(
+    (each) =>
+        here.requested.contains(each.name) && !_machinesOf(view, organization, each.name).contains(thisMachineWords),
+  );
+
   Widget _repository(ProjectView view, OrganizationView? organization, ProjectRepository repository, bool isAdmin) {
     final machines = _machinesOf(view, organization, repository.name);
+    final missing = !machines.contains(thisMachineWords);
+    final getting = widget.getMissing;
+    final refused = missing && (getting?.requested.contains(repository.name) ?? false) ? getting?.refused : null;
     return ProjectPartRow(
       key: ValueKey('repository ${repository.name}'),
       icon: Icons.book_outlined,
@@ -541,13 +550,21 @@ class _OrganizationProjectPageState extends State<OrganizationProjectPage> {
         final address? when address.isNotEmpty => addressInShort(address),
         _ => 'no address named',
       },
-      chip: organization == null
+      chip: missing && (getting?.busy ?? false)
+          ? 'Getting it…'
+          : organization == null
           ? null
           : machines.isEmpty
           ? 'on no machine yet'
           : 'on ${machines.join(' and ')}',
       tone: machines.isEmpty ? 'waiting' : null,
       below: [
+        if (refused != null)
+          Text(
+            refused,
+            key: ValueKey('repository-get-refused ${repository.name}'),
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
         if (repository.namesNoCentral)
           Text(
             'It names no central address, so a machine takes nothing from it. '
