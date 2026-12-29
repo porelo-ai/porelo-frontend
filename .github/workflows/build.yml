@@ -630,9 +630,9 @@ jobs:
         name: Test against a leased machine
         needs: legs
         runs-on: ubuntu-26.04
-        # 12-15 minutes with the lease (its step 10-13); stopped well before a rented machine is paid for
-        # by the hour, with ten minutes left under the job for the sweep.
-        timeout-minutes: 65
+        # 12-15 minutes where a machine is free at once. Up to 60 more for the wait for one, which takes no time from
+        # the tests, with ten minutes left under the job for the sweep.
+        timeout-minutes: 155
         # A fork's pull request gets no secrets, and would rent nothing. A question that was not asked,
         # failed or could not be answered counts as not proven. A host lends no machine by kind to a job yet.
         # Publishing alone rents nothing.
@@ -693,21 +693,32 @@ jobs:
                   ./mvnw -B -q -s settings.xml -Pleased dependency:build-classpath \
                     -Dmdep.outputFile=build/cp.txt
 
-            # Its own limit, under the job's, so the sweep below still has time to run when it is hit.
-            - name: Lease, test and sweep
+            # Before the lease, so a commit they refuse rents no machine.
+            - name: Check format and analysis
+              timeout-minutes: 15
+              run: ./mvnw -B -s settings.xml process-sources
+
+            # The wait for a free machine ends by itself after 60 minutes and says that it was the wait; the rest is for
+            # making the machine.
+            - name: Lease a machine
+              timeout-minutes: 75
+              run: |
+                  java -cp "$(cat build/cp.txt)" org.fuin.porelo.machines.Main lease \
+                    --os ubuntu --kind amd64 --write build/leased.properties
+
+            # Its own limit, counted from the machine and under the job's, so the sweep below still has time to run.
+            - name: Test against the machine
               timeout-minutes: 40
               run: |
                   set +e
-                  # The release build is the Linux job's, and the end-to-end tests build their own; format and
-                  # analysis stay, so a commit they refuse rents no machine.
-                  ./mvnw -B -s settings.xml verify -Pe2e,leased -DskipTests -DskipReleaseBuild=true
+                  bash tool/e2e.sh --file-reporter=json:build/e2e-results.json
                   built=$?
                   set -e
                   dart tool/test_report.dart build/e2e-results.json build/e2e-report.html \
                     build/e2e-results.xml --heading=Integration --against="a real machine, over ssh"
                   exit $built
 
-            # The net under Maven's own sweep: whatever this run leased, whatever failed on the way.
+            # Whatever this run leased, however the steps before it ended.
             - name: Sweep anything this run leased
               if: always()
               run: |
@@ -729,8 +740,8 @@ jobs:
         name: Test against a leased machine from macOS
         needs: legs
         runs-on: macos-15
-        # The leg's own limit, and time for what is fetched before it and the sweep after it.
-        timeout-minutes: 100
+        # The tests' own limit, up to 60 for the wait for a machine, and time for what is fetched before and the sweep.
+        timeout-minutes: 175
         # The condition of the Linux leg, and main.
         if: >-
             !cancelled() && vars.PORELO_PUBLISH == 'true' && github.event_name != 'pull_request'
@@ -796,13 +807,16 @@ jobs:
                   ./mvnw -B -q -s settings.xml -Pleased dependency:build-classpath \
                     -Dmdep.outputFile=build/cp.txt
 
-            # Its own limit, under the job's, so the sweep below still has time to run when it is hit.
-            - name: Lease and test
-              timeout-minutes: 50
+            # As in the Linux job.
+            - name: Lease a machine
+              timeout-minutes: 75
               run: |
                   "$JAVA_HOME/bin/java" -cp "$(cat build/cp.txt)" org.fuin.porelo.machines.Main lease \
                     --os ubuntu --kind amd64 --write build/leased.properties
-                  bash tool/e2e_on_macos.sh
+
+            - name: Test against the machine
+              timeout-minutes: 50
+              run: bash tool/e2e_on_macos.sh
 
             # However the steps before it ended, a cancelled run included.
             - name: Sweep anything this job leased
