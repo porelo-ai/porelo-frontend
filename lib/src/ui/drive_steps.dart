@@ -81,7 +81,7 @@ class _DriveStepsState extends State<DriveSteps> {
               openTerminal: widget.openTerminal,
               openWords: 'Open a terminal to sign in',
               enabled: !drive.busy && DriveSetup.isEmail(_email.text),
-              onOver: drive.checkLogin,
+              onOver: (_) => drive.checkLogin(),
               onRuns: widget.onRuns,
             ),
           ] else ...<Widget>[

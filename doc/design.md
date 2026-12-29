@@ -499,6 +499,8 @@ A server of the organization is prepared only once each of these holds:
   its name, and does nothing on an answer it cannot read.
 - It then runs with the digest of exactly the answer that was shown. Where the machine changed since, nothing runs, and
   the new answer is shown and decided on again.
+- While it runs, the window lets go of the machine and of its other rows that go with it: it asks them nothing, says
+  *Porelo is being taken off*, and counts none of them under *Needs you*. Once it stopped, it connects to them again.
 - Where further accounts there use Porelo, it is taken off them one by one first, each with only its own row in this
   window, and the machine goes with the last one. The firewall and SSH are undone only with the whole machine.
 - A server's identity is named among what is lost where neither this computer's Porelo-Vault nor KeePassXC keeps it, or

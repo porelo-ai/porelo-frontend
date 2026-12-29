@@ -717,7 +717,7 @@ class Attention extends ChangeNotifier {
   }
 
   bool _quietVm(String name) => _machines.all.any(
-    (machine) => machine.name == name && (_machines.stoppedVm(machine) || _machines.changingVm(machine)),
+    (machine) => machine.name == name && (_machines.stoppedVm(machine) || _machines.leftAlone(machine)),
   );
 
   /// Whether the panel of [row] is gone: only a list read whole says so.
@@ -1055,7 +1055,7 @@ class Attention extends ChangeNotifier {
       for (var i = 0; i < machines.length; i++)
         if (!machines[i].serverOnly &&
             !_machines.stoppedVm(machines[i]) &&
-            !_machines.changingVm(machines[i]) &&
+            !_machines.leftAlone(machines[i]) &&
             !_machines.lacksPorelo(machines[i]) &&
             !_machines.sameNodeAs(machines[i]).any((other) {
               final at = machines.indexOf(other);

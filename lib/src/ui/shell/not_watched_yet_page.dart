@@ -53,7 +53,11 @@ class NotWatchedYetPage extends StatelessWidget {
             ),
             if (explanationId != null)
               PageExplanation(id: explanationId!, settings: services.settings, parts: pageWords[explanationId]!),
-            Text('${machine.name} is not answering yet: it is being opened. This page is read once it answers.'),
+            Text(
+              services.machines.takingOff(machine)
+                  ? 'Porelo is being taken off ${machine.name}. If this fails, the window connects to it again.'
+                  : '${machine.name} is not answering yet: it is being opened. This page is read once it answers.',
+            ),
           ],
         ),
       ),
@@ -62,6 +66,7 @@ class NotWatchedYetPage extends StatelessWidget {
         fleet: null,
         operations: services.operations,
         machine: machine.name,
+        takingOff: services.machines.takingOff(machine),
         cannotNotify: services.notifications.problem,
         onShowOperations: services.shell.openOperations,
       ),

@@ -210,6 +210,7 @@ class _MachineFactsState extends State<MachineFacts> {
                 fleet: fleet,
                 operations: services.operations,
                 machine: machine.name,
+                takingOff: services.machines.takingOff(machine),
                 cannotNotify: services.notifications.problem,
                 highlighted: services.shell.highlight == 'operations.show',
                 onShowOperations: services.shell.openOperations,
@@ -256,6 +257,7 @@ class _MachineFactsState extends State<MachineFacts> {
       ),
       listed: services.machines.all.contains(machine),
       stoppedVm: services.machines.stoppedVm(machine),
+      takingOff: services.machines.takingOff(machine),
       projects: projects.length,
       organization: machine.hostCard == null ? null : widget.organizationName(),
       reached:
@@ -267,7 +269,9 @@ class _MachineFactsState extends State<MachineFacts> {
               ? 'WSL on this computer'
               : 'its socket on this computer'}'
           '${machineKind(services.machines, machine)}',
-      tunnel: tunnel == null ? null : (problem: tunnel.problem, admitting: tunnel.admitting),
+      tunnel: tunnel == null || services.machines.takingOff(machine)
+          ? null
+          : (problem: tunnel.problem, admitting: tunnel.admitting),
       healthReadAt:
           widget.readAt[ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.health).key],
     );

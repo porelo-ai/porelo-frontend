@@ -57,7 +57,7 @@ void main() {
                     machine: machine,
                     command: () => const <String>['porelo', 'vault', 'init'],
                     openWords: 'Choose the passphrase',
-                    onOver: () {},
+                    onOver: (_) {},
                     openTerminal: (executable, arguments, {int columns = 80, int rows = 24, bool echo = true}) => far,
                   ),
                   _ => Builder(

@@ -323,6 +323,57 @@ void main() {
     expect(names, contains('another'));
   });
 
+  // Harm: a person who takes Porelo off is told behind the dialog that the machine is broken and needs them; or, where
+  // that stopped, is not told of a machine that really went silent.
+  testWidgets('a machine Porelo is being taken off is not told as silent, and after a stop it is again', (
+    tester,
+  ) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    await World.machines.add(_overSsh);
+    final ran = <EntryProcess>[];
+    World.startAsRoot = (command) async {
+      final process = EntryProcess(command);
+      ran.add(process);
+      if (ran.length == 1) {
+        process
+          ..rawLine(settledAnswer)
+          ..end(0);
+      }
+      return process;
+    };
+    await World.settle(tester);
+    await _page(tester, machine: _overSsh.name);
+    String counted() {
+      final badge = tester.widget<Badge>(find.byKey(const Key('needing-count-badge'), skipOffstage: false));
+      return badge.isLabelVisible ? (badge.label! as Text).data! : '0';
+    }
+
+    final before = counted();
+    await World.tapInView(tester, 'machine.takeDown');
+    await World.tapInView(tester, 'take-off-go');
+    World.elsewhere.absent = const Disconnected('the line went away');
+    World.elsewhere.lose();
+    await tester.pump(const Duration(seconds: 1));
+    await World.settle(tester);
+    expect(ran, hasLength(2), reason: 'it still runs');
+    expect(_says('Porelo is being taken off'), findsOneWidget);
+    expect(_says('If this fails, the window connects to it again.'), findsOneWidget);
+    expect(find.textContaining('Not answering', skipOffstage: false), findsNothing);
+    expect(find.textContaining('does not stand', skipOffstage: false), findsNothing);
+    expect(counted(), before);
+    expect(World.machines.watching(_overSsh), isNull, reason: 'nothing is asked of it');
+
+    ran.last
+      ..say('the power went\n')
+      ..end(1);
+    await tester.pump(const Duration(seconds: 1));
+    await World.settle(tester);
+    expect(find.byKey(const Key('take-off-problem')), findsOneWidget);
+    expect(_says('Not answering'), findsOneWidget);
+    expect(counted(), isNot(before));
+  });
+
   // Harm: the page says twice that a machine that went away is not known, once in a sentence about a restart.
   testWidgets('a machine that does not answer says so once', (tester) async {
     await World.startBackend(World.work);

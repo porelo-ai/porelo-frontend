@@ -19,6 +19,7 @@ class StatusLine extends StatelessWidget {
     required this.onShowOperations,
     this.highlighted = false,
     this.cannotNotify,
+    this.takingOff = false,
     super.key,
   });
 
@@ -41,12 +42,15 @@ class StatusLine extends StatelessWidget {
   /// Why nothing can be notified, when that is so.
   final String? cannotNotify;
 
+  /// Whether Porelo is being taken off the machine, so nothing is asked of it.
+  final bool takingOff;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final fleet = this.fleet;
     final info = fleet?.info;
-    final status = fleet?.status ?? 'Not answering yet: it is being opened.';
+    final status = takingOff ? 'Porelo is being taken off.' : fleet?.status ?? 'Not answering yet: it is being opened.';
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -68,6 +72,7 @@ class StatusLine extends StatelessWidget {
                 reachability: fleet?.reachability ?? Reachability.connecting,
                 stopped: fleet?.notNow?.stopped ?? false,
                 noProject: fleet?.noProject ?? false,
+                takingOff: takingOff,
               ),
               const SizedBox(width: Space.small),
               // A line cut to the width is read whole by pointing at it: what an action said, such as that a
@@ -131,18 +136,25 @@ class StatusLine extends StatelessWidget {
 }
 
 class _Reachability extends StatelessWidget {
-  const _Reachability({required this.reachability, required this.stopped, required this.noProject});
+  const _Reachability({
+    required this.reachability,
+    required this.stopped,
+    required this.noProject,
+    required this.takingOff,
+  });
 
   final Reachability reachability;
 
   /// Whether it is a VM that is stopped, which is no fault.
   final bool stopped;
   final bool noProject;
+  final bool takingOff;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final (IconData icon, Color color, String words) = switch (reachability) {
+      _ when takingOff => (Icons.cloud_outlined, scheme.outline, 'Being taken off'),
       _ when noProject => (Icons.cloud_outlined, scheme.outline, noProjectYet),
       Reachability.connecting => (Icons.cloud_queue, scheme.outline, 'Connecting'),
       Reachability.connected => (Icons.cloud_done, scheme.primary, 'Connected'),

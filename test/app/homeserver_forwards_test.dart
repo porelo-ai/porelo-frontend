@@ -246,6 +246,34 @@ void main() {
     expect(closed, 1);
   });
 
+  // Harm: a homeserver that went with Porelo is asked for again and told as a fault while Porelo is taken off.
+  test('a homeserver is not raised or told as refused while Porelo is taken off its machine', () async {
+    final settings = Settings(MemorySettingsStore());
+    await settings.rememberHomeserver('vm', 8010);
+    final machines = await machinesWithVm(settings);
+    addTearDown(machines.dispose);
+    var tries = 0;
+    final forwards = HomeserverForwards(
+      settings,
+      raise: (_, _) async {
+        tries++;
+        throw const ForwardRefused('it is gone');
+      },
+    );
+    addTearDown(forwards.dispose);
+    await forwards.restore(machines);
+    expect((tries, forwards.refused.length), (1, 1));
+    final done = Completer<void>();
+    final running = machines.whileTakenOff([vm], () => done.future);
+    await pumpEventQueue();
+    await forwards.restore(machines);
+    expect((tries, forwards.refused.length), (1, 0));
+    done.complete();
+    await running;
+    await forwards.restore(machines);
+    expect((tries, forwards.refused.length), (2, 1));
+  });
+
   // Harm: a moved address stays attached to a disconnected or forgotten machine.
   test('letting a machine go clears its moved-address notice', () async {
     for (final forgets in [false, true]) {

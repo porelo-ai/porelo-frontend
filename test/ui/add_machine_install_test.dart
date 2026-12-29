@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -9,6 +10,7 @@ import 'package:porelo_frontend/src/app/pty.dart' show PtyRefused, SessionChanne
 import 'package:porelo_frontend/src/app/root_there.dart' show ToRoot;
 import 'package:porelo_frontend/src/ui/add_machine_wizard.dart';
 import 'package:porelo_frontend/src/ui/theme.dart';
+import 'package:xterm/xterm.dart' show TerminalView;
 
 import '../support/install_stand_in.dart';
 import '../support/machine_look_stand_in.dart';
@@ -117,6 +119,37 @@ void main() {
     await tester.pumpAndSettle();
     expect((await added)?.name, 'build');
     expect(install.asked, [(login: 'rowan', toRoot: ToRoot.sudo, password: '')]);
+  });
+
+  // Harm: a person who mistyped the passphrase is asked for it again and never learns why.
+  testWidgets('a terminal that failed keeps its last words until the person goes on', (tester) async {
+    final install = InstallStandIn();
+    install.setup.prints([], 0);
+    await toTheReview(tester, install);
+    await press(tester, 'wizard-install');
+    await tester.pumpAndSettle();
+    terminals.single
+      ..says('the two did not match - no vault was created\r\n')
+      ..end(70);
+    await tester.pumpAndSettle();
+    final shown = find.byKey(const Key('typed-terminal vault'));
+    expect(shown, findsOneWidget);
+    expect(tester.widget<TerminalView>(shown).terminal.buffer.getText(), contains('the two did not match'));
+    expect(find.byKey(const Key('open-terminal vault')), findsOneWidget);
+    final howToType = find.textContaining(RegExp('^(Paste with|What you type)'));
+    expect(howToType, findsNothing, reason: 'nothing can be typed there any more');
+
+    await press(tester, 'open-terminal vault');
+    await tester.pumpAndSettle();
+    expect(terminals, hasLength(2));
+    expect(find.byKey(const Key('install-passphrase-check')), findsNothing, reason: 'it runs');
+    expect(howToType, findsNWidgets(2));
+    terminals.last.end(70);
+    await tester.pumpAndSettle();
+    await press(tester, 'install-passphrase-check');
+    await tester.pumpAndSettle();
+    expect(shown, findsNothing);
+    expect(find.text('There is no vault yet. Choose its passphrase in the terminal.'), findsOneWidget);
   });
 
   // Harm: a machine without a vault passes for ready, or its terminal opens again and again.
@@ -285,7 +318,9 @@ class _Terminal implements SessionChannel {
   final _output = StreamController<List<int>>.broadcast();
   final _ended = Completer<int>();
 
-  void end() => _ended.complete(0);
+  void end([int code = 0]) => _ended.complete(code);
+
+  void says(String text) => _output.add(utf8.encode(text));
 
   @override
   Stream<List<int>> get output => _output.stream;

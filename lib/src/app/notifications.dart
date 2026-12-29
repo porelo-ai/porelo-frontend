@@ -299,7 +299,7 @@ class Notifications extends ChangeNotifier {
         if (machines != null &&
             machines.all.any(
               (machine) =>
-                  machine.name == operation.machine && (machines.stoppedVm(machine) || machines.changingVm(machine)),
+                  machine.name == operation.machine && (machines.stoppedVm(machine) || machines.leftAlone(machine)),
             )) {
           _announced.add('operation/${operation.id}');
           continue;

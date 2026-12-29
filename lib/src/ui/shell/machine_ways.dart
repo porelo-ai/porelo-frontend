@@ -108,6 +108,10 @@ class MachineWays {
       forget: (rows) => rows != null
           ? lists.account(rows)
           : lists.whole(machine: machine, project: project, hostName: entry, others: others()),
+      whileItRuns: (rows, run) => machines.whileTakenOff(
+        rows ?? lists.rowsOfWhole(machine: machine, project: project, hostName: hostName, others: others()),
+        run,
+      ),
       keepsIdentity: machine == null || machine.kind == 'host' ? () => hostRuns().keepsIdentityOf(hostName) : null,
       forgetOnly: project.isEmpty ? null : () => lists.only(machine: machine, project: project, hostName: entry),
     );

@@ -50,6 +50,7 @@ class TakeOff extends ChangeNotifier {
     this.forgetOnly,
     this.keepsIdentity,
     this.wayAs,
+    this.whileItRuns,
     this.start,
   });
 
@@ -74,6 +75,10 @@ class TakeOff extends ChangeNotifier {
   /// Whether this computer's vault keeps the server's identity, null where that is not known; null itself for a machine
   /// porelo-host did not set up, which has none.
   final Future<bool?> Function()? keepsIdentity;
+
+  /// Runs the taking off it is given while the window lets go of the machine; gets the rows of the one account it is for,
+  /// null for the whole machine. Null runs it as it is.
+  final Future<void> Function(List<Machine>? rows, Future<void> Function() run)? whileItRuns;
 
   /// Starts a program; null for a real one.
   final StartEntry? start;
@@ -221,6 +226,15 @@ class TakeOff extends ChangeNotifier {
     said.clear();
     step = TakeOffStep.running;
     _changed();
+    Future<void> run() => _run(program);
+    try {
+      await (whileItRuns?.call(onlyAccount == null ? null : rows, run) ?? run());
+    } on Exception catch (error) {
+      if (step == TakeOffStep.running) _stop('Porelo was not taken off: $error');
+    }
+  }
+
+  Future<void> _run(List<String> program) async {
     final ended = await way.run(
       program,
       most: mostOfATakeOffAnswer,
@@ -440,18 +454,26 @@ class TakenOffLists {
         }
       }
     }
-    final left = await _forget([
-      for (final each in machines.all)
-        if (each == machine ||
-            others.contains(each) ||
-            each.kind == 'host' &&
-                (project.isNotEmpty && each.hostProject == project ||
-                    hostName.isNotEmpty && each.hostCard?.name == hostName))
-          each,
-    ]);
+    final left = await _forget(rowsOfWhole(machine: machine, project: project, hostName: hostName, others: others));
     final said = [?problem, ?left].join('\n');
     return said.isEmpty ? null : said;
   }
+
+  /// Every row here that [whole] forgets.
+  List<Machine> rowsOfWhole({
+    Machine? machine,
+    String project = '',
+    String hostName = '',
+    List<Machine> others = const [],
+  }) => [
+    for (final each in machines.all)
+      if (each == machine ||
+          others.contains(each) ||
+          each.kind == 'host' &&
+              (project.isNotEmpty && each.hostProject == project ||
+                  hostName.isNotEmpty && each.hostCard?.name == hostName))
+        each,
+  ];
 
   /// [whole], with Porelo still on the machine: not while a command on this computer works on it.
   Future<({bool done, String? problem})> only({Machine? machine, required String project, String hostName = ''}) async {

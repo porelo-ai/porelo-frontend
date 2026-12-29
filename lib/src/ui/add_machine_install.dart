@@ -6,6 +6,7 @@ import '../app/first_start.dart';
 import '../app/machine_install.dart';
 import '../app/machines.dart' show Machine;
 import '../app/session.dart' show OpenTerminal;
+import 'field_column.dart';
 import 'following_output.dart';
 import 'setup_parts.dart';
 import 'typed_terminal.dart';
@@ -59,7 +60,6 @@ List<Widget> installPage(
       InstallMoment.passphrase => <Widget>[
         if ((install.start?.machine, install.way) case (final machine?, final way?))
           _Passphrase(machine: machine, way: way, onOver: () => unawaited(install.check()), openTerminal: openTerminal),
-        const Text('What you type goes straight to the machine. This window does not keep it.'),
       ],
       InstallMoment.stopped when password != null => <Widget>[password],
       InstallMoment.notReady when !install.start!.hasVault => <Widget>[
@@ -132,6 +132,8 @@ class _PassphraseState extends State<_Passphrase> {
   List<String>? _command;
   String? _problem;
   Completer<int?>? _typed;
+  // Nothing can be typed into a terminal that ended without making the vault.
+  bool _failed = false;
 
   @override
   void initState() {
@@ -165,7 +167,14 @@ class _PassphraseState extends State<_Passphrase> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => FieldColumn(
+    children: <Widget>[
+      _terminal(context),
+      if (!_failed) const Text('What you type goes straight to the machine. This window does not keep it.'),
+    ],
+  );
+
+  Widget _terminal(BuildContext context) {
     if (_problem case final problem?) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -191,7 +200,19 @@ class _PassphraseState extends State<_Passphrase> {
       openWords: 'Open a terminal to make the vault',
       opensItself: true,
       openTerminal: widget.openTerminal,
-      onOver: () => _ended(0),
+      // What stopped it stands in the terminal, so it stays until the person goes on.
+      onOver: (code) {
+        if (code == 0) return _ended(code);
+        setState(() => _failed = true);
+      },
+      onRuns: (runs) {
+        if (runs) setState(() => _failed = false);
+      },
+      besideAgain: OutlinedButton(
+        key: const Key('install-passphrase-check'),
+        onPressed: () => _ended(null),
+        child: const Text('Check again'),
+      ),
       onRefused: (why) {
         setState(() => _problem = why);
         _ended(null);

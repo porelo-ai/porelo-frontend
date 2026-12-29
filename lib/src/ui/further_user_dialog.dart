@@ -203,7 +203,7 @@ class _FurtherUserDialogState extends State<FurtherUserDialog> {
       openTerminal: widget.openTerminal,
       openWords: 'Open a terminal to make the vault',
       enabled: !_run.busy && !(_run.hasVault ?? false),
-      onOver: () => unawaited(_run.checkVault()),
+      onOver: (_) => unawaited(_run.checkVault()),
       onRuns: (runs) => setState(() => _typing = runs),
     ),
     if (_typing) const TerminalHoldsOpen(),

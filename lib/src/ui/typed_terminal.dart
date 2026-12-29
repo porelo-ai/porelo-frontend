@@ -23,6 +23,7 @@ class TypedTerminal extends StatefulWidget {
     this.enabled = true,
     this.opensItself = false,
     this.openTerminal,
+    this.besideAgain,
     super.key,
   });
 
@@ -38,8 +39,9 @@ class TypedTerminal extends StatefulWidget {
   /// What the button says before the first time.
   final String openWords;
 
-  /// Called once each time the command ended; what became true is asked of the machine, never read here.
-  final VoidCallback onOver;
+  /// Called once each time the command ended, with its exit code; what became true is asked of the machine, never read
+  /// here.
+  final ValueChanged<int?> onOver;
 
   /// Told whether its command runs, for a dialog that must not close meanwhile: closing would end the command.
   final ValueChanged<bool>? onRuns;
@@ -55,6 +57,9 @@ class TypedTerminal extends StatefulWidget {
 
   /// How a terminal is opened; null means a real pty.
   final OpenTerminal? openTerminal;
+
+  /// What stands beside *Open it again* once the command ended, in place of how to paste; null for nothing.
+  final Widget? besideAgain;
 
   @override
   State<TypedTerminal> createState() => _TypedTerminalState();
@@ -104,7 +109,7 @@ class _TypedTerminalState extends State<TypedTerminal> {
       if (session.state == SessionState.over && !told) {
         told = true;
         widget.onRuns?.call(false);
-        widget.onOver();
+        widget.onOver(session.exitCode);
       }
     });
     // Opening it again replaces the one before, which is closed rather than left holding its terminal.
@@ -132,11 +137,18 @@ class _TypedTerminalState extends State<TypedTerminal> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         if (session == null || session.state == SessionState.over)
-          OutlinedButton.icon(
-            key: Key('open-terminal ${widget.task}'),
-            onPressed: widget.enabled && widget.machine != null ? _open : null,
-            icon: const Icon(Icons.terminal, size: Sizes.rowIcon),
-            label: Text(session == null ? widget.openWords : 'Open it again'),
+          Wrap(
+            spacing: Space.small,
+            runSpacing: Space.small,
+            children: <Widget>[
+              OutlinedButton.icon(
+                key: Key('open-terminal ${widget.task}'),
+                onPressed: widget.enabled && widget.machine != null ? _open : null,
+                icon: const Icon(Icons.terminal, size: Sizes.rowIcon),
+                label: Text(session == null ? widget.openWords : 'Open it again'),
+              ),
+              if (session != null) ?widget.besideAgain,
+            ],
           ),
         if (session != null && !session.started)
           SelectableText(session.problem ?? '', style: TextStyle(color: Theme.of(context).colorScheme.error))
@@ -162,7 +174,7 @@ class _TypedTerminalState extends State<TypedTerminal> {
               ),
             ),
           ),
-          const TerminalPasteHint(),
+          if (widget.besideAgain == null || session.state != SessionState.over) const TerminalPasteHint(),
           TerminalCopyAsk(session: session),
         ],
       ],

@@ -120,11 +120,11 @@ class AddMachine extends ChangeNotifier {
           final holder => 'A machine called $holder is on the list already.',
         };
 
-  // Two names that make one file name are one name.
+  // Two names that make one file name are one name; a Mac's disk does not tell capitals apart.
   String? _holderOf(String name) => [
     ...taken,
     if (_place == MachinePlace.overSsh || _place == MachinePlace.forwarded) ...withoutPorelo,
-  ].where((each) => Machine.slug(each) == Machine.slug(name)).firstOrNull;
+  ].where((each) => Machine.slug(each).toLowerCase() == Machine.slug(name).toLowerCase()).firstOrNull;
 
   String _firstFreeName() {
     var name = 'Porelo';

@@ -71,6 +71,9 @@ class HomeserverForwards extends ChangeNotifier {
   static Machine? _connected(Machines machines, String name) =>
       machines.all.where((each) => each.name == name && !each.disconnected).firstOrNull;
 
+  bool _takingOff(String name) =>
+      _machines?.all.any((each) => each.name == name && _machines!.takingOff(each)) ?? false;
+
   // By the whole entry: another machine may be listed under the name by now. Before the first [restore] no list is
   // known, and every machine asked for is one.
   bool _isGone(Machine machine) => switch (_machines) {
@@ -99,7 +102,8 @@ class HomeserverForwards extends ChangeNotifier {
   /// client here cannot reach it until it is.
   List<({String machine, String words})> get refused => [
     for (final each in _settings.homeservers)
-      if (_problems[each.machine] case final words?) (machine: each.machine, words: words),
+      if (_problems[each.machine] case final words? when !_takingOff(each.machine))
+        (machine: each.machine, words: words),
   ];
 
   /// Homeservers reached at a new local address after a saved port was taken.
@@ -161,6 +165,7 @@ class HomeserverForwards extends ChangeNotifier {
   Future<void> _lookAtEach(Machines machines) async {
     for (final each in _settings.homeservers) {
       if (_disposed) return;
+      if (_takingOff(each.machine)) continue;
       if (_connected(machines, each.machine) case final machine?) await _raiseFor(machine, each.port, onItsOwn: true);
     }
   }

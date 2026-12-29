@@ -272,6 +272,7 @@ class MachineSectionPage extends StatelessWidget {
                 fleet: fleet,
                 operations: services.operations,
                 machine: machine.name,
+                takingOff: services.machines.takingOff(machine),
                 cannotNotify: services.notifications.problem,
                 highlighted: services.shell.highlight == 'operations.show',
                 onShowOperations: services.shell.openOperations,

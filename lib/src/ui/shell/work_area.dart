@@ -216,6 +216,7 @@ class WorkArea extends StatelessWidget {
             fleet: ownFleet,
             operations: services.operations,
             machine: machine.name,
+            takingOff: services.machines.takingOff(machine),
             cannotNotify: services.notifications.problem,
             highlighted: false,
             onShowOperations: services.shell.openOperations,

@@ -365,6 +365,25 @@ void main() {
 
     List<String> rows() => [for (final each in machines.all) each.name];
 
+    // Harm: the removal goes over the window's own connection, which is cut under it, or the window asks the machine
+    // again in the midst of it.
+    test('while Porelo is taken off, the way there stays and nothing opens the machine again', () async {
+      final row = _serversTwo.first;
+      final tunnels = machines.tunnels as RecordingTunnels;
+      final done = Completer<void>();
+      final running = machines.whileTakenOff([row], () => done.future);
+      await pumpEventQueue();
+      expect(machines.watching(row), isNull);
+      expect(tunnels.dropped, isEmpty);
+      await machines.keepRootLogin(row, 'root@203.0.113.9');
+      expect(machines.watching(machines.all.firstWhere((each) => each.name == row.name)), isNull);
+      done.complete();
+      await running;
+      final now = machines.all.firstWhere((each) => each.name == row.name);
+      expect(machines.takingOff(now), isFalse);
+      expect(machines.watching(now), isNotNull);
+    });
+
     // Harm: Porelo comes off one account, and this window forgets the server, its setup and everybody else's account.
     test('one account taken off forgets only its row of two on one server', () async {
       final removed = <String>[];

@@ -257,6 +257,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- *Installation* says of gVisor what it does for a task and that it is chosen in the project, and names its limit to projects of the class offline as one.
+- A terminal of *Add a machine* that ended without making the vault stays with its last words, such as why a passphrase was not taken, until you press *Check again* or *Open it again*.
+- While Porelo is taken off a machine, the window lets go of it and no longer calls it *Not answering* or counts it under *Needs you*. Should that stop, it connects again at once.
+- A machine's name that differs from one on the list only in capitals is refused, since on a Mac both would share one socket.
 - *Add a machine* finds the Porelo that runs for your login also where the machine's list of accounts lacks it, instead of asking for root to install it, and takes a login whose `sudo` on Ubuntu 26.04 asks for a password as one that may install.
 - New lines of something that still runs no longer pull the page to its end while older lines are read.
 - With a pull request picked in *Start work* you still choose between *Guarded* and *Online*, and the review starts in the class you chose. Guarded, its comments wait for your release and its commits for your approval; online, comments signed with the task's key go out at once, an unsigned one waits, and the agent may change no code. A task that reviewed the pull request before keeps its class, which the window shows, and a missing key is said under the choice with the command that helps.

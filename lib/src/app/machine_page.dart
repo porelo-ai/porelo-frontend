@@ -347,6 +347,7 @@ MachinePageModel machinePage({
   required int projects,
   bool listed = true,
   bool stoppedVm = false,
+  bool takingOff = false,
   String? organization,
   String? reached,
   ({String? problem, bool admitting})? tunnel,
@@ -367,6 +368,7 @@ MachinePageModel machinePage({
           byId: byId,
           acts: acts,
           stoppedVm: stoppedVm,
+          takingOff: takingOff,
         )
       : MachineSignal(
           MachineStanding.notConnected,
@@ -573,10 +575,18 @@ MachineSignal _signal({
   required Command? Function(String id) byId,
   required MachinePageActs acts,
   required bool stoppedVm,
+  required bool takingOff,
 }) {
   Command again(String label) => _signalCommand('check', label, acts.checkAgain);
   Command open(MachineSection section, String label) =>
       _signalCommand('open.${section.name}', label, () => acts.open(section));
+  if (takingOff) {
+    return const MachineSignal(
+      MachineStanding.notConnected,
+      title: 'Porelo is being taken off',
+      words: 'If this fails, the window connects to it again.',
+    );
+  }
   if (stoppedVm) {
     final noun = machine.kind == 'wsl' ? 'distribution' : 'VM';
     final start = byId('machine.startVm');

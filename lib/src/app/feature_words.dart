@@ -55,13 +55,13 @@ final Map<String, FeatureWords> featureWords = {
         'or while a VM pool still needs it.',
   ),
   'gvisor': FeatureWords(
-    line: 'Shields this machine better from what an agent runs in an offline task.',
+    line: 'Gives each task a kernel of its own, for stronger protection.',
     what:
         'gVisor runs a task\'s container with a kernel of its own, so the agent\'s programs do not use Linux\'s '
         'kernel directly.',
     needed:
-        'Use it when an offline project selects gVisor as its runtime. Installing it alone does not change a task\'s '
-        'runtime. Leave it out for projects that use the standard runtime.',
+        'When you want stronger protection between an agent and this machine. You choose it in the project; '
+        'installing it alone changes nothing. Current limit: Porelo accepts it only in projects of the class offline.',
     brings:
         'It needs an x86-64 processor and 500 MiB free under /usr. Under gVisor, a '
         'task port cannot be opened from outside, and reaching the memory limit ends the whole task.',

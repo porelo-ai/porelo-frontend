@@ -556,6 +556,7 @@ abstract final class PressWords {
     'install-open',
     'install-output',
     'install-passphrase-again',
+    'install-passphrase-check',
     'install-problem',
     'install-reach-again',
     'install-reconnect',

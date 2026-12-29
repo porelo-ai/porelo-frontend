@@ -98,6 +98,12 @@ void main() {
     expect((adding.place, adding.socket), (MachinePlace.forwarded, '/tmp/porelod-remote.sock'));
   });
 
+  // Harm: on a disk that does not tell capitals apart, two machines share one socket, and the second never connects.
+  test('a name that differs from a taken one only in capitals is taken', () {
+    final adding = AddMachine(taken: const ['Porelo'])..name = 'porelo';
+    expect(adding.whyNotName, 'A machine called Porelo is on the list already.');
+  });
+
   // Harm: a machine is given the name this computer's own entry has, and is then not added at all.
   test('the name of this computer without Porelo is free for this computer alone', () {
     final adding = AddMachine(withoutPorelo: const ['this machine'])..name = 'this-machine';

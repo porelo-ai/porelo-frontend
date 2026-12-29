@@ -799,6 +799,41 @@ class Machines extends ChangeNotifier {
   /// Whether this window is carrying out a requested start or stop, also after its dialog closed.
   bool changingVm(Machine machine) => _vmChanges.contains(machine.name);
 
+  final Set<String> _takingOff = {};
+
+  /// Whether Porelo is being taken off [machine] from this window.
+  bool takingOff(Machine machine) => _takingOff.contains(machine.name);
+
+  /// Whether this window itself keeps away from [machine] for now, so its silence is no fault.
+  bool leftAlone(Machine machine) => changingVm(machine) || takingOff(machine);
+
+  /// Asks [rows] nothing while [work] takes Porelo off them, and connects again to those still listed after it. The way
+  /// there stays: [work] itself may go over it.
+  Future<void> whileTakenOff(List<Machine> rows, Future<void> Function() work) async {
+    final names = {for (final each in rows) each.name};
+    _takingOff.addAll(names);
+    _notify();
+    try {
+      await _change(() async {
+        for (final each in _machines.where((each) => names.contains(each.name)).toList()) {
+          _watching.remove(each.name)?.dispose();
+          _raiseHolds.remove(each.name);
+        }
+        _notify();
+      });
+      await work();
+    } finally {
+      _takingOff.removeAll(names);
+      await _change(() async {
+        if (_disposed) return;
+        for (final each in _machines.where((each) => names.contains(each.name)).toList()) {
+          if (!_watching.containsKey(each.name)) _open(each);
+        }
+        _notify();
+      });
+    }
+  }
+
   /// Whether a listed VM or distribution was read as stopped, without calling into it to find out.
   bool stoppedVm(Machine machine) =>
       (machine.isLima || machine.kind == 'wsl') &&
@@ -1686,6 +1721,8 @@ class Machines extends ChangeNotifier {
   }
 
   void _open(Machine machine) {
+    // Whatever changes the list meanwhile, [whileTakenOff] opens it once that ended.
+    if (takingOff(machine)) return;
     // This computer's own machine gives the factors of every limit tied to no machine.
     if (machine.isAlwaysListed) machineLimits.local = machine.name;
     final fleet = FleetModel(
@@ -1830,7 +1867,7 @@ class Machines extends ChangeNotifier {
   /// is never disturbed to check on the thing underneath it.
   Future<void> raiseAgainIfNeeded(Machine machine, {bool asked = false}) async {
     // A Lima VM is asked after by its fleet's own tries, which raise what dropped.
-    if (machine.disconnected || machine.isLima || changingVm(machine)) return;
+    if (machine.disconnected || machine.isLima || leftAlone(machine)) return;
     // This computer's own distribution too; another one is asked after here, so it is reached again once it runs.
     if (controlsVm(machine) && stoppedVm(machine)) return;
     if (!asked && (_refusedForItsKey(machine) || _raiseHeld(machine) != null)) return;
