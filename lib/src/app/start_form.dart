@@ -159,7 +159,7 @@ class StartForm {
   final String? Function(Machine machine, String project) waitWhyNot;
 
   /// Starts work in the default project, whose repository is named first.
-  final Future<void> Function() startInDefault;
+  final Future<void> Function({String? repository}) startInDefault;
 
   /// Whether a project takes no work on a machine, as one that waits there for its token.
   final bool Function(Machine machine, String project) takesNoWork;
@@ -208,7 +208,7 @@ class StartForm {
     final selected = fleet.selectedProject?.project;
     if (selected == null) return;
     // In default, work starts on a repository named first: the one way, wherever it is asked for.
-    if (selected.name == defaultProject) return startInDefault();
+    if (selected.name == defaultProject) return startInDefault(repository: repository);
     // Its machine waits for the token: it takes nothing of the project, and would refuse the start.
     if (waitWhyNot(machines.current, selected.name) case final waits?) return fleet.say(waits);
     final why = await _takeIfCarried(selected.name, on: fleet);

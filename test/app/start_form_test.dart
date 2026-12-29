@@ -81,6 +81,7 @@ class _Window implements MachineWindow {
   final began = <Machine>[];
   bool open = true;
   String? waits;
+  final defaultRepositories = <String?>[];
   StartFormHandlers? handlers;
   Future<void> Function(StartPlace)? whileShown;
   StartPlace? place;
@@ -130,7 +131,10 @@ class _Window implements MachineWindow {
       steps.add('wait ${machine.name} $project');
       return waits;
     },
-    startInDefault: () async => steps.add('default'),
+    startInDefault: ({repository}) async {
+      defaultRepositories.add(repository);
+      steps.add('default');
+    },
     takesNoWork: (_, project) => noWork.contains(project),
     pickAtAForge: (_) async => null,
     begin: (machine) {
@@ -249,8 +253,20 @@ void main() {
     window.fleet.selectProject(defaultProject);
     await window.form.startWork();
     expect(window.steps, <String>['default']);
+    expect(window.defaultRepositories, <String?>[null]);
     expect(window.starting.openedProject, isNull);
     expect(window.handlers, isNull);
+  });
+
+  // Harm: work from a repository row loses the repository the person chose.
+  test('default forwards the repository named by its row', () async {
+    final window = await _open();
+    window.backend.theProjectsItHas.add(_project(defaultProject));
+    await window.fleet.refresh(quietly: true);
+    window.fleet.selectProject(defaultProject);
+    await window.form.startWork(repository: 'utils4j');
+    expect(window.defaultRepositories, <String?>['utils4j']);
+    expect(window.starting.openedProject, isNull);
   });
 
   // Harm: work is taken or offered on a machine that waits for the token.

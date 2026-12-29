@@ -92,7 +92,7 @@ Widget forgePageOf({
   required Future<void> Function(Machine machine, {String? address}) connect,
   required void Function() goBack,
   required void Function(ReachedRepository repository) openProject,
-  required Future<void> Function() startInDefault,
+  required Future<void> Function({String? repository}) startInDefault,
   required Future<void> Function(FleetModel fleet, Machine machine, ReachedRepository repository) changesWaiting,
 }) => PageExplanationScope(
   title: '',

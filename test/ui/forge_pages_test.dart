@@ -97,6 +97,46 @@ void main() {
       expect(World.machines.current.name, 'elsewhere', reason: 'the work starts where the repository was put');
     });
 
+    // Harm: a forge start opens Default without choosing the entry the machine returned.
+    testWidgets('work in Default chooses the forge repository and keeps it when canceled', (tester) async {
+      await _start(tester, [reachedAt('github.com', 'acme/utils4j')]);
+      await _open(tester, 'github.com');
+      await World.tapInView(tester, 'forge-repository-menu acme/utils4j');
+      await World.tapInView(tester, 'repository.default');
+      await World.tapInView(tester, 'wizard-next');
+      final entry = World.backend.inDefault.single;
+      expect(entry.upstream, 'https://github.com/acme/utils4j.git');
+      final row = find.byKey(Key('default-repository ${entry.name}'));
+      expect(row, findsOneWidget);
+      final group = find.ancestor(of: row, matching: find.byType(RadioGroup<String>));
+      expect(tester.widget<RadioGroup<String>>(group).groupValue, entry.name);
+      await World.leaveTheStart(tester);
+      expect(World.backend.inDefault.single.name, entry.name);
+      expect(World.backend.leftDefault, isEmpty);
+    });
+
+    // Harm: a forge start guesses a name instead of using the machine's existing entry.
+    testWidgets('work in Default uses the entry name given by the machine', (tester) async {
+      await _start(
+        tester,
+        [reachedAt('github.com', 'acme/utils4j')],
+        set: () {
+          World.backend.inDefault = const [
+            DefaultRepository(name: 'local-tools', upstream: 'https://github.com/acme/utils4j.git', checkout: ''),
+          ];
+        },
+      );
+      await _open(tester, 'github.com');
+      await World.tapInView(tester, 'forge-repository-menu acme/utils4j');
+      await World.tapInView(tester, 'repository.default');
+      await World.tapInView(tester, 'wizard-next');
+      final row = find.byKey(const Key('default-repository local-tools'));
+      expect(row, findsOneWidget);
+      final group = find.ancestor(of: row, matching: find.byType(RadioGroup<String>));
+      expect(tester.widget<RadioGroup<String>>(group).groupValue, 'local-tools');
+      expect(World.backend.addedToDefault, isEmpty);
+    });
+
     // Harm: a sign-in meant for the page's machine stores the token on another one.
     testWidgets('are signed in for at the machine the page names', (tester) async {
       await _start(tester, const []);

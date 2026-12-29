@@ -546,7 +546,7 @@ class ForgePage extends StatefulWidget {
   final FleetModel? fleet;
 
   /// Starts work in the Default project once the machine confirmed the repository there.
-  final Future<void> Function()? onStartWork;
+  final Future<void> Function(String repository)? onStartWork;
 
   /// Opens a repository's project.
   final void Function(ReachedRepository repository)? onOpenProject;
@@ -803,8 +803,9 @@ class _ForgePageState extends State<ForgePage> {
   }
 
   Future<void> _workOnIt(ReachedRepository repository) async {
-    final done = await _asked((there) => there.add(repository));
-    if (done && mounted) await widget.onStartWork?.call();
+    DefaultRepository? entered;
+    final done = await _asked((there) async => entered = await there.add(repository));
+    if (done && mounted && entered != null) await widget.onStartWork?.call(entered!.name);
   }
 
   Future<void> _stopWorkingOnIt(ReachedRepository repository) async {

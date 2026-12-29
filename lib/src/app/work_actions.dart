@@ -158,8 +158,10 @@ class WorkActions {
       fleet.selectProject(name);
       shell.goTo(Section.project);
     }
-    unawaited(starting.open(fleet.backend, project, namesFirst: namesFirst));
-    if (repository != null) starting.chooseRepository(repository);
+    unawaited(
+      starting.open(fleet.backend, project, repository: namesFirst ? repository : null, namesFirst: namesFirst),
+    );
+    if (repository != null && !namesFirst) starting.chooseRepository(repository);
     // What the form opens on is the window's choice, so leaving it untouched asks about nothing.
     starting.givenByThePerson = false;
     unawaited(offerWhatTheHostHas(project.name));

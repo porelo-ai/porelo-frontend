@@ -1015,7 +1015,8 @@ class _ShellState extends State<Shell> {
   }
 
   /// Starts work in `default`: the form opens at once, and its first step names the repository.
-  Future<void> _startInDefault() => _startWorkIn(defaultProject, namesFirst: true);
+  Future<void> _startInDefault({String? repository}) =>
+      _startWorkIn(defaultProject, repository: repository, namesFirst: true);
 
   /// [project]'s address as last read, empty where none is known: it then matches no forge.
   ///

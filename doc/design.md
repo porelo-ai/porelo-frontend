@@ -648,6 +648,9 @@ asked first who the account is; one that is neither root nor in a group that may
   same repository; what could not be taken out is said. A checkout is entered by its path alone, never by its
   origin, since its approved work goes back into it; one without an origin starts as any other. The machine names
   the entry, and one it held already is chosen as it stands and stays when the form is left.
+  Pressed on a repository, in its row on the *Default* page or on its forge's page, the step opens on *Worked on
+  before* with that repository chosen, once and only while the person has chosen nothing; where it or its checkout is
+  gone, nothing is chosen and the step says why.
 - **Where a guarded task's work goes is said by the machine alone** (`WorkTarget`) and worded in one place
   (`TargetWords`): on *The task* and in the review of a start, on the gate's button, in its question and in its
   result. A target the machine did not name is said as such, never guessed. Where the target of the start's last

@@ -301,6 +301,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// Opens it again on [choices], whose start failed once the form had closed, asking [backend] everything anew.
   /// [refusal] is what the machine refused of them, null where it was not for them that the start failed.
   Future<void> openAgain(FleetBackend backend, Project project, StartChoices choices, Object? refusal) async {
+    _defaultRepository = null;
     _takeWhatItOffers(backend);
     this.project = project;
     // A review is picked on the step that names a checkout.
@@ -1310,9 +1311,10 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     _takeWhatItOffers(backend);
     this.project = project;
     this.namesFirst = namesFirst && putsTogether;
+    _defaultRepository = this.namesFirst && repository != null ? (machine: backend, name: repository) : null;
     _forgetTheWay();
     _offerEvery();
-    openedForRepository = withoutAGate ? null : _carried(repository);
+    openedForRepository = withoutAGate || this.namesFirst ? null : _carried(repository);
     checkout = null;
     this.repository = openedForRepository;
     agent = null;
@@ -1341,6 +1343,20 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// Whether the repository is named on the form's first step, so none is taken before: a start in Default, whose only
   /// repository may be another than the person wants.
   bool namesFirst = false;
+
+  ({FleetBackend machine, String name})? _defaultRepository;
+
+  /// Whether this machine still has the repository choice the form opened with.
+  bool hasDefaultRepository(FleetBackend machine) =>
+      _defaultRepository?.machine == machine && openedOn == machine && namesFirst && !givenByThePerson;
+
+  /// Takes the opening choice once, after Default was read, without replacing a person's choice.
+  String? takeDefaultRepository(FleetBackend machine) {
+    if (openedOn != machine) return null;
+    final chosen = hasDefaultRepository(machine) ? _defaultRepository?.name : null;
+    _defaultRepository = null;
+    return chosen;
+  }
 
   /// Starts in Default, as [project] lists it now, on [repository], asked from [checkout] where there is one.
   void takeInDefault(Project project, String repository, {CheckoutHere? checkout}) {
@@ -1374,6 +1390,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Leaves the machine it was opened on, with its project and all that hangs on them; what the person gave stays.
   void leaveTheMachine() {
+    _defaultRepository = null;
     // Only a form opened before has anything of the person's: what an earlier one held is not this one's.
     if (openedOn == null) return;
     _leftAMachine = true;
@@ -1411,6 +1428,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Moves the start to [project]: the repositories are chosen anew, and what does not hang on them stays.
   void moveTo(Project project) {
+    _defaultRepository = null;
     givenByThePerson = true;
     final before = startsIn;
     if (project.name != this.project?.name) chat = '';
@@ -1433,6 +1451,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
 
   /// Closes it.
   void close() {
+    _defaultRepository = null;
     namesFirst = false;
     beingChosen = false;
     _leftAMachine = false;

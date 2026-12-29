@@ -106,6 +106,7 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
   DefaultSources(this._starting, this._window, {required this._ask, required this._chooseACheckout})
     : _machine = _starting.openedOn! {
     _starting.addListener(_followTheBranch);
+    if (_starting.hasDefaultRepository(_machine)) place = DefaultPlace.before;
     // A review that did not start opens the form again on its checkout.
     if (_starting.reviewedCheckout case final here?) {
       folder = here.path;
@@ -235,6 +236,24 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
     unawaited(_readTheHeldCheckout());
   }
 
+  /// Chooses the repository the form was opened for, and none where its checkout is gone.
+  Future<void> _chooseTheOpened(String chosen) async {
+    if (busy) return;
+    // The window's choice, not the person's: leaving the form untouched asks about nothing.
+    held = chosen;
+    _followTheBranch();
+    _follow();
+    notifyListeners();
+    final at = _heldCheckout?.upstream;
+    if (at == null) return;
+    await _asking(_readTheHeldCheckout);
+    if (held != chosen || !_heldGone.contains(at)) return;
+    problem = _heldNotRead[at];
+    held = null;
+    _follow();
+    notifyListeners();
+  }
+
   /// The entry chosen among [repositories] where it is a checkout on the machine.
   DefaultRepository? get _heldCheckout => place != DefaultPlace.before
       ? null
@@ -253,6 +272,7 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
 
   /// Why the checkout of an entry was not read, by its folder.
   final _heldNotRead = <String, String>{};
+  final _heldGone = <String>{};
 
   /// Where online work from the checkout on screen goes; empty where the machine names no address, null while it said
   /// nothing.
@@ -325,15 +345,25 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
     final at = _heldCheckout?.upstream;
     if (at == null || _heldRead.containsKey(at)) return;
     _heldNotRead.remove(at);
+    _heldGone.remove(at);
     try {
-      _heldRead[at] = await _machine.sources.checkout(at);
+      final read = await _machine.sources.checkout(at);
+      if (_left || !_inDefault || _starting.openedOn != _machine) return;
+      _heldRead[at] = read;
     } on Object catch (error) {
+      if (_left || !_inDefault || _starting.openedOn != _machine) return;
+      final gone = switch (error) {
+        FolderRefused(reason: 'NO_ACCESS') => false,
+        FolderRefused() || DaemonRefusal(name: 'NoSuchCheckout') => true,
+        _ => false,
+      };
       _heldNotRead[at] = switch (error) {
         FolderRefused(reason: 'NO_ACCESS') => '${saidShown(at)} cannot be opened by your account on $machineName.',
         FolderRefused() ||
         DaemonRefusal(name: 'NoSuchCheckout') => '$machineName finds no checkout in ${saidShown(at)} any more.',
         _ => _whyNot(error),
       };
+      if (gone) _heldGone.add(at);
     }
     notifyListeners();
   }
@@ -386,16 +416,28 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
 
   /// Reads what Default holds.
   Future<void> read() async {
-    if (reading) return;
+    if (reading || _left) return;
     reading = true;
     notRead = null;
     notifyListeners();
     try {
       final found = await _machine.defaultRepositories();
+      if (_left || !_inDefault || _starting.openedOn != _machine) return;
       // Read anew meanwhile by what the person did, that is the later answer.
       repositories ??= found;
+      final chosen = _starting.takeDefaultRepository(_machine);
+      if (chosen != null) {
+        place = DefaultPlace.before;
+        if (repositories!.any((each) => each.name == chosen)) {
+          await _chooseTheOpened(chosen);
+        } else {
+          _saidOf = place;
+          problem = '$chosen is not in Default any more as it was shown. Choose again.';
+          notifyListeners();
+        }
+      }
     } on Object catch (error) {
-      notRead = _whyNot(error);
+      if (!_left) notRead = _whyNot(error);
     } finally {
       reading = false;
       notifyListeners();

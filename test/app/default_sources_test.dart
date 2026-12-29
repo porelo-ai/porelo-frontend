@@ -20,6 +20,13 @@ class _Slow extends FakeBackend {
   _Slow() : super(const <Task>[]);
   Completer<void>? answered;
   Completer<void>? asked;
+  Completer<void>? repositoriesAnswer;
+
+  @override
+  Future<List<DefaultRepository>> defaultRepositories() async {
+    await repositoriesAnswer?.future;
+    return super.defaultRepositories();
+  }
 
   @override
   Future<FirstStart> firstStart(String checkout) async {
@@ -47,14 +54,18 @@ Future<_Open> _open({
   List<DefaultRepository> holds = const <DefaultRepository>[],
   String? origin,
   Set<String>? only,
+  String? repository,
+  void Function(_Slow machine)? prepare,
+  bool read = true,
 }) async {
   final its = Project.from(answers.said(contract.Project.fromJson, const <String, dynamic>{'name': defaultProject}));
   final machine = _Slow()
     ..inDefault = holds
     ..theProjectsItHas = <Project>[its];
   if (only != null) machine.offersOnly(only);
+  prepare?.call(machine);
   final starting = StartWork();
-  await starting.open(machine, its, namesFirst: true);
+  await starting.open(machine, its, repository: repository, namesFirst: true);
   final said = <String>[];
   final asked = <FirstStart>[];
   final sources = DefaultSources(
@@ -80,14 +91,239 @@ Future<_Open> _open({
   );
   addTearDown(sources.dispose);
   addTearDown(starting.dispose);
-  await sources.read();
+  if (read) await sources.read();
   return (machine: machine, starting: starting, sources: sources, said: said, asked: asked);
+}
+
+DefaultSources _again(_Open o) {
+  final sources = DefaultSources(
+    o.starting,
+    DefaultStart(machineName: 'saturn', readAgain: () async => o.starting.project, say: o.said.add),
+    ask: (_) async => null,
+    chooseACheckout: () async => null,
+  );
+  addTearDown(sources.dispose);
+  return sources;
 }
 
 List<String> _names(_Open o) => <String>[for (final each in o.machine.inDefault) each.name];
 
 void main() {
   const address = 'git@example.org:acme/tools.git';
+
+  const utils = DefaultRepository(
+    name: 'utils4j',
+    upstream: '/home/me/utils4j',
+    checkout: '/home/me/utils4j',
+    source: 'CHECKOUT',
+  );
+
+  // Harm: starting from a row loses the chosen checkout and cannot proceed to the task.
+  test('the utils4j checkout row opens worked on before with its machine reading', () async {
+    final o = await _open(
+      holds: [utils],
+      repository: 'utils4j',
+      prepare: (machine) {
+        machine.sources.putACheckout(utils.upstream, branch: 'main', origin: address);
+      },
+    );
+    expect(o.sources.place, DefaultPlace.before);
+    expect(o.sources.held, 'utils4j');
+    expect(o.starting.givenByThePerson, isFalse, reason: 'leaving it untouched asks about nothing');
+    expect(o.sources.startsFrom, utils.upstream);
+    expect(o.sources.central, address);
+    expect(o.sources.whyNot, isNull);
+    expect(await o.sources.settle(), isTrue);
+    expect(o.starting.repository, 'utils4j');
+    await o.sources.leave();
+    expect(o.machine.leftDefault, isEmpty);
+    expect(_names(o), ['utils4j']);
+  });
+
+  // Harm: starting from an address row requires choosing the same repository again.
+  test('an address row is chosen and can be replaced on any tab', () async {
+    final o = await _open(holds: [_held('utils4j'), _held('other')], repository: 'utils4j');
+    expect(o.sources.place, DefaultPlace.before);
+    expect(o.sources.held, 'utils4j');
+    expect(o.sources.startsFrom, isNull);
+    expect(await o.sources.settle(), isTrue);
+    o.sources.chooseHeld('other');
+    expect(o.sources.held, 'other');
+    o.sources.choosePlace(DefaultPlace.address);
+    o.sources.typeAddress(address);
+    expect(await o.sources.settle(), isTrue);
+    o.sources.choosePlace(DefaultPlace.checkout);
+    await o.sources.pickACheckout();
+    expect(o.sources.folder, '/home/me/x');
+    await o.sources.leave();
+    expect(_names(o), contains('utils4j'));
+  });
+
+  // Harm: a deleted checkout remains selected and its reason is hidden with the cleared choice.
+  test('a checkout that is gone chooses nothing and visibly says why', () async {
+    final o = await _open(holds: [utils], repository: 'utils4j');
+    expect(o.sources.place, DefaultPlace.before);
+    expect(o.sources.held, isNull);
+    expect(o.sources.problem, contains('finds no checkout in /home/me/utils4j any more.'));
+    expect(o.sources.speaksOfThis, isTrue);
+    expect(o.sources.whyNot, isNotNull);
+  });
+
+  // Harm: a removed entry is silently replaced or still offered for work.
+  test('an entry that is gone chooses nothing and visibly says why', () async {
+    final o = await _open(repository: 'utils4j');
+    expect(o.sources.place, DefaultPlace.before);
+    expect(o.sources.held, isNull);
+    expect(o.sources.problem, contains('utils4j is not in Default any more'));
+    expect(o.sources.speaksOfThis, isTrue);
+  });
+
+  // Harm: silence from the machine is mistaken for a checkout that is gone.
+  test('an unanswered checkout stays chosen as after a choice by hand', () async {
+    final o = await _open(
+      holds: [utils],
+      repository: 'utils4j',
+      prepare: (machine) {
+        machine.sources.failing['Checkout'] = const Disconnected('gone');
+      },
+    );
+    expect(o.sources.held, 'utils4j');
+    expect(o.sources.centralNotRead, contains('gone'));
+    expect(o.sources.busy, isFalse);
+  });
+
+  // Harm: a failed first read permanently loses the row the form opened from.
+  test('try again also chooses the row after Default could not be read', () async {
+    final o = await _open(
+      holds: [_held('utils4j')],
+      repository: 'utils4j',
+      prepare: (machine) {
+        machine.defaultReadFails = const Disconnected('gone');
+      },
+    );
+    expect(o.sources.notRead, isNotNull);
+    expect(o.sources.place, DefaultPlace.before);
+    expect(o.sources.held, isNull);
+    o.machine.defaultReadFails = null;
+    await o.sources.read();
+    expect(o.sources.held, 'utils4j');
+  });
+
+  // Harm: a late answer overwrites the person's replacement choice.
+  test('a person choosing before the list arrives keeps that choice', () async {
+    final o = await _open(holds: [_held('utils4j')], repository: 'utils4j', read: false);
+    final answer = o.machine.repositoriesAnswer = Completer<void>();
+    final reading = o.sources.read();
+    await pumpEventQueue();
+    o.sources.choosePlace(DefaultPlace.address);
+    o.sources.typeAddress(address);
+    answer.complete();
+    await reading;
+    expect(o.sources.place, DefaultPlace.address);
+    expect(o.sources.held, isNull);
+    expect(o.sources.address, address);
+  });
+
+  // Harm: a late checkout answer changes a form already left, or permits competing choices while busy.
+  test('reading the row checkout holds busy and leaves no answer after leaving', () async {
+    final answer = Completer<void>();
+    final o = await _open(
+      holds: [utils],
+      repository: 'utils4j',
+      read: false,
+      prepare: (machine) {
+        machine.sources.putACheckout(utils.upstream, branch: 'main', origin: address);
+        machine.sources.held['Checkout'] = answer;
+      },
+    );
+    final reading = o.sources.read();
+    await pumpEventQueue();
+    expect(o.sources.busy, isTrue);
+    o.sources.chooseHeld('other');
+    expect(o.sources.held, 'utils4j');
+    await o.sources.leave();
+    answer.complete();
+    await reading;
+    expect(o.sources.central, isNull);
+    expect(o.machine.leftDefault, isEmpty);
+  });
+
+  // Harm: a late Default reading chooses a repository after the form was left.
+  test('leaving before Default answers keeps the row unchosen', () async {
+    final o = await _open(holds: [_held('utils4j')], repository: 'utils4j', read: false);
+    final answer = o.machine.repositoriesAnswer = Completer<void>();
+    final reading = o.sources.read();
+    await pumpEventQueue();
+    await o.sources.leave();
+    answer.complete();
+    await reading;
+    expect(o.sources.repositories, isNull);
+    expect(o.sources.held, isNull);
+    expect(o.machine.leftDefault, isEmpty);
+  });
+
+  // Harm: rebuilding before the first answer loses the row the form was opened from.
+  test('sources made again can take the row once before anyone chooses', () async {
+    final o = await _open(holds: [_held('utils4j')], repository: 'utils4j', read: false);
+    final again = _again(o);
+    await again.read();
+    expect(again.place, DefaultPlace.before);
+    expect(again.held, 'utils4j');
+    await o.sources.read();
+    expect(o.sources.held, isNull);
+  });
+
+  // Harm: rebuilding the sources repeats the opening choice over a later one.
+  test('the opening repository is chosen only once across sources made again', () async {
+    final o = await _open(holds: [_held('utils4j'), _held('other')], repository: 'utils4j');
+    o.sources.chooseHeld('other');
+    final again = _again(o);
+    await again.read();
+    expect(again.held, isNull);
+    expect(again.place, DefaultPlace.checkout);
+  });
+
+  // Harm: rebuilding after a person chooses applies the row over that choice.
+  test('sources made again before the first read do not restore an abandoned row choice', () async {
+    final o = await _open(holds: [_held('utils4j')], repository: 'utils4j', read: false);
+    o.sources.choosePlace(DefaultPlace.address);
+    final again = _again(o);
+    await again.read();
+    expect(again.held, isNull);
+  });
+
+  // Harm: a repository row on one machine becomes a choice on another machine.
+  test('moving to another machine drops the opening repository', () async {
+    final o = await _open(holds: [_held('utils4j')], repository: 'utils4j', read: false);
+    final other = _Slow()..inDefault = [_held('utils4j')];
+    o.starting.leaveTheMachine();
+    await o.starting.openOrGoOn(other, o.machine.theProjectsItHas.single);
+    final again = _again(o);
+    await again.read();
+    expect(again.held, isNull);
+    expect(again.place, DefaultPlace.checkout);
+    await o.sources.read();
+    expect(o.sources.held, isNull);
+  });
+
+  // Harm: returning to Default restores the row after another project was chosen.
+  test('moving away from Default and back drops the opening repository', () async {
+    final o = await _open(holds: [_held('utils4j')], repository: 'utils4j', read: false);
+    final project = o.starting.project!;
+    o.starting.moveTo(const Project.named('other'));
+    o.starting.moveTo(project);
+    final again = _again(o);
+    await again.read();
+    expect(again.held, isNull);
+  });
+
+  // Harm: starting Default as a whole silently chooses one repository.
+  test('nothing named keeps the checkout tab and chooses nothing', () async {
+    final o = await _open(holds: [utils]);
+    expect(o.sources.place, DefaultPlace.checkout);
+    expect(o.sources.held, isNull);
+    expect(o.sources.folder, isNull);
+  });
 
   // Harm: a person who only looks around leaves a repository in Default nobody asked for.
   test('naming an address puts nothing into Default until the person goes on', () async {

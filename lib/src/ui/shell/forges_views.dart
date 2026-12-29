@@ -150,7 +150,7 @@ class ForgePageView extends StatelessWidget {
   final void Function(ReachedRepository repository) openProject;
 
   /// Starts work in the default project, on the machine selected.
-  final Future<void> Function() startInDefault;
+  final Future<void> Function({String? repository}) startInDefault;
 
   /// Shows the changes waiting in a repository at a machine.
   final Future<void> Function(FleetModel fleet, Machine machine, ReachedRepository repository) changesWaiting;
@@ -196,9 +196,9 @@ class ForgePageView extends StatelessWidget {
         // The fleet when it changed: a reconnect meanwhile replaces the one this page was built with.
         onDefaultChanged: () => unawaited(machines.watching(machine)?.refresh(quietly: true)),
         onOpenProject: openProject,
-        onStartWork: () async {
+        onStartWork: (repository) async {
           machines.select(machine);
-          await startInDefault();
+          await startInDefault(repository: repository);
         },
         onChangesWaiting: reached == null ? null : (repository) => changesWaiting(reached, machine, repository),
         onBack: goBack,

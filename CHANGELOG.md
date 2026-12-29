@@ -260,6 +260,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- *Start work in* a repository of *Default*, and *Work on it in the Default project* on a forge's page, open the start with that repository chosen under *Worked on before*. Before, it opened on another tab with nothing chosen. Where the checkout is gone, it says so.
 - After the consoles of *Running* were shown, the keys work in the list again. Before, the console left behind took every key, so Return in a task's menu and Ctrl+K did nothing.
 - An open menu keeps its submenu, the marked entry and the keyboard while its task changes. Before, an entry locked or unlocked meanwhile closed the submenu, so the arrows went on to *Remove it*, and a marked entry that was locked, or one above it that was freed, gave the keyboard to another one, which Return then ran.
 - A screen reader is given every entry of an open menu and of its submenus as a button with its name, a locked one with its reason. In a list only the first row's menu reached it, and its entries were read as mere texts.
