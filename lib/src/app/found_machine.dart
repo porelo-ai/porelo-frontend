@@ -45,15 +45,16 @@ class FoundMachine {
   /// The person's account there.
   final String login;
 
-  /// Whether a daemon of [login] listens there. A login without root's rights cannot read whether Porelo runs for the
-  /// others, and the script then names no account at all.
+  /// Whether a daemon of [login] listens there, which counts whatever the script lists: it names no account at all
+  /// where the login may not read the others', and leaves out one without settings and a vault, such as a new one.
   final bool answersTheLogin;
 
   /// How the person can go on.
   FoundStanding get standing {
     if (answer.porelo != null) {
+      if (answersTheLogin) return FoundStanding.runs;
       final accounts = answer.accounts;
-      if (accounts == null) return answersTheLogin ? FoundStanding.runs : FoundStanding.notKnown;
+      if (accounts == null) return FoundStanding.notKnown;
       if (accounts.any((each) => each.name == login)) return FoundStanding.runs;
     }
     if (!answer.supported) return FoundStanding.unsupported;
@@ -82,7 +83,7 @@ class FoundMachine {
       return const [(fits: null, words: 'Porelo is installed. For which accounts it runs could not be read.')];
     }
     final own = accounts.where((each) => each.name == login).firstOrNull;
-    if (own == null) {
+    if (own == null && !answersTheLogin) {
       final others = accounts.map((each) => each.name).join(', ');
       return [
         (
@@ -95,7 +96,7 @@ class FoundMachine {
     }
     return [
       (fits: true, words: 'Porelo is installed and runs for the account $login'),
-      switch (own.vault) {
+      switch (own?.vault) {
         true => (fits: true, words: 'Its vault is set up'),
         false => (fits: false, words: 'Its vault is not set up yet'),
         null => (fits: null, words: 'Whether its vault is set up could not be read'),

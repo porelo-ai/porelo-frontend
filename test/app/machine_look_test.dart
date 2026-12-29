@@ -75,6 +75,25 @@ void main() {
     ('root', 0, 127, 'sudo: not found', true, isNull),
     ('a login with sudo', 1000, 0, '', true, isNull),
     ('a login whose sudo asks', 1000, 1, 'sudo: a password is required', null, isNull),
+    ('a login whose sudo of Ubuntu 26.04 asks', 1000, 1, 'sudo: interactive authentication is required', null, isNull),
+    ('a login that cannot run sudo', 1000, 126, 'sh: 1: sudo: Permission denied', false, contains('must be root')),
+    ('a login whose sudo says what nobody foresaw', 1000, 1, 'sudo: something new', null, isNull),
+    (
+      'a login that sudo refuses',
+      1000,
+      1,
+      'Sorry, user rowan may not run sudo on server.',
+      false,
+      contains('must be root or may use sudo'),
+    ),
+    (
+      'a login that sudo of Ubuntu 26.04 refuses',
+      1000,
+      1,
+      "sudo: I'm sorry rowan. I'm afraid I can't do that",
+      false,
+      contains('must be root or may use sudo'),
+    ),
     ('a login without sudo', 1000, 127, 'sh: 1: sudo: not found', false, contains('must be root or may use sudo')),
   ]) {
     test('what $name may do is told as it is', () async {
@@ -117,6 +136,48 @@ void main() {
       expect(look.found?.standing, listens ? FoundStanding.runs : FoundStanding.notKnown);
       expect(look.whyNot, listens ? isNull : contains('could not be read'));
     }
+  });
+
+  // Harm: a person whose own Porelo runs, but is not listed yet, is asked for root to install it again.
+  test('a login whose own Porelo listens is added, whatever the list of accounts says', () async {
+    for (final accounts in ['[]', '[{"name":"wren","vault":true}]']) {
+      for (final listens in [true, false]) {
+        final look = MachineStandIn(
+          printed: MachineStandIn.answer(accounts: accounts),
+          sudo: (1, "sudo: I'm sorry rowan. I'm afraid I can't do that"),
+          listens: listens,
+        ).look();
+        addTearDown(look.dispose);
+        await look.look();
+        expect(look.found?.standing, listens ? FoundStanding.runs : FoundStanding.installable, reason: accounts);
+        expect(look.whyNot, listens ? isNull : contains('must be root or may use sudo'), reason: accounts);
+        expect(
+          look.found?.poreloLines.first.words,
+          listens ? 'Porelo is installed and runs for the account rowan' : startsWith('Porelo is installed'),
+        );
+      }
+    }
+  });
+
+  // Harm: a daemon that was killed is taken for one that runs, and what is missing there is never set up.
+  test('a socket counts only while a program listens on it', testOn: 'linux', tags: 'linux', () async {
+    final folder = Directory.systemTemp.createTempSync('look-');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final there = '${folder.path}/there.sock';
+    final leftOver = '${folder.path}/left.sock';
+    Future<String> said(String path) async {
+      final ran = await Process.run('sh', ['-c', saysWhetherOneListens(path)]);
+      expect(ran.exitCode, 0);
+      return '${ran.stdout}'.trim();
+    }
+
+    final listening = await ServerSocket.bind(InternetAddress(there, type: InternetAddressType.unix), 0);
+    addTearDown(listening.close);
+    expect(await said(there), 'listens');
+    // Under another name it is a socket's file that nobody listens at.
+    expect((await Process.run('mv', [there, leftOver])).exitCode, 0);
+    expect(await said(leftOver), isEmpty);
+    expect(await said(there), isEmpty);
   });
 
   test('a login that is refused says so, and looking again starts anew', () async {

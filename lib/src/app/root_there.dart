@@ -20,6 +20,21 @@ enum ToRoot {
   sudoWithPassword,
 }
 
+/// Whether `sudo -n`, which ended with [code] and [said] in English, refused the login for good: no sudo can be run, or
+/// the login may not use it. Any other end only means that it does not go without asking, as each sudo says in words of
+/// its own.
+bool sudoRefusesForGood(int code, String said) =>
+    code == 126 ||
+    code == 127 ||
+    const [
+      // sudo
+      'not in the sudoers file',
+      'may not run sudo',
+      'is not allowed to',
+      // sudo-rs
+      "I'm afraid I can't do that",
+    ].any(said.contains);
+
 /// Has a command run on a machine that is reached another way than by its address, as a VM over a connection that checked
 /// its own key: it answers what `run` makes of the whole command line.
 typedef Through = Future<ProcessResult> Function(

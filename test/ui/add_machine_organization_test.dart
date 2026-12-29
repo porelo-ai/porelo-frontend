@@ -249,20 +249,19 @@ void main() {
     expect(there.logins, hasLength(1));
   });
 
-  testWidgets('where sudo wants a password, the terminal on the server is the way', (tester) async {
-    final there = await _open(
-      tester,
-      server: _Server()..login = (code: 1, out: '', err: 'sudo: a password is required\n'),
-    );
-    await _toTheLogin(tester);
-    expect(find.byKey(const Key('setup-open-terminal')), findsNothing);
-    await _tap(tester, const Key('setup-run-bootstrap'));
-    expect(there.triedRoot, 0);
-    await _tap(tester, const Key('setup-open-terminal'));
-    expect(there.terminals.single.join(' '), contains('ubuntu@$_address'));
-    expect(there.triedRoot, 1);
-    expect(find.byKey(_next), findsOneWidget);
-  });
+  for (final said in ['a password is required', 'interactive authentication is required']) {
+    testWidgets('where sudo says "$said", the terminal on the server is the way', (tester) async {
+      final there = await _open(tester, server: _Server()..login = (code: 1, out: '', err: 'sudo: $said\n'));
+      await _toTheLogin(tester);
+      expect(find.byKey(const Key('setup-open-terminal')), findsNothing);
+      await _tap(tester, const Key('setup-run-bootstrap'));
+      expect(there.triedRoot, 0);
+      await _tap(tester, const Key('setup-open-terminal'));
+      expect(there.terminals.single.join(' '), contains('ubuntu@$_address'));
+      expect(there.triedRoot, 1);
+      expect(find.byKey(_next), findsOneWidget);
+    });
+  }
 
   // Harm: a setup goes to a server that took the address after its key was compared.
   testWidgets('a key that changed before the start starts nothing and is compared anew', (tester) async {

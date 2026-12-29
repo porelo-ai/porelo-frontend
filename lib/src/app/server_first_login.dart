@@ -188,7 +188,9 @@ typedef BootstrapRun = ({BootstrapRunState state, String words});
 BootstrapRun readBootstrapRun(int exit, String out, String err) {
   final last = _lastLine(err).isNotEmpty ? _lastLine(err) : _lastLine(out);
   if (exit == 0) return (state: BootstrapRunState.ran, words: 'The bootstrap line ran on the server.');
-  if (err.contains('a password is required') || err.contains('a terminal is required')) {
+  // The last is sudo-rs, which Ubuntu 26.04 has.
+  const asks = ['a password is required', 'a terminal is required', 'interactive authentication is required'];
+  if (asks.any(err.contains)) {
     return (
       state: BootstrapRunState.wantsPassword,
       words: 'sudo on the server wants your password. Open a terminal on the server and paste the line there.',

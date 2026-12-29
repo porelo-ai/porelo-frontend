@@ -7,9 +7,17 @@ import 'found_machine.dart';
 import 'host_keys.dart';
 import 'machine_setup.dart' show MachineSetupFailed;
 import 'machines.dart' show openSsh;
+import 'root_there.dart' show sudoRefusesForGood;
 import 'setup_script.dart';
 import 'shown_text.dart' show oneLineShown;
 import 'tunnel/ssh_command.dart' show explainSshRefusal;
+
+/// The shell command that prints `listens` where a program listens on the socket at [path], which the shell expands.
+/// The file alone says nothing: one that was killed leaves it behind.
+@visibleForTesting
+String saysWhetherOneListens(String path) =>
+    // 00010000 marks the listening ones in the kernel's list.
+    '[ ! -S "$path" ] || ! grep -qs " 00010000 .* $path\$" /proc/net/unix || echo listens';
 
 /// Looks at a machine before anything is installed: whether it shows a key the person knows, what is on it and what the
 /// login may do. It changes nothing there, and nothing runs there before its key is known here.
@@ -161,7 +169,7 @@ class MachineLook extends ChangeNotifier {
     if (ran.exitCode == 2) ran = await _there('exec sh -s -- --inspect', input: await _script());
     if (ran.exitCode != 0) throw MachineSetupFailed(await _whyFailed(ran));
     final may = await _there(
-      'id -u; [ ! -S "/run/user/\$(id -u)/porelo/porelod.sock" ] || echo listens; LC_ALL=C sudo -n true',
+      'id -u; ${saysWhetherOneListens(r'/run/user/$(id -u)/porelo/porelod.sock')}; LC_ALL=C sudo -n true',
     );
     final [number, ...rest] = '${may.stdout}'.trim().split('\n');
     final uid = int.tryParse(number);
@@ -170,9 +178,9 @@ class MachineLook extends ChangeNotifier {
     _uid = uid;
     _mayInstall = uid == 0 || may.exitCode == 0
         ? true
-        : '${may.stderr}'.contains('password is required')
-        ? null
-        : false;
+        : sudoRefusesForGood(may.exitCode, '${may.stderr}')
+        ? false
+        : null;
     _found = found;
   }
 
