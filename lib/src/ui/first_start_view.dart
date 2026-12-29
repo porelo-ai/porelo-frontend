@@ -81,7 +81,7 @@ class FirstStartDialog extends StatelessWidget {
             : 'Use the ${first.fileWords} in this checkout?',
       ),
       content: SizedBox(
-        width: Sizes.firstStartDialog,
+        width: Sizes.toldParts,
         child: DialogScroll(
           child: Column(
             mainAxisSize: MainAxisSize.min,

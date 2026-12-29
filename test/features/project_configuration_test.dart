@@ -74,7 +74,7 @@ void main() {
     testWidgets('''what a project may reach is shown, and said to be changed only in its repository''', (tester) async {
       await bddSetUp(tester);
       await iOpenWhatThisProjectMayReach(tester);
-      await itSays(tester, 'Reachable now');
+      await itSays(tester, 'How to change it');
       await itDoesNotSay(tester, 'Make this change');
     });
     testWidgets('''a project that declares no egress at all is not offered it''', (tester) async {
@@ -99,7 +99,8 @@ void main() {
       await bddSetUp(tester);
       await iSelectTheProject(tester, 'checkout');
       await iOpenWhatThisProjectMayReach(tester);
-      await itSays(tester, 'ones installed later');
+      await iLookInsideTheSet(tester, 'Container registries');
+      await itSays(tester, 'A project names each group it wants.');
     });
     testWidgets('''what would go is shown, and asking removes nothing''', (tester) async {
       await bddSetUp(tester);

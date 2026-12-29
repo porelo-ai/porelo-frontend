@@ -1023,17 +1023,40 @@ class MockMachine {
   SetsAnswer get _sets =>
       const SetsAnswer(sets: _installed, locations: ['/etc/porelo/egress.d', '/usr/share/porelo/egress.d']);
 
-  EgressAnswer _egress(EgressRequest asked) => EgressAnswer(
-    // In the order the sources granted them. The first grant wins, so this order is the
-    // answer to "where did this host come from" and must not be sorted.
-    hosts: [
-      const EgressHost(host: 'api.anthropic.com', origin: 'agent an-agent'),
-      const EgressHost(host: 'github.com', origin: 'upstream'),
-      ..._hostsOf(_using),
-    ],
-    refused: const ['telemetry.example.test'],
-    removed: const [],
-  );
+  EgressAnswer _egress(EgressRequest asked) {
+    final installed = _agents.agents;
+    final project = _projects.where((each) => each.name == asked.project).firstOrNull;
+    final named = project?.repositories
+        .where((each) => asked.repository == null ? each.own : each.name == asked.repository)
+        .firstOrNull
+        ?.agent;
+    final chosen =
+        asked.agent ??
+        (named != null && named.isNotEmpty
+            ? named
+            : installed.length == 1
+            ? installed.single.name
+            : null);
+    if (chosen == null && installed.length > 1) {
+      throw MockRefusal('Failed', <String, dynamic>{
+        'message':
+            'Several agents are installed (${installed.map((each) => each.name).join(', ')}), so --agent is required',
+      });
+    }
+    final agent = installed.where((each) => each.name == chosen).firstOrNull;
+    if (agent == null) {
+      throw MockRefusal('Failed', <String, dynamic>{'message': 'No installed agent named ${chosen ?? ''}'});
+    }
+    return EgressAnswer(
+      hosts: [
+        for (final host in agent.allowedDomains) EgressHost(host: host, origin: 'agent ${agent.name}'),
+        const EgressHost(host: 'github.com', origin: 'upstream'),
+        ..._hostsOf(_using),
+      ],
+      refused: agent.refusedDomains,
+      removed: const [],
+    );
+  }
 
   static List<EgressHost> _hostsOf(Iterable<String> sets) => [
     for (final name in sets)

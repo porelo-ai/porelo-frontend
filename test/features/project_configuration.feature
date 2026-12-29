@@ -26,7 +26,7 @@ Feature: What a project may reach, and removing one
     # Walk 10: project.yml in the repository is the one place it is changed.
     Scenario: what a project may reach is shown, and said to be changed only in its repository
         When I open what this project may reach
-        Then it says {'Reachable now'}
+        Then it says {'How to change it'}
         And it does not say {'Make this change'}
 
     Scenario: a project that declares no egress at all is not offered it
@@ -50,7 +50,8 @@ Feature: What a project may reach, and removing one
     Scenario: choosing sets one at a time is explained, not merely how it works
         When I select the project {'checkout'}
         And I open what this project may reach
-        Then it says {'ones installed later'}
+        And I look inside the set {'Container registries'}
+        Then it says {'A project names each group it wants.'}
 
     # Removing refuses rather than deciding, which is why every scenario here is about what it did *not* do.
     # Linux only, these nine: removing is offered on this computer's own Porelo, and Windows runs none.
@@ -128,7 +129,7 @@ Feature: What a project may reach, and removing one
         Then it says {'knows no project called checkout'}
         And it says {'Nothing was removed'}
 
-    # Read in the open: without a sign, the sets' "None is installed" stood while they were still asked for.
+    # Read in the open: without a sign, the groups' "None is installed" stood while they were still asked for.
     Scenario: while the machine is asked, what a project may reach says what it is reading
         Given the machine is slow to answer
         When I open what this project may reach

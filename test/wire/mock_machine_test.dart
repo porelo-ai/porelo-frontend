@@ -254,7 +254,7 @@ void main() {
     await stand();
     final egress = EgressClient(transport);
     expect((await egress.sets(const SetsRequest())).sets, hasLength(3));
-    expect((await egress.egress(const EgressRequest(project: 'checkout'))).hosts, hasLength(4));
+    expect((await egress.egress(const EgressRequest(project: 'checkout', agent: 'an-agent'))).hosts, hasLength(4));
     expect(
       (await egress.setEgress(const SetEgressRequest(project: 'checkout', addSets: ['forges']))).opens,
       hasLength(2),

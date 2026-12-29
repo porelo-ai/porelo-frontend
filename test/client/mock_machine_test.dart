@@ -371,19 +371,19 @@ void main() {
     final client = await connect();
     const project = 'checkout';
 
-    final (before, _, _) = await client.egress(project);
+    final (before, _, _) = await client.egress(project, agent: 'an-agent');
     final previewed = await client.setEgress(project, addSets: <String>['containers'], dryRun: true);
 
     expect(previewed.outcome, EgressOutcome.previewed);
     expect(previewed.opens, isNotEmpty);
     // Hosts, not set names: adding one set opens three here.
     expect(previewed.opens.map((host) => host.host), contains('quay.io'));
-    final (stillBefore, _, _) = await client.egress(project);
+    final (stillBefore, _, _) = await client.egress(project, agent: 'an-agent');
     expect(stillBefore.length, before.length, reason: 'a preview wrote something');
 
     final done = await client.setEgress(project, addSets: <String>['containers']);
     expect(done.outcome, EgressOutcome.changed);
-    final (after, _, _) = await client.egress(project);
+    final (after, _, _) = await client.egress(project, agent: 'an-agent');
     expect(after.length, greaterThan(before.length));
   });
 
@@ -685,10 +685,24 @@ void main() {
     await machineIn('work');
     final client = await connect();
 
-    final (hosts, refused, _) = await client.egress('checkout');
+    final (hosts, refused, _) = await client.egress('checkout', agent: 'an-agent');
 
     expect(hosts.first.origin, startsWith('agent '));
     expect(refused, isNotEmpty);
+  });
+
+  test('egress refuses an ambiguous agent and answers for the agent named', () async {
+    await machineIn('work');
+    final client = await connect();
+    await expectLater(
+      client.egress('default'),
+      throwsA(isA<DaemonRefusal>().having((refusal) => refusal.parameters['message'], 'message', contains('--agent'))),
+    );
+    final (hosts, refused, _) = await client.egress('default', agent: 'other-agent');
+    expect(hosts.first.host, 'api.example.test');
+    expect(hosts.first.origin, 'agent other-agent');
+    expect(hosts.map((host) => host.host), isNot(contains('api.anthropic.com')));
+    expect(refused, isEmpty);
   });
 
   test('a project that has never run anything is still listed', () async {

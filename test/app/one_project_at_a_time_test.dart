@@ -95,7 +95,9 @@ void main() {
       final machine = _Machine();
       final egress = Egress();
       final forA = egress.lookAt(machine, project('a'));
+      await machine.waitForReads(1);
       final forB = egress.lookAt(machine, project('b'));
+      await machine.waitForReads(2);
       machine.answer('a');
       await forA;
       expect(egress.busy, isTrue, reason: 'b is still asked');
@@ -110,8 +112,11 @@ void main() {
       final machine = _Machine();
       final egress = Egress();
       final firstA = egress.lookAt(machine, project('a'));
+      await machine.waitForReads(1);
       final forB = egress.lookAt(machine, project('b'));
+      await machine.waitForReads(2);
       final againA = egress.lookAt(machine, project('a'));
+      await machine.waitForReads(3);
       machine.answer('a', at: 1);
       await againA;
       machine.answer('b');
@@ -129,6 +134,7 @@ void main() {
       await egress.lookAt(here, project('a'));
       final asked = egress.lookAt(there, project('a'));
       expect(egress.reachable, isEmpty, reason: 'there is another machine');
+      await there.waitForReads(1);
       there.answer('a');
       await asked;
     });
@@ -203,6 +209,18 @@ class _Machine implements FleetBackend {
   final restored = <String>[];
   final _held = <({String project, Completer<String?> answer})>[];
 
+  @override
+  Future<AgentsOnTheMachine> agentsOn() async =>
+      (agents: const <Agent>[], failures: const <String, String>{}, shadowed: const <ShadowedAgent>[]);
+
+  /// Metadata reads must finish before the test releases an Egress answer.
+  Future<void> waitForReads(int count) async {
+    for (var turn = 0; turn < 30 && _held.length < count; turn++) {
+      await Future<void>.value();
+    }
+    expect(_held, hasLength(count));
+  }
+
   /// Answers the read for [project]: the [at]th one asked about it, the first by default.
   void answer(String project, {int at = 0, String? bundle}) {
     final asked = _held.where((each) => each.project == project).toList();
@@ -233,6 +251,7 @@ class _Machine implements FleetBackend {
   Future<(List<EgressHost>, List<String>, List<RemovedSetting>)> egressOf(
     String projectFile, {
     String? repository,
+    String? agent,
   }) async {
     final said = await _asked(projectFile);
     return (

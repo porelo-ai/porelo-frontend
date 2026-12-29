@@ -209,6 +209,7 @@ class _Wedged implements FleetBackend {
   Future<(List<EgressHost>, List<String>, List<RemovedSetting>)> egressOf(
     String projectFile, {
     String? repository,
+    String? agent,
   }) async => (const <EgressHost>[], const <String>[], const <RemovedSetting>[]);
 
   @override
@@ -912,6 +913,7 @@ class _Machine implements FleetBackend {
   Future<(List<EgressHost>, List<String>, List<RemovedSetting>)> egressOf(
     String projectFile, {
     String? repository,
+    String? agent,
   }) async => (const <EgressHost>[], const <String>[], const <RemovedSetting>[]);
 
   @override

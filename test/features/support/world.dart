@@ -3673,14 +3673,8 @@ diff --git a/lib/money.dart b/lib/money.dart
   /// Set to refuse the next gate call the way the daemon refuses one.
   DaemonRefusal? refuseTheGate;
 
-  /// What `Egress` answers, in the order the sources granted them.
+  /// The project's hosts, after the chosen agent's grants in the answer.
   List<EgressHost> theHostsItMayReach = <EgressHost>[
-    EgressHost.from(
-      said(contract.EgressHost.fromJson, const <String, dynamic>{
-        'host': 'api.anthropic.com',
-        'origin': 'agent an-agent',
-      }),
-    ),
     EgressHost.from(
       said(contract.EgressHost.fromJson, const <String, dynamic>{'host': 'github.com', 'origin': 'upstream'}),
     ),
@@ -3723,16 +3717,42 @@ diff --git a/lib/money.dart b/lib/money.dart
   Future<(List<EgressHost>, List<String>, List<RemovedSetting>)> egressOf(
     String projectFile, {
     String? repository,
+    String? agent,
   }) async {
     _mustOffer(PoreloFunction.egress, 'Egress');
     await _answering();
     mustBeAProject(projectFile);
     egressAskedIn.add(repository);
-    final adds = theRepositoryAdds[repository];
-    if (adds != null) {
-      return (<EgressHost>[...theHostsItMayReach, ...adds], theHostsItIsRefused, theRepositoryRemoves);
+    final project = theProjectsItHas.where((each) => each.name == projectFile).firstOrNull;
+    final named = project?.repositoryStates
+        .where((each) => each.name == (repository ?? project.ownRepository))
+        .firstOrNull
+        ?.agent;
+    final chosen =
+        agent ??
+        (named != null && named.isNotEmpty
+            ? named
+            : theAgentsItHas.length == 1
+            ? theAgentsItHas.single.name
+            : null);
+    if (chosen == null && theAgentsItHas.length > 1) {
+      throw DaemonRefusal('Failed', <String, dynamic>{
+        'message':
+            'Several agents are installed (${theAgentsItHas.map((each) => each.name).join(', ')}), so --agent is required',
+      });
     }
-    return (theHostsItMayReach, theHostsItIsRefused, theRepositoryRemoves);
+    final installed = theAgentsItHas.where((each) => each.name == chosen).firstOrNull;
+    if (chosen != null && installed == null) throw const DaemonRefusal('NoSuchAgent');
+    return (
+      <EgressHost>[
+        for (final host in installed?.allowedDomains ?? const <String>[])
+          EgressHost(host: host, origin: 'agent $chosen'),
+        ...theHostsItMayReach,
+        ...?theRepositoryAdds[repository],
+      ],
+      installed?.refusedDomains ?? theHostsItIsRefused,
+      theRepositoryRemoves,
+    );
   }
 
   @override

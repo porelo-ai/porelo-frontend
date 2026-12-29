@@ -651,6 +651,10 @@ asked first who the account is; one that is neither root nor in a group that may
   Pressed on a repository, in its row on the *Default* page or on its forge's page, the step opens on *Worked on
   before* with that repository chosen, once and only while the person has chosen nothing; where it or its checkout is
   gone, nothing is chosen and the step says why.
+- **What a project or repository may reach is shown for one agent** (`Egress`), since the grants are the agent's too:
+  the one last worked with in the project on this machine, else the one the project names, else the first
+  installed. It is told in the parts of `told_parts.dart`, by what each address is for; the machine's own words, paths and
+  the names of its groups stand in the details alone. Without an answer no list is shown, as an empty one says that nothing is reachable.
 - **Where a guarded task's work goes is said by the machine alone** (`WorkTarget`) and worded in one place
   (`TargetWords`): on *The task* and in the review of a start, on the gate's button, in its question and in its
   result. A target the machine did not name is said as such, never guessed. Where the target of the start's last

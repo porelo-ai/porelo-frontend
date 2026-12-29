@@ -686,7 +686,12 @@ abstract interface class ControlsReach {
   ///
   /// With [repository], what that repository adds as well — grants a repository declares are added
   /// to the project's, never in place of them.
-  Future<(List<EgressHost>, List<String>, List<RemovedSetting>)> egressOf(String projectFile, {String? repository});
+  /// [agent] names whose grants to include; absent leaves that choice to the machine.
+  Future<(List<EgressHost>, List<String>, List<RemovedSetting>)> egressOf(
+    String projectFile, {
+    String? repository,
+    String? agent,
+  });
 
   /// The destination sets installed on this machine, and where they were found.
   Future<(List<EgressSet>, List<String>)> egressSets();
@@ -1901,8 +1906,11 @@ class PoreloBackend
   Future<String?> decide(Prompt prompt, {required bool allow}) async => _opened().decide(prompt, allow: allow);
 
   @override
-  Future<(List<EgressHost>, List<String>, List<RemovedSetting>)> egressOf(String projectFile, {String? repository}) =>
-      _opened().egress(projectFile, repository: repository);
+  Future<(List<EgressHost>, List<String>, List<RemovedSetting>)> egressOf(
+    String projectFile, {
+    String? repository,
+    String? agent,
+  }) => _opened().egress(projectFile, repository: repository, agent: agent);
 
   @override
   Future<(List<EgressSet>, List<String>)> egressSets() => _opened().sets();

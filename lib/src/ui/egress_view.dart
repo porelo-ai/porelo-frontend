@@ -2,14 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/egress.dart';
+import '../app/shown_address.dart' show saidShown, withoutAddressSecrets;
+import '../app/shown_text.dart' show lineWhole;
+import 'image_settings_view.dart' show removedWords;
 import 'panes.dart';
 import 'reading.dart';
-import 'image_settings_view.dart' show removedWords;
+import 'start_work_view.dart' show StartAgentChoice;
+import 'told_parts.dart';
 import 'tokens.dart';
 
-/// What a project's work may reach, and where each host came from. **Shown, never changed here**: the
-/// project's repository holds its project.yml, the one place it is changed (walk 10:
-/// the project.yml in the repository is the single source of truth).
+/// An address or a path stands whole: a cut one reads as another.
+String _whole(String said) => lineWhole(withoutAddressSecrets(said));
+
+/// What a project's work may reach, and where each address came from. **Shown, never changed here**: the project's
+/// repository holds its project.yml, the one place it is changed.
 class EgressView extends StatelessWidget {
   /// Constructor taking the egress.
   const EgressView({required this.egress, required this.onClose, super.key});
@@ -22,190 +28,236 @@ class EgressView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final subject = egress.repository == null
-        ? egress.project?.name ?? ''
-        : '${egress.project?.name ?? ''} · ${egress.repository}';
-    final using = <String>{
-      for (final host in egress.reachable)
-        if (host.origin.startsWith('set ')) host.origin.substring(4),
-    };
+    final text = Theme.of(context).textTheme;
+    final project = egress.project?.name ?? '';
+    final repository = egress.repository;
+    final subject = _whole(repository == null || repository == project ? project : '$project · $repository');
+    final agent = egress.agents.where((each) => each.name == egress.agent).firstOrNull;
+    final agentName = agent == null ? 'the agent' : saidShown(agent.label);
+    final here = repository == null ? 'this project' : 'this repository';
+    bool isAgents(EgressHost each) => each.origin.startsWith('agent ') || each.origin.startsWith('provider ');
+    final agents = [
+      for (final each in egress.reachable)
+        if (isAgents(each)) each,
+    ];
+    final others = [
+      for (final each in egress.reachable)
+        if (!isAgents(each)) each,
+    ];
 
     return Column(
       children: <Widget>[
         PaneHeader(
           page: true,
-          title: egress.repository == null
-              ? 'What ${egress.project?.name ?? ''} may reach'
-              : 'What ${egress.project?.name ?? ''} · ${egress.repository} may reach',
+          title: 'What $subject may reach',
           trailing: IconButton(icon: const Icon(Icons.close), tooltip: 'Close (Esc)', onPressed: onClose),
         ),
-        if (egress.problem != null)
-          Container(
-            width: double.infinity,
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerLow,
-              border: Border.all(color: Theme.of(context).colorScheme.outlineVariant, width: Sizes.divider),
-            ),
-            padding: const EdgeInsets.all(Space.normal),
-            child: Text(egress.problem!, key: const Key('egress-problem')),
-          ),
         if (egress.busy)
           Reading(words: egress.read ? null : 'Asking the machine what $subject may reach…', inset: true),
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.symmetric(vertical: Space.small),
+            padding: const EdgeInsets.all(Space.normal),
             children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(Space.normal, Space.small, Space.normal, 0),
-                child: Text(
-                  'Changed only under egress, in project.yml in the project\'s repository or in a '
-                  'repository\'s own porelo.yml; a machine with it takes the change at its next look. Work '
-                  'already running keeps what it started with.',
-                  key: const Key('egress-where-changed'),
-                  style: Theme.of(context).textTheme.bodySmall,
+              Align(
+                alignment: Alignment.topLeft,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: Sizes.toldParts),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (egress.problem case final problem?)
+                        ToldWarning(
+                          title: 'What $subject may reach is not known now',
+                          children: [SelectableText(problem, key: const Key('egress-problem'))],
+                        )
+                      else
+                        Text(
+                          'An agent at work in $subject reaches these addresses on the internet and no others.',
+                          style: text.bodyLarge,
+                        ),
+                      if (egress.agents.length > 1)
+                        ToldPart(icon: Icons.smart_toy_outlined, title: 'Which agent', children: [_choice()]),
+                      if (egress.read) ...[
+                        if (agents.isNotEmpty)
+                          ToldPart(
+                            key: const Key('egress-agents-own'),
+                            icon: Icons.key_outlined,
+                            title: 'What $agentName itself needs',
+                            children: [for (final each in agents) _address(context, each)],
+                          ),
+                        ToldPart(
+                          key: const Key('egress-needs'),
+                          icon: Icons.public,
+                          title: 'What $here needs',
+                          children: [
+                            for (final each in others) _address(context, each),
+                            if (others.isEmpty) const Text('Nothing beside that.'),
+                          ],
+                        ),
+                        if (egress.removed.isNotEmpty)
+                          ToldPart(
+                            icon: Icons.remove_circle_outline,
+                            title: 'What $here does without',
+                            children: [for (final each in egress.removed) SelectableText(_whole(removedWords(each)))],
+                          ),
+                        if (egress.refused.isNotEmpty)
+                          ToldPart(
+                            key: const Key('egress-refused'),
+                            icon: Icons.block,
+                            title: 'What $agentName asks for and does not get',
+                            children: [
+                              for (final each in egress.refused)
+                                SelectableText(_whole(each), key: const Key('refused-host')),
+                              Text('It is refused on purpose. Nobody forgot it.', style: text.bodySmall),
+                            ],
+                          ),
+                        const ToldPart(
+                          icon: Icons.edit_outlined,
+                          title: 'How to change it',
+                          children: [
+                            Text(
+                              'In the project’s settings file or the repository’s own, never here. Work already '
+                              'running keeps what it started with.',
+                              key: Key('egress-where-changed'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: Space.normal),
+                        const Divider(height: Sizes.divider),
+                        ..._details(context),
+                      ],
+                    ],
+                  ),
                 ),
               ),
-              _Heading(words: 'Reachable now'),
-              if (egress.repository case final repository?)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(Space.normal, 0, Space.normal, Space.small),
-                  child: Text(
-                    'What every repository of ${egress.project?.name ?? ''} may reach, and what '
-                    '$repository adds to it or takes away from it, as its own block of project.yml or '
-                    'its own porelo.yml says.',
-                    key: const Key('what-a-repository-adds'),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-              // In the order the sources granted them: the first grant wins, so the order is what
-              // says where a host came from. Sorting would destroy the answer.
-              for (final host in egress.reachable) _Reachable(host: host, added: egress.addedByTheRepository(host)),
-              if (egress.removed.isNotEmpty) ...<Widget>[
-                _Heading(words: 'Taken away from what the project grants'),
-                for (final each in egress.removed)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(Space.normal, 0, Space.normal, Space.tight),
-                    child: SelectableText(removedWords(each)),
-                  ),
-              ],
-              if (egress.refused.isNotEmpty) ...<Widget>[
-                _Heading(words: 'Asked for and refused'),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(Space.normal, 0, Space.normal, Space.small),
-                  child: Text(
-                    'The agent wants these and is deliberately not given them. A dropped packet '
-                    'cannot tell that apart from nobody having added it.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-                for (final host in egress.refused) _Refused(host: host),
-              ],
-              _Heading(words: 'Sets installed on this machine'),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(Space.normal, 0, Space.normal, Space.small),
-                child: Text(
-                  'Chosen one at a time, and deliberately: there is no "all sets, including '
-                  'ones installed later". A set shipped in a later release would widen this '
-                  'project without anybody editing it.',
-                  key: const Key('why-no-open-ended-sets'),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ),
-              if (egress.read && egress.sets.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(Space.normal),
-                  child: Text('None is installed. That is a state, not a failure.'),
-                ),
-              for (final set in egress.sets) _SetRow(set: set, inUse: using.contains(set.name)),
-              if (egress.locations.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.all(Space.normal),
-                  child: Text(
-                    'Searched, most specific first: ${egress.locations.join(', ')}. '
-                    'A set an operator drops into their own directory wins over a packaged one '
-                    'of the same name, which is why the same name can behave differently on two '
-                    'machines.',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
             ],
           ),
         ),
       ],
     );
   }
-}
 
-class _Heading extends StatelessWidget {
-  const _Heading({required this.words});
-
-  final String words;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(Space.normal, Space.wide, Space.normal, Space.small),
-    child: Text(words, style: Theme.of(context).textTheme.labelLarge),
-  );
-}
-
-class _Reachable extends StatelessWidget {
-  const _Reachable({required this.host, this.added = false});
-
-  final EgressHost host;
-
-  /// Whether the repository being looked at adds it, rather than every repository getting it.
-  final bool added;
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-    key: added ? ValueKey<String>('added ${host.host}') : null,
-    dense: true,
-    leading: added
-        ? Icon(Icons.add_circle_outline, size: Sizes.rowIcon, color: Theme.of(context).colorScheme.tertiary)
-        : null,
-    title: Text(host.host, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
-    trailing: Text(added ? 'added by this repository' : host.origin, style: Theme.of(context).textTheme.bodySmall),
-  );
-}
-
-class _Refused extends StatelessWidget {
-  const _Refused({required this.host});
-
-  final String host;
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-    dense: true,
-    leading: Icon(Icons.block, size: Sizes.mark, color: Theme.of(context).colorScheme.error),
-    title: Text(
-      host,
-      key: const Key('refused-host'),
-      style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+  Widget _choice() => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: Sizes.egressAgent),
+    child: DropdownButtonFormField<String>(
+      key: ValueKey(('egress-agent', egress.agent)),
+      initialValue: egress.agent,
+      isExpanded: true,
+      itemHeight: null,
+      decoration: const InputDecoration(border: OutlineInputBorder(), isDense: true),
+      selectedItemBuilder: (context) => <Widget>[
+        for (final agent in egress.agents)
+          Text(
+            saidShown(agent.version.isEmpty ? agent.label : '${agent.label} · ${agent.version}'),
+            overflow: TextOverflow.ellipsis,
+          ),
+      ],
+      items: [
+        for (final agent in egress.agents)
+          DropdownMenuItem(
+            value: agent.name,
+            child: StartAgentChoice(agent: agent),
+          ),
+      ],
+      onChanged: egress.chooseAgent,
     ),
   );
-}
 
-/// One installed set, with the hosts it grants.
-///
-/// The domains are shown because a set exists so nobody authors host lists by hand, and that only
-/// works if a person can see what the name means.
-class _SetRow extends StatelessWidget {
-  const _SetRow({required this.set, required this.inUse});
+  Widget _address(BuildContext context, EgressHost each) {
+    if (egress.addedByTheRepository(each)) {
+      return SelectableText(
+        '${_whole(each.host)}, named only here',
+        key: ValueKey<String>('added ${each.host}'),
+        style: TextStyle(color: Theme.of(context).colorScheme.error),
+      );
+    }
+    final set = each.origin.startsWith('set ') ? each.origin.substring(4) : null;
+    final from = switch (each.origin) {
+      _ when each.origin.startsWith('agent ') => '',
+      final said when said.startsWith('provider ') => ', for its model service',
+      'upstream' => ', where its code comes from',
+      'project' => ', named by the project',
+      _ when set != null => ', from ${saidShown(_setCalled(set))}',
+      final said => ', from ${saidShown(said)}',
+    };
+    return SelectableText('${_whole(each.host)}$from');
+  }
 
-  final EgressSet set;
-  final bool inUse;
+  /// What the set [name] is called, or its name where the machine gives it no other.
+  String _setCalled(String name) {
+    final label = egress.sets.where((known) => known.name == name).firstOrNull?.label ?? '';
+    return label.trim().isEmpty ? name : label;
+  }
 
-  @override
-  Widget build(BuildContext context) => ExpansionTile(
-    leading: Icon(inUse ? Icons.check_circle_outline : Icons.circle_outlined, size: Sizes.mark),
-    title: Text(set.label),
-    subtitle: Text('${set.name} · ${set.domains.length} addresses${inUse ? ' · in use' : ''}'),
-    children: <Widget>[
-      for (final domain in set.domains)
-        ListTile(
-          dense: true,
-          title: Text(domain, style: const TextStyle(fontFamily: 'monospace', fontSize: 12)),
-        ),
-    ],
-  );
+  List<Widget> _details(BuildContext context) {
+    final using = <String>{
+      for (final host in egress.reachable)
+        if (host.origin.startsWith('set ')) host.origin.substring(4),
+    };
+    final small = Theme.of(context).textTheme.bodySmall;
+    return [
+      ToldDetail(
+        key: const Key('egress-sets'),
+        title: 'The groups of addresses this machine knows (${egress.sets.length})',
+        children: [
+          Text(
+            'A project names each group it wants. A group that a later version of Porelo brings reaches no project '
+            'before somebody names it there.',
+            key: const Key('why-no-open-ended-sets'),
+            style: small,
+          ),
+          const SizedBox(height: Space.small),
+          if (egress.sets.isEmpty) const Text('None is installed. That is a state, not a failure.'),
+          if (egress.sets.isNotEmpty)
+            ToldBox(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final set in egress.sets) ...[
+                    SelectableText(
+                      '${_whole('${set.label} (${set.name})')}${using.contains(set.name) ? ', in use here' : ''}',
+                    ),
+                    for (final domain in set.domains) SelectableText('  ${_whole(domain)}'),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
+      ToldDetail(
+        key: const Key('egress-where-read'),
+        title: 'Where this is read from',
+        children: [
+          Text(
+            'Each address with the word the machine has for its source. The first source that names an address is the '
+            'one shown.',
+            style: small,
+          ),
+          const SizedBox(height: Space.small),
+          ToldBox(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [for (final each in egress.reachable) SelectableText(_whole('${each.host}  (${each.origin})'))],
+            ),
+          ),
+          const SizedBox(height: Space.small),
+          Text(
+            'It is changed under egress, in project.yml in the project’s repository or in a repository’s own '
+            'porelo.yml. The machine takes the change at its next look.',
+            style: small,
+          ),
+          if (egress.locations.isNotEmpty) ...[
+            const SizedBox(height: Space.small),
+            Text(
+              'The groups are read from these folders. A group in an earlier one wins over one of the same name in a '
+              'later one, so the same name can mean different addresses on two machines.',
+              style: small,
+            ),
+            const SizedBox(height: Space.small),
+            ToldBox(child: SelectableText(egress.locations.map(_whole).join('\n'))),
+          ],
+        ],
+      ),
+    ];
+  }
 }

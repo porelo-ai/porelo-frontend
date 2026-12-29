@@ -565,8 +565,11 @@ abstract final class Sizes {
   /// A dialog that asks several things at once, wide enough for a URL or a key on one line.
   static const dialog = 620.0;
 
-  /// The first-start proposal leaves room for the setup, network access and answer together.
-  static const firstStartDialog = 680.0;
+  /// The choice of one agent on the page of what work may reach.
+  static const egressAgent = 360.0;
+
+  /// What a dialog or a page tells in parts: a sentence stays short enough to read, and an address stands on one line.
+  static const toldParts = 680.0;
 
   /// The body of *My cards & keys*, as wide as a dialog that asks several things: a key or a URL on one line.
   static const cardsPage = dialog;
