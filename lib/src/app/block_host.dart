@@ -7,7 +7,15 @@ import 'package:flutter/widgets.dart';
 import 'package:porelo_block/porelo_block.dart';
 import 'package:porelo_block/trace.dart';
 import 'package:porelo_frontend/client.dart'
-    show KeyStockAnswer, StockCertificateRefused, StockKey, StockRelease, StockVaultLocked, defaultProject;
+    show
+        FeatureNotSupported,
+        KeyStockAnswer,
+        RunningStart,
+        StockCertificateRefused,
+        StockKey,
+        StockRelease,
+        StockVaultLocked,
+        defaultProject;
 
 import '../wire/limit_factors.dart';
 import '../wire/daemon_exception.dart';
@@ -28,11 +36,14 @@ import 'task_certifying.dart' show CertifyRefused, certifyStockKey, noCardToCert
 import 'tunnel.dart' show TunnelState, Tunnels;
 import 'run_here.dart' as here;
 import 'settings.dart';
+import 'shown_address.dart' show saidShown;
 import 'ssh_console.dart';
 import 'shell_model.dart';
 import 'start_refusals.dart' show namedStartRefusalWords;
+import 'task_starts.dart' show blockStartOf;
 import 'window_log.dart';
 import 'service_relays.dart';
+import 'window_blocks.dart';
 import 'wsl_service.dart';
 
 /// What only the frame on screen can do for a block: it draws, asks the person and opens pages.
@@ -213,6 +224,10 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     for (final MapEntry(:key, :value) in _tasks.entries) {
       value.take(key, _fleetOf(key));
     }
+    // After the tasks: a start that is gone from its list has its task in the other already.
+    for (final MapEntry(:key, :value) in _starts.entries) {
+      value.take(_fleetOf(key));
+    }
     final now = [for (final each in _machines.all) _told(each)];
     if (!listEquals([for (final each in now) _signature(each)], [for (final each in _listed.value) _signature(each)])) {
       _listed.value = List.unmodifiable(now);
@@ -298,22 +313,36 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     return _tasks.putIfAbsent(machine, () => _TaskList()..take(machine, _fleetOf(machine)));
   }
 
-  final _starts = <String, ValueNotifier<List<BlockStart>?>>{};
+  final _starts = <String, _StartList>{};
 
-  // No machine this window speaks to lists its starts, so none has said.
   @override
   ValueListenable<List<BlockStart>?> starts(String machine) {
     _machine(machine);
-    return _starts.putIfAbsent(machine, () => ValueNotifier(null));
+    return _starts.putIfAbsent(machine, () => _StartList()..take(_fleetOf(machine)));
   }
 
   @override
   Future<void> stopStart(String machine, String id) async {
-    _machine(machine);
+    if (_watched(_machine(machine)).backend case final ReadsStarts reads) {
+      try {
+        final said = await reads.stopStart(id);
+        if (said.stopped || said.over) return;
+        throw BlockRefusal(
+          'NotStopped',
+          said.detail.isEmpty ? '$machine did not stop the start.' : saidShown(said.detail),
+          byMachine: true,
+        );
+      } on FeatureNotSupported {
+        _notOffered('stopping a start on $machine');
+      }
+    }
     _notOffered('stopping a start on $machine');
   }
 
   final _held = <String, List<BlockHeldStart>>{};
+
+  /// Counts what the block gave to [holdStarts], for who shows it.
+  final heldChanged = ValueNotifier<int>(0);
 
   /// The starts the block holds back on [machine], as it gave them last.
   List<BlockHeldStart> heldStarts(String machine) => _held[machine] ?? const [];
@@ -322,6 +351,9 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   void holdStarts(String machine, List<BlockHeldStart> starts) {
     _machine(machine);
     _held[machine] = List.unmodifiable(starts);
+    WindowBlocks.afterBuild(() {
+      if (!_ended) heldChanged.value++;
+    });
   }
 
   FleetModel? _fleetOf(String name) => switch (_machines.all.where((each) => each.name == name).firstOrNull) {
@@ -1151,6 +1183,10 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     for (final each in _tasks.values) {
       each.dispose();
     }
+    for (final each in _starts.values) {
+      each.dispose();
+    }
+    heldChanged.dispose();
     _level.dispose();
     for (final each in _connections.toList()) {
       each.close();
@@ -1216,6 +1252,20 @@ class _TaskList extends ValueNotifier<List<BlockTaskRow>?> {
     if (identical(tasks, _of)) return;
     _of = tasks;
     value = tasks == null ? null : List.unmodifiable([for (final each in tasks) BlockTaskReading.row(machine, each)]);
+  }
+}
+
+/// The starts of one machine as a block is told them, null while its machine has not said.
+class _StartList extends ValueNotifier<List<BlockStart>?> {
+  _StartList() : super(null);
+
+  List<RunningStart>? _of;
+
+  void take(FleetModel? fleet) {
+    final starts = fleet == null || !fleet.listRead ? null : fleet.starts;
+    if (identical(starts, _of)) return;
+    _of = starts;
+    value = starts == null ? null : List.unmodifiable([for (final each in starts) blockStartOf(each)]);
   }
 }
 

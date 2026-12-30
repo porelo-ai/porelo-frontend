@@ -157,6 +157,11 @@ class ShellBlockFrame implements BlockFrame {
       unawaited(_openOnceListed(machine, fleet, task));
       return;
     }
+    // One that is over has no terminal, and *Running* would show another task's in its place.
+    if (!listed.running) {
+      sayOn('${listed.shown} does not run on ${machine.name}, so its terminal was not opened.', on: machine);
+      return openTask(machine, task);
+    }
     if (startedNow) {
       workView.rememberStarted(machine.name, [listed], observed: fleet.tasks);
       workView.showNewTerminal(machine.name, listed);
@@ -166,6 +171,7 @@ class ShellBlockFrame implements BlockFrame {
 
   /// A task just started stands before the list is pushed: it is read once more, and one still missing is said.
   Future<void> _openOnceListed(Machine machine, FleetModel fleet, BlockTask task) async {
+    final from = services().shell.place;
     try {
       await fleet.refresh(quietly: true);
     } on Exception catch (error) {
@@ -181,6 +187,8 @@ class ShellBlockFrame implements BlockFrame {
     if (!fleet.tasks.any((each) => each.project == task.project && each.name == task.name)) {
       return sayOn('${machine.name} does not list ${task.name} yet, so its terminal was not opened.', on: machine);
     }
+    // Whoever went on to another page meanwhile stays there.
+    if (services().shell.place != from) return;
     openTerminal(machine, task, startedNow: true);
   }
 

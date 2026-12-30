@@ -24,6 +24,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- *Tasks* and *Work* show every start from its first second, whoever began it: the step it is at, how many of the repositories are there, a bar of how much is done, about how long it still takes, and *Stop*. One that waits says for what, and one that failed or was refused says why, with *Sign in* or *Unlock the vault* where that puts it right.
+- No terminal opens by itself after a start any more. Work that came up is *Ready* in the list until you open it, and every running task you work in by hand has *Open the terminal* on its row.
 - *Start assistant* on the *Planning* board takes the place of *Discuss an idea*: you say what you want done, or an idea to talk over, choose the agent and the model, and it opens in a terminal. It reads the board and writes to it at once, and asks you before it closes, moves or comments on an issue. Where the project's file does not allow it yet, the first step shows the lines it lacks, to copy.
 - *Who* in *Start work* of a story shows one block for each repository, with its agent, model and number of issues; *Change…* opens its choices, its issues and its work order. Helpers of a task are no longer chosen there.
 - The wizards of the building blocks, such as the board's *Start work*, look and work as *Start work* on a project does: numbered steps you can click to go back, one size for every step, and *Check and start* at the end with all your answers in one list.

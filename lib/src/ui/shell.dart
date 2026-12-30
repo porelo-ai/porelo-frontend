@@ -5,6 +5,7 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:porelo_block/porelo_block.dart' show BlockRefusal;
 
 import '../app/start_terminals.dart';
 import '../app/start_form.dart';
@@ -412,7 +413,6 @@ class _ShellState extends State<Shell> {
       tokens: () => _tokens,
       signInsNeeded: _signInsNeeded,
       sectionReadAt: _sectionReadAt,
-      showNewTerminal: _workView.showNewTerminal,
       workView: _workView,
       railChanges: () => _blocks?.railChanges,
       blockAbout: () => _blocks?.aboutChanges,
@@ -473,7 +473,6 @@ class _ShellState extends State<Shell> {
       actedOn: () => _fleet,
       toolMachine: () => _toolMachine,
       signInOn: (signIn, machine) => _startTerminals.signInOn(signIn, machine),
-      openSession: (task, machine) => _openSession(task, on: machine),
       startRefusedLate: (id) {
         // Only where its operation is still what the person looks at: elsewhere its page offers the same.
         final onScreen = switch (widget.services.shell.opened) {
@@ -2570,8 +2569,22 @@ class _ShellState extends State<Shell> {
     tileActions: (tile) => _commandBuilder.tileActions(tile),
     onActOn: _actOn,
     onReadLog: _needsYouActs.readLogOf,
+    onSignIn: _signInFromTheList,
+    onUnlock: _unlockMachine,
     onlyMachine: onlyMachine,
   );
+
+  /// Signs an agent in from a start's row; the start itself is begun again by the person.
+  Future<bool> _signInFromTheList(Machine machine, String agent, String label) async {
+    try {
+      final signedIn = await _blockFrame.openSignIn(machine, agent, label);
+      if (signedIn && mounted) _say('$label is signed in on ${machine.name}. Start the work again.', on: machine);
+      return signedIn;
+    } on BlockRefusal catch (refused) {
+      if (mounted) _say(refused.words, on: machine);
+      return false;
+    }
+  }
 
   /// Starts new work: the form opens at once, and where it runs is chosen there.
   Future<void> _newWork({Machine? on}) => _startForm.startNew(on: on);

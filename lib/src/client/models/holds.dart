@@ -1,10 +1,12 @@
 import 'package:porelo_contracts_daemon/common.dart' as contract;
 
+import 'running_starts.dart';
 import 'tasks.dart';
 import 'wire.dart';
 
-/// A machine's tasks as one List or Watch answered them, with what it said of the holds on its unattended starts.
-typedef TaskListing = (List<Task> tasks, HostHolds holds);
+/// A machine's tasks as one List or Watch answered them, with what it said of the holds on its unattended starts and the
+/// starts under way or failed, null where it says nothing of them.
+typedef TaskListing = (List<Task> tasks, HostHolds holds, List<RunningStart>? starts);
 
 /// One thing that keeps a machine's unattended starts back, as the machine named it.
 class StartsHold {

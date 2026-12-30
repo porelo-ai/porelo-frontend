@@ -10,6 +10,7 @@ import '../app/commands.dart';
 import '../app/fleet_model.dart';
 import '../app/machine_page.dart' show sentence;
 import '../app/machines.dart';
+import '../app/task_starts.dart';
 import 'attention_view.dart';
 import 'filtered_list_section.dart';
 import 'page_explanation.dart';
@@ -109,9 +110,18 @@ class WorkView extends ChangeNotifier {
   /// Shows *Running* on one tab, as it was left.
   void moveToTab(String tab) {
     _running = true;
-    _tab = tab;
+    _tab = _pressed = tab;
     notifyListeners();
   }
+
+  /// The tab a person went to and whose terminal is not open yet.
+  String? _pressed;
+
+  /// Whether a person went to [tab] itself, not to *Running* alone.
+  bool wasPressed(String tab) => _pressed == tab;
+
+  /// Takes that the terminal of the tab gone to is open: another start under its name is not gone to yet.
+  void pressAnswered() => _pressed = null;
 
   /// Keeps which tab is on screen when it was not chosen, so coming back finds the same one, while the
   /// page is being drawn and so telling nobody.
@@ -163,10 +173,13 @@ class WorkView extends ChangeNotifier {
   }
 
   /// Selects the matching rows; the page and navigation totals always count the whole scope.
-  List<Tile> shownTiles(Iterable<Tile> tiles) {
-    final query = search.text.trim().toLowerCase();
-    return tiles.where((tile) => wordsOf(tile).toLowerCase().contains(query)).toList();
-  }
+  List<Tile> shownTiles(Iterable<Tile> tiles) => tiles.where((tile) => finds(wordsOf(tile))).toList();
+
+  /// Whether the search finds a row of these [words].
+  bool finds(String words) => words.toLowerCase().contains(search.text.trim().toLowerCase());
+
+  /// What the search goes through for a start: what the task is called, its project and its machine.
+  static String wordsOfStart(StartRow row) => [row.title, row.project, row.machine.name].join(' ');
 
   /// What the search goes through: name, project and machine.
   static String wordsOf(Tile tile) {
@@ -232,6 +245,9 @@ class WorkPage extends StatefulWidget {
     required this.onNewWork,
     required this.view,
     required this.running,
+    this.startsOn,
+    this.startRow,
+    this.startsChanged,
     this.listFocus,
     this.reveal,
     this.onAddAMachine,
@@ -254,6 +270,15 @@ class WorkPage extends StatefulWidget {
 
   /// Draws *Running*.
   final WidgetBuilder running;
+
+  /// The starts of a machine that have a row of their own; null where the page shows none.
+  final List<StartRow> Function(Machine machine)? startsOn;
+
+  /// Draws the row of a start.
+  final Widget Function(StartRow row)? startRow;
+
+  /// Told when [startsOn] answers another thing though no machine changed.
+  final Listenable? startsChanged;
 
   /// The frame's keyboard for what is open, around the list alone: under *Running* a terminal holds it.
   final FocusNode? listFocus;
@@ -305,10 +330,6 @@ class _WorkPageState extends State<WorkPage> {
   final Map<String, GlobalKey> _where = <String, GlobalKey>{};
   String? _scrolledTo;
 
-  /// Where [tile] is kept among the tiles: by machine and work, and for a question whose work the
-  /// machine does not list yet, by the work the question names, so two such tiles never share one.
-  static String _placeOf(Tile tile) =>
-      '${tile.machine.name}/${tile.task?.name ?? tile.questions.firstOrNull?.task ?? ''}';
   Set<String> get _open => _view.open;
   set _open(Set<String> value) => _view.open = value;
   bool get _withoutAProject => _view.withoutAProject;
@@ -351,6 +372,7 @@ class _WorkPageState extends State<WorkPage> {
           try {
             final asked = _view.newTerminalsAsked;
             final screen = await tile.fleet.backend.screen(task.name, last: 1);
+            if (!mounted) return;
             if (asked == _view.newTerminalsAsked) _view.terminalSaid(machine.name, task, live: screen.live);
           } on Object {
             // A Porelo without Screen, or one not answering now: nothing is known, so nothing is said.
@@ -362,11 +384,28 @@ class _WorkPageState extends State<WorkPage> {
     }
   }
 
-  /// The list's first order: what asks most of a person first, the work active last first within that.
-  static String _stateKey(Tile tile) {
-    final at = tile.task?.startedAt?.millisecondsSinceEpoch ?? 0;
-    return '${tile.demand.index}${(_latest - at).toString().padLeft(16, '0')}';
+  /// The list's first order: work that asks for a person, then the starts by where they stand with what came up new,
+  /// then the rest, the work active last first within each.
+  static String _stateKey(_Row row) {
+    final (group, at) = switch (row) {
+      _TileRow(:final tile) => switch (tile.demand) {
+        Demand.question || Demand.ended || Demand.gate || Demand.held => ('0${tile.demand.index}', _began(tile)),
+        _ when row.isReady => ('11', _began(tile)),
+        _ => ('2${tile.demand.index}', _began(tile)),
+      },
+      _StartedRow(:final start) => (
+        switch (start.phase) {
+          StartPhase.starting => '10',
+          StartPhase.waiting => '12',
+          StartPhase.needsYou => '13',
+        },
+        DateTime.tryParse(start.start?.startedAt ?? '')?.millisecondsSinceEpoch ?? 0,
+      ),
+    };
+    return '$group${(_latest - at).toString().padLeft(16, '0')}';
   }
+
+  static int _began(Tile tile) => tile.task?.startedAt?.millisecondsSinceEpoch ?? 0;
 
   static const int _latest = 9999999999999;
 
@@ -533,6 +572,7 @@ class _WorkPageState extends State<WorkPage> {
     listenable: Listenable.merge(<Listenable>[
       widget.attention,
       _view,
+      ?widget.startsChanged,
       for (final machine in widget.machines.all) ?widget.machines.watching(machine),
     ]),
     builder: (context, _) => _build(context),
@@ -562,14 +602,12 @@ class _WorkPageState extends State<WorkPage> {
     ),
   );
 
-  Widget _leafHead(BuildContext context, List<Tile> tiles) {
+  Widget _leafHead(BuildContext context, List<_Row> rows) {
     final supplied = widget.head;
     final head = supplied is PageHead ? supplied : null;
     final scope = PageExplanationScope.listOf(context);
-    final work = tiles.length == 1 ? 'piece of work' : 'pieces of work';
-    // Work its agent said is done is not running work, though its container may be up.
-    final running = tiles.where((tile) => tile.task?.runningWork ?? false).length;
-    final machines = tiles.map((tile) => tile.machine).toSet().length;
+    final work = rows.length == 1 ? 'piece of work' : 'pieces of work';
+    final machines = rows.map((row) => row.machine).toSet().length;
     final countKnown = widget.attention.workRead(onlyMachine: widget.onlyMachine);
     final target = WindowSize.fromContext(context).showsTwoPanes ? Sizes.leafSort : Sizes.touchTarget;
     return Padding(
@@ -592,8 +630,8 @@ class _WorkPageState extends State<WorkPage> {
                 : !countKnown
                 ? 'Not read: a machine is not answering or its list is still being read'
                 : widget.onlyMachine != null
-                ? '${counted(tiles.length, 'task', 'tasks')} · $running running'
-                : '${tiles.length} $work on $machines ${machines == 1 ? 'machine' : 'machines'} · $running running',
+                ? '${counted(rows.length, 'task', 'tasks')} · ${_states(rows)}'
+                : '${rows.length} $work on $machines ${machines == 1 ? 'machine' : 'machines'} · ${_states(rows)}',
             subtitleKey: const Key('work-list-subtitle'),
             controls: _view.running
                 ? null
@@ -635,7 +673,7 @@ class _WorkPageState extends State<WorkPage> {
                         tooltip: _view.sort,
                         onSelected: _view.sortBy,
                         itemBuilder: (_) => [
-                          for (final sort in _sorts(tiles))
+                          for (final sort in _sorts(rows))
                             CheckedPopupMenuItem<String>(
                               key: ValueKey<String>('work-list-sort ${sort.label}'),
                               value: sort.label,
@@ -665,20 +703,38 @@ class _WorkPageState extends State<WorkPage> {
     );
   }
 
-  List<SectionSort> _sorts(List<Tile> tiles) => [
-    SectionSort('Sorted by state', (row) => _stateKey(tiles[row])),
-    SectionSort('Sorted by name', (row) => tiles[row].task?.name ?? ''),
-    SectionSort('Sorted by project', (row) => WorkRow.projectOf(tiles[row].task)),
-    SectionSort('Sorted by machine', (row) => tiles[row].machine.name),
+  /// How many of [rows] run, start and are ready, a kind there is none of left out; with none of them, that none runs.
+  static String _states(List<_Row> rows) {
+    final ready = rows.where((row) => row.isReady).length;
+    // Work its agent said is done is not running work, though its container may be up.
+    final running = rows.where((row) => row is _TileRow && (row.tile.task?.runningWork ?? false)).length - ready;
+    final starting = rows.where((row) => row is _StartedRow && row.start.phase == StartPhase.starting).length;
+    return [
+      if (running > 0 || starting + ready == 0) '$running running',
+      if (starting > 0) '$starting starting',
+      if (ready > 0) '$ready ready',
+    ].join(' · ');
+  }
+
+  List<SectionSort> _sorts(List<_Row> rows) => [
+    SectionSort('Sorted by state', (row) => _stateKey(rows[row])),
+    SectionSort('Sorted by name', (row) => rows[row].name),
+    SectionSort('Sorted by project', (row) => rows[row].project),
+    SectionSort('Sorted by machine', (row) => rows[row].machine.name),
   ];
 
   Widget _build(BuildContext context) {
     final reveal = widget.reveal;
-    final tiles = <Tile>[
+    final rows = <_Row>[
       for (final machine in widget.attention.machinesOnce)
-        if (widget.onlyMachine == null || machine == widget.onlyMachine) ...widget.attention.tilesOn(machine),
+        if (widget.onlyMachine == null || machine == widget.onlyMachine) ...[
+          for (final start in widget.startsOn?.call(machine) ?? const <StartRow>[]) _StartedRow(start),
+          // One that comes up has its start's row until it stands, so nothing opens a terminal in it before.
+          for (final tile in widget.attention.tilesOn(machine))
+            if (widget.startsOn == null || tile.task == null || !tile.fleet.isStarting(tile.task!)) _TileRow(tile),
+        ],
     ];
-    if (reveal != null && tiles.any((tile) => _placeOf(tile) == reveal)) {
+    if (reveal != null && rows.any((row) => row.place == reveal)) {
       // Where the finder went to one of a row's commands: the list, with that row open. Said on the way
       // through this frame, so nobody is told of it twice.
       _view.showRevealed(reveal);
@@ -695,20 +751,23 @@ class _WorkPageState extends State<WorkPage> {
     } else if (reveal == null) {
       _scrolledTo = null;
     }
-    final sorts = _sorts(tiles);
+    final sorts = _sorts(rows);
     final sorting = sorts.firstWhere((sort) => sort.label == _view.sort, orElse: () => sorts.first);
-    final places = [for (var place = 0; place < tiles.length; place++) place];
+    final places = [for (var place = 0; place < rows.length; place++) place];
     places.sort((a, b) {
       final order = sorting.keyOf(a).toLowerCase().compareTo(sorting.keyOf(b).toLowerCase());
       return order == 0 ? a.compareTo(b) : (_view.descending ? -order : order);
     });
-    final shown = _view.shownTiles([for (final place in places) tiles[place]]);
+    final shown = [
+      for (final place in places)
+        if (_view.finds(rows[place].words)) rows[place],
+    ];
     final theme = Theme.of(context);
     final list = ListView(
       key: const Key('work-page'),
       padding: const EdgeInsets.symmetric(horizontal: Space.normal),
       children: <Widget>[
-        if (tiles.isEmpty && widget.onlyMachine == null)
+        if (rows.isEmpty && widget.onlyMachine == null)
           switch (widget.stoppedVm) {
             final vm? => _stopped(vm),
             null => _firstSteps(context),
@@ -732,9 +791,15 @@ class _WorkPageState extends State<WorkPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final (place, tile) in shown.indexed) ...[
+                    for (final (place, row) in shown.indexed) ...[
                       if (place > 0) const Divider(height: Space.hairline),
-                      KeyedSubtree(key: _where.putIfAbsent(_placeOf(tile), GlobalKey.new), child: widget.tile(tile)),
+                      KeyedSubtree(
+                        key: _where.putIfAbsent(row.place, GlobalKey.new),
+                        child: switch (row) {
+                          _TileRow(:final tile) => widget.tile(tile),
+                          _StartedRow(:final start) => widget.startRow?.call(start) ?? const SizedBox.shrink(),
+                        },
+                      ),
                     ],
                     if (shown.isEmpty)
                       Padding(
@@ -765,7 +830,7 @@ class _WorkPageState extends State<WorkPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _leafHead(context, tiles),
+                  _leafHead(context, rows),
                   if (widget.explanation case final explanation?) Offstage(offstage: _view.running, child: explanation),
                   _head(context),
                 ],
@@ -781,4 +846,69 @@ class _WorkPageState extends State<WorkPage> {
       ),
     );
   }
+}
+
+/// One row of the list: a piece of work, or a start that is none yet.
+sealed class _Row {
+  /// Where it is kept among the rows, by machine and work, and never another row's.
+  String get place;
+
+  Machine get machine;
+
+  String get name;
+
+  String get project;
+
+  /// What the search goes through.
+  String get words;
+
+  /// Whether it came up and nobody opened its terminal since.
+  bool get isReady => false;
+}
+
+class _TileRow extends _Row {
+  _TileRow(this.tile);
+
+  final Tile tile;
+
+  // A question whose work the machine does not list yet is kept by the work the question names.
+  @override
+  String get place => '${tile.machine.name}/${tile.task?.name ?? tile.questions.firstOrNull?.task ?? ''}';
+
+  @override
+  Machine get machine => tile.machine;
+
+  @override
+  String get name => tile.task?.name ?? '';
+
+  @override
+  String get project => WorkRow.projectOf(tile.task);
+
+  @override
+  String get words => WorkView.wordsOf(tile);
+
+  @override
+  bool get isReady => WorkRow.isNew(tile);
+}
+
+class _StartedRow extends _Row {
+  _StartedRow(this.start);
+
+  final StartRow start;
+
+  // A space, which no container's name has, keeps it apart from a piece of work's.
+  @override
+  String get place => '${start.machine.name}/${start.id}';
+
+  @override
+  Machine get machine => start.machine;
+
+  @override
+  String get name => start.title;
+
+  @override
+  String get project => start.project;
+
+  @override
+  String get words => WorkView.wordsOfStart(start);
 }

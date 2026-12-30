@@ -968,6 +968,16 @@ abstract interface class ReadsHolds {
   Future<List<String>> liftStartsHold(String kind, String id);
 }
 
+/// A machine that lists the starts under way beside its tasks.
+abstract interface class ReadsStarts {
+  /// The starts the same answer listed that gave [tasks], a list [FleetBackend.tasks] or [FleetBackend.watch] gave;
+  /// null where the machine says nothing of its starts. Of one answer, so a start is never gone before its task is there.
+  List<RunningStart>? startsWith(List<Task> tasks);
+
+  /// Ends the start [id], whoever began it.
+  Future<StartStopped> stopStart(String id);
+}
+
 /// A machine whose stock of task keys the person certifies ahead, for a plan.
 ///
 /// A role of its own, so a stand-in without a stock is one where certifying is not offered.
@@ -1017,7 +1027,14 @@ bool offeredBy(Object? backend, String contract) => switch (backend) {
 
 /// A real Porelo daemon, local or forwarded.
 class PoreloBackend
-    implements CarryingBackend, MakesSignedMerges, ReadsHolds, CertifiesStock, ReadsCapabilities, SaysWhatItOffers {
+    implements
+        CarryingBackend,
+        MakesSignedMerges,
+        ReadsHolds,
+        ReadsStarts,
+        CertifiesStock,
+        ReadsCapabilities,
+        SaysWhatItOffers {
   /// Constructor taking where the daemon is.
   PoreloBackend(this.backend, {this.certify = certifyHere, this.asksToCertify = true, this.machine});
 
@@ -1057,6 +1074,14 @@ class PoreloBackend
   @override
   Stream<HostHolds> get holdsSeen => _holds.stream;
 
+  final _startsWith = Expando<List<RunningStart>>();
+
+  @override
+  List<RunningStart>? startsWith(List<Task> tasks) => _startsWith[tasks];
+
+  @override
+  Future<StartStopped> stopStart(String id) => _opened().stopStart(id);
+
   @override
   Future<List<String>> liftStartsHold(String kind, String id) => _opened().liftStartsHold(kind, id);
 
@@ -1078,8 +1103,9 @@ class PoreloBackend
 
   @override
   Future<List<Task>> tasks() async {
-    final (tasks, holds) = await _opened().listing();
+    final (tasks, holds, starts) = await _opened().listing();
     _holds.add(holds);
+    _startsWith[tasks] = starts;
     return tasks;
   }
 
@@ -1098,6 +1124,7 @@ class PoreloBackend
   @override
   Stream<List<Task>> watch() => _opened().watchListing().map((listing) {
     _holds.add(listing.$2);
+    _startsWith[listing.$1] = listing.$3;
     return listing.$1;
   });
 

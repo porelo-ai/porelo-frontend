@@ -1108,9 +1108,10 @@ interfaces, plain types and stand-ins;
   closing the panel returns the keyboard where it was. A console that cannot open is said on every page and nothing is
   thrown; `closeConsole` closes the panel only while it shows that task. `canShowConsole` is true in the window.
 - **Starts under way** (`BlockStart`): `starts` gives a machine's starts, whoever began them, null while the machine has
-  not said or cannot, `stopStart` ends one by its id alone, and `startStepWords` and `startTimeLeftWords` say them in one
+  not said, `stopStart` ends one by its id alone, and `startStepWords` and `startTimeLeftWords` say them in one
   wording for every page. `holdStarts` hands the window the starts a block holds back or had refused, which no machine
-  knows. `openSignIn` shows the window's sign-in of an agent over the page and closes once the agent is signed in.
+  knows; each has a row among the tasks (`lib/src/app/task_starts.dart`) until its machine lists a start or a task of
+  the same key. `openSignIn` shows the window's sign-in of an agent over the page and closes once the agent is signed in.
 - **Leaving and closing**: a block is asked whether its page may be left, and told whether the window closes or the
   person goes to another page, so its question speaks of closing or of leaving.
 - **Tasks** (`lib/src/app/block_task_reading.dart`): a block reads a machine's tasks and opens a task's page or

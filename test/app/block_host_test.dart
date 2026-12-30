@@ -52,6 +52,7 @@ void main() {
   late _Store disk;
   late Settings settings;
   late Machines machines;
+  late FakeBackend backend;
   late ShellModel shell;
   late WindowBlockHost host;
 
@@ -60,7 +61,7 @@ void main() {
     settings = Settings(disk);
     machines = Machines(
       settings,
-      reach: (_) => FakeBackend(const <Task>[])..absent = const Disconnected('nobody there'),
+      reach: (_) => backend = FakeBackend(const <Task>[])..absent = const Disconnected('nobody there'),
     );
     shell = ShellModel();
     host = WindowBlockHost('b', machines: machines, shell: shell, settings: settings);
@@ -158,13 +159,22 @@ void main() {
 
   // Harm: a machine that cannot list its starts reads as one with none, or a stop nobody made as one done.
   test(
-    'starts nobody told of are unknown, their stop is not offered, and the held back stay with their machine',
+    'starts nobody told of are unknown, a stop that did not end one is said, and the held back stay with their machine',
     () async {
       final here = machines.current.name;
       expect(host.starts(here).value, isNull);
+      backend
+        ..absent = null
+        ..startsNow = null;
+      await machines.watching(machines.current)!.connect();
+      expect(host.starts(here).value, isNull);
+      backend.sayStarts(const [RunningStart(id: 's1', project: 'billing', callerKey: 'k1')]);
+      await pumpEventQueue();
+      expect(host.starts(here).value!.single.callerKey, 'k1');
+      backend.stopAnswers = const StartStopped('NOT_STOPPED', 'its container does not answer');
       await expectLater(
         host.stopStart(here, 's1'),
-        throwsA(isA<BlockRefusal>().having((each) => each.notOffered, 'notOffered', isTrue)),
+        throwsA(isA<BlockRefusal>().having((each) => each.words, 'words', 'its container does not answer')),
       );
       const waits = BlockHeldStart(project: 'billing', title: 'billing #21', waitsFor: 'waits for a free place');
       host.holdStarts(here, [waits]);

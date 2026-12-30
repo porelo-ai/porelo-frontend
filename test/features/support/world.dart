@@ -131,7 +131,7 @@ typedef AskedDeclaration = ({
   String? fromFile,
 });
 
-class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWhatItOffers {
+class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsStarts, SaysWhatItOffers {
   /// Constructor taking what the machine has on it.
   FakeBackend(this._tasks);
 
@@ -364,11 +364,51 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
   Future<List<Task>> tasks() async {
     if (tasksHeld case final held?) await held.future;
     if (holdsNow != null) _holds.add(holdsNow!);
-    return _tasks;
+    return _withStarts(_tasks);
   }
 
   /// Holds every answer of [tasks] until completed.
   Completer<void>? tasksHeld;
+
+  final _startsWith = Expando<List<RunningStart>>();
+
+  /// The starts this machine lists beside its tasks; null says nothing of them.
+  List<RunningStart>? startsNow = const [];
+
+  /// Each stop of a start asked for, by its id.
+  final startsStopped = <String>[];
+
+  /// What a stop of a start answers; the start leaves the list where it was stopped.
+  StartStopped stopAnswers = const StartStopped('STOPPED');
+
+  List<Task> _withStarts(List<Task> tasks) {
+    // A list of its own: each answer has its own starts beside it, as a machine's has.
+    final answer = [...tasks];
+    _startsWith[answer] = startsNow;
+    return answer;
+  }
+
+  /// Lists [starts] beside [tasks], or beside the tasks it had, and pushes both.
+  void sayStarts(List<RunningStart>? starts, {List<Task>? tasks}) {
+    startsNow = starts;
+    if (tasks != null) _tasks = tasks;
+    _changes.add(_tasks);
+  }
+
+  @override
+  List<RunningStart>? startsWith(List<Task> tasks) => _startsWith[tasks];
+
+  @override
+  Future<StartStopped> stopStart(String id) async {
+    startsStopped.add(id);
+    if (stopAnswers.stopped) {
+      startsNow = [
+        for (final each in startsNow ?? const <RunningStart>[])
+          if (each.id != id) each,
+      ];
+    }
+    return stopAnswers;
+  }
 
   final _holds = StreamController<HostHolds>.broadcast(sync: true);
 
@@ -559,8 +599,8 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
   Stream<List<Task>> watch() async* {
     if (withoutWatch) throw const FeatureNotSupported('Watch');
     watchesOpened++;
-    if (pushesOnOpen) yield _tasks;
-    yield* _changes.stream.takeWhile((tasks) => !identical(tasks, _watchEnded));
+    if (pushesOnOpen) yield _withStarts(_tasks);
+    yield* _changes.stream.takeWhile((tasks) => !identical(tasks, _watchEnded)).map(_withStarts);
   }
 
   /// How often [watch] was opened.

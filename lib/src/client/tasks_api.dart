@@ -50,12 +50,24 @@ class TasksApi {
     final said = await _session.call(
       (transport) => contract.TaskControlClient(transport).list(const contract.ListRequest()),
     );
-    return (_tasksOf(said.tasks), HostHolds.from(said.startsHeld, said.restartedAt));
+    return (_tasksOf(said.tasks), HostHolds.from(said.startsHeld, said.restartedAt), _startsOf(said.starts));
   }
 
-  /// [listing], again whenever it changes; a hold set or lifted is a change.
-  Stream<TaskListing> watchListing() =>
-      _watch().map((said) => (_tasksOf(said.tasks), HostHolds.from(said.startsHeld, said.restartedAt)));
+  /// [listing], again whenever it changes; a hold set or lifted is a change, and so is a start's progress.
+  Stream<TaskListing> watchListing() => _watch().map(
+    (said) => (_tasksOf(said.tasks), HostHolds.from(said.startsHeld, said.restartedAt), _startsOf(said.starts)),
+  );
+
+  static List<RunningStart>? _startsOf(List<contract.RunningStart>? said) =>
+      said == null ? null : List.unmodifiable([for (final each in said) RunningStart.from(each)]);
+
+  /// Ends the start [id], whoever began it.
+  Future<StartStopped> stopStart(String id) async {
+    final said = await _session.call(
+      (transport) => contract.TaskControlClient(transport).stopStart(contract.StopStartRequest(id: id)),
+    );
+    return StartStopped(said.outcome, said.detail);
+  }
 
   Stream<contract.WatchAnswer> _watch() =>
       _session.stream((transport) => contract.TaskControlClient(transport).watchStream(const contract.WatchRequest()));

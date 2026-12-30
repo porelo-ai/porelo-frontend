@@ -2,13 +2,17 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'package:porelo_frontend/client.dart';
+
 import '../../app/attention.dart';
 import '../../app/block_tasks.dart';
 import '../../app/fleet_model.dart';
 import '../../app/machines.dart';
 import '../../app/commands.dart';
 import '../../app/desk.dart';
+import '../../app/session.dart';
 import '../../app/shell_model.dart';
+import '../../app/task_starts.dart';
 import '../attention_view.dart';
 import '../image_settings_view.dart';
 import '../page_explanation.dart';
@@ -17,6 +21,7 @@ import '../refusal.dart';
 import '../running_view.dart';
 import '../shell_services.dart';
 import '../task_view_acts.dart' show closeTaskView;
+import '../start_row.dart';
 import '../status_line.dart';
 import '../work_page.dart';
 
@@ -46,6 +51,8 @@ class WorkArea extends StatelessWidget {
     required this.tileActions,
     required this.onActOn,
     required this.onReadLog,
+    required this.onSignIn,
+    required this.onUnlock,
     this.onlyMachine,
     super.key,
   });
@@ -94,6 +101,12 @@ class WorkArea extends StatelessWidget {
 
   /// Opens a log of a row's work.
   final void Function(Tile tile) onReadLog;
+
+  /// Signs an agent in on a machine, over the page; answers whether it is signed in then.
+  final Future<bool> Function(Machine machine, String agent, String label) onSignIn;
+
+  /// Unlocks a machine's vault.
+  final Future<void> Function(Machine machine) onUnlock;
 
   /// The one machine whose work is listed, or null for every machine's.
   final Machine? onlyMachine;
@@ -198,6 +211,28 @@ class WorkArea extends StatelessWidget {
             onCloseView: (tile) => unawaited(closeTaskView(services.views, tile.fleet, tile.machine, tile.task!)),
             blockTasks: blockTasks,
           ),
+          startsOn: (machine) => switch (services.machines.watching(machine)) {
+            final fleet? => startRowsOn(
+              machine,
+              fleet,
+              held: services.blocks?.heldStarts(machine.name) ?? const [],
+              agents: attention.agentsFor?.call(machine) ?? const [],
+            ),
+            null => const [],
+          },
+          startsChanged: services.blocks?.heldChanged,
+          startRow: (row) => StartRowView(
+            row: row,
+            namesMachine: onlyMachine == null,
+            onStop: () {
+              if (row.start case final start?) unawaited(row.fleet.stopStart(start));
+            },
+            onRepair: () => unawaited(switch (row.repair) {
+              StartRepair.signIn => onSignIn(row.machine, row.agentName, row.agent),
+              StartRepair.unlock => onUnlock(row.machine),
+              null => Future<void>.value(),
+            }),
+          ),
           tile: (tile) => WorkTile(
             tile: tile,
             services: services,
@@ -206,6 +241,9 @@ class WorkArea extends StatelessWidget {
             tileActions: tileActions,
             onActOn: onActOn,
             onReadLog: onReadLog,
+            onSignIn: onSignIn,
+            onUnlock: onUnlock,
+            namesMachine: onlyMachine == null,
           ),
         );
     // What an action from a tile said, of the machine it acted on: the work page has tiles of every
@@ -240,8 +278,20 @@ class WorkTile extends StatelessWidget {
     required this.tileActions,
     required this.onActOn,
     required this.onReadLog,
+    required this.onSignIn,
+    required this.onUnlock,
+    this.namesMachine = true,
     super.key,
   });
+
+  /// Signs an agent in on a machine, by its name and what to call it.
+  final Future<bool> Function(Machine machine, String agent, String label) onSignIn;
+
+  /// Unlocks a machine's vault.
+  final Future<void> Function(Machine machine) onUnlock;
+
+  /// Whether the row names its machine.
+  final bool namesMachine;
 
   /// The piece of work the row shows.
   final Tile tile;
@@ -270,6 +320,7 @@ class WorkTile extends StatelessWidget {
     final selected =
         task != null && services.machines.current == tile.machine && tile.fleet.selectedTask?.name == task.name;
     final place = task == null ? null : WorkView.placeOf(tile.machine.name, task.name);
+    final failed = task == null ? null : tile.fleet.failedStartOf(task);
     return WorkRow(
       tile: tile,
       actions: task == null ? const <Command>[] : tileActions(tile),
@@ -287,6 +338,34 @@ class WorkTile extends StatelessWidget {
       onSeeInNeedsYou: () => services.shell.goTo(Section.attention),
       settings: services.machines.settings,
       blockTasks: blockTasks,
+      namesMachine: namesMachine,
+      startFailed: failed == null ? null : failedStartWords(failed, machine: tile.machine.name),
+      startRepair: switch (failed == null ? null : failedStartRepair(failed)) {
+        (final repair, final agent) => (
+          repair.words,
+          () => unawaited(switch (repair) {
+            StartRepair.signIn => onSignIn(tile.machine, agent, ''),
+            StartRepair.unlock => onUnlock(tile.machine),
+          }),
+        ),
+        null => null,
+      },
+      onOpenTerminal:
+          task == null ||
+              task.mode == Mode.unattended ||
+              tile.fleet.reachability != Reachability.connected ||
+              Sessions.whyNot(task, tile.machine) != null
+          ? null
+          : () => _openTerminal(tile, task),
     );
+  }
+
+  /// Opens the work's terminal as its own command does. Work that just came up, or whose terminal ended, gets a new one:
+  /// the session its start made may be over, and the person came to meet the agent.
+  void _openTerminal(Tile tile, Task task) {
+    if (tile.fleet.isReady(task) || workView.terminalEnded(tile.machine.name, task)) {
+      return workView.showNewTerminal(tile.machine.name, task);
+    }
+    tileActions(tile).where((each) => each.id == 'work.session').firstOrNull?.run();
   }
 }

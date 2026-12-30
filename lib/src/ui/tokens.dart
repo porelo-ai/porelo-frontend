@@ -715,6 +715,21 @@ abstract final class Sizes {
   /// The status line's bar, saying something is under way.
   static const progressBar = 2.0;
 
+  /// The bar of a start's progress on its row: its height, and the widest it stands.
+  static const startBar = 6.0;
+
+  /// See [startBar].
+  static const startBarWidest = 420.0;
+
+  /// The place at a task row's end its one button stands in, so the states of all rows stand under each other.
+  static const rowButton = 196.0;
+
+  /// The place of a row's arrow and menu, kept empty in a row that has neither.
+  static const rowEnd = 96.0;
+
+  /// How round the ends of the bar of a start are.
+  static const startBarRound = 3.0;
+
   /// The border of the selected tile.
   static const selectedBorder = 2.0;
 

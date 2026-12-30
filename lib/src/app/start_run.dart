@@ -7,28 +7,23 @@ import 'agent_sign_in.dart';
 import 'fleet_backend.dart';
 import 'machines.dart';
 import 'operations.dart';
-import 'session.dart';
 import 'shell_model.dart';
 import 'start_work.dart';
 import 'unattended_run.dart';
 
-/// What the start form's press leads to: the run handed to an operation and opened, the session on the work it brought
-/// up for somebody who chose to work by hand, the sign-in offered where a start failed for want of one, and the
-/// unattended runs kept for their views. The state lives here, across calls, and goes with [dispose].
+/// What the start form's press leads to: the run handed to an operation and opened, the sign-in offered where a start
+/// failed for want of one, and the unattended runs kept for their views. No terminal opens by itself: work that came up
+/// waits among the tasks until the person opens it. The state lives here, across calls, and goes with [dispose].
 class StartRun {
-  /// Constructor taking the machines watched, the operations, the form, the window's place and the sessions, and the
-  /// window's ways to put a sign-in on a machine, to say a machine is not watched yet, to open a session on a task and
-  /// show a new terminal of it, to redraw, and whether the window is still open.
+  /// Constructor taking the machines watched, the operations, the form and the window's place, and the window's ways to
+  /// put a sign-in on a machine, to say a machine is not watched yet, to redraw, and whether it is still open.
   StartRun({
     required this.machines,
     required this.operations,
     required this.starting,
     required this.shell,
-    required this.sessions,
     required this.signInOn,
     required this.notWatchedYet,
-    required this.showNewTerminal,
-    required this.openSession,
     required this.refusedLate,
     required this.changed,
     required this.open,
@@ -46,20 +41,11 @@ class StartRun {
   /// Where the window is, which a start's view is opened on.
   final ShellModel shell;
 
-  /// The sessions, of which one is open at a time.
-  final Sessions sessions;
-
   /// Puts a sign-in on a machine, with its terminal there.
   final SigningIn Function(SigningIn signIn, Machine machine) signInOn;
 
   /// Says [Machine] is not watched yet, so nothing is done on it.
   final void Function(Machine machine) notWatchedYet;
-
-  /// Shows the new terminal of [Task] on the machine named, before the session open now is left.
-  final void Function(String machine, Task task) showNewTerminal;
-
-  /// Opens a session on [Task], on [Machine].
-  final void Function(Task task, Machine machine) openSession;
 
   /// Told once a start was refused for its repositories or its checkout, so that its form can open again.
   final void Function(String operation) refusedLate;
@@ -116,12 +102,6 @@ class StartRun {
     }
     final project = pressed.project;
     final named = pressed.named;
-    // Somebody who chose to work by hand is taken into the work once it is up, not left at a log.
-    final byHand = pressed.mode == Mode.shell || pressed.mode == Mode.agent;
-    final runningBefore = <String>{
-      for (final task in fleet.tasks)
-        if (task.project == project && task.running) task.name,
-    };
     late final Operation operation;
     operation = operations.run(
       title: pressed.title,
@@ -156,10 +136,6 @@ class StartRun {
       );
     }
     shell.openOperation(operation.id);
-    if (byHand) {
-      // In a checkout made for it the project holds work of any kind: only the one of its name is meant.
-      unawaited(_workInItOnceUp(machine, operation, project, named, pressed.sources.isEmpty ? runningBefore : null));
-    }
     final agent = pressed.agent;
     if (pressed.signsIn && agent != null) unawaited(_offerASignInIfItFails(machine, pressed.on, operation, agent));
     return true;
@@ -231,45 +207,6 @@ class StartRun {
     if (opened != operation.id) signIn.leave();
     signInsAfterAFailedStart[operation.id] = signIn;
     changed();
-  }
-
-  /// Opens the session on the work a start brought up on [machine], once the start has finished well: the one of
-  /// the name it was given, or else the one of that project that was not [runningBefore], where that was read.
-  Future<void> _workInItOnceUp(
-    Machine machine,
-    Operation operation,
-    String project,
-    String named,
-    Set<String>? runningBefore,
-  ) async {
-    final ended = Completer<void>();
-    void check() {
-      if (!operation.running && !ended.isCompleted) ended.complete();
-    }
-
-    operations.addListener(check);
-    check();
-    await ended.future;
-    operations.removeListener(check);
-    if (!open() || operation.failed || !machines.all.contains(machine)) return;
-    final fleet = machines.watching(machine);
-    if (fleet == null) return notWatchedYet(machine);
-    await fleet.refresh(quietly: true);
-    if (!open() || !machines.all.contains(machine)) return;
-    final up = fleet.tasks.where((task) => task.project == project && task.running).toList();
-    final task =
-        (named.isEmpty ? null : up.where((each) => each.task == named).firstOrNull) ??
-        (runningBefore == null ? null : up.where((each) => !runningBefore.contains(each.name)).firstOrNull);
-    if (task == null) return;
-    // The start's own terminal may have ended with it, and a look would then say none is open: the
-    // person came to meet the agent, so a new one opens, as *Open a new terminal* does.
-    if (Sessions.whyNot(task, machine) == null) {
-      // On the new task's tab before the session open now is left, so leaving it opens nothing again where it was.
-      showNewTerminal(machine.name, task);
-      await sessions.leave();
-      if (!open() || !machines.all.contains(machine)) return;
-    }
-    openSession(task, machine);
   }
 
   /// Leaves the wait on the sign-in a failed start offered once its view is no longer open: **the sign-in goes on**

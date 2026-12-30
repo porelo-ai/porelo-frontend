@@ -76,6 +76,12 @@ class BlockWindow {
     return lines;
   }
 
+  /// Told when a block gave other starts it holds back.
+  late final Listenable heldChanged = Listenable.merge([for (final host in _hosts.values) host.heldChanged]);
+
+  /// The starts the blocks hold back on [machine], as they gave them last.
+  List<BlockHeldStart> heldStarts(String machine) => [for (final host in _hosts.values) ...host.heldStarts(machine)];
+
   BlockFrame? _frame;
 
   /// The frame on screen every block is given, or null for none.

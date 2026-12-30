@@ -28,7 +28,7 @@ void main() {
 
   // Harm: a host that never said it holds anything is shown as one that was restarted.
   test('a machine that answers no startsHeld says none was read', () async {
-    final (_, holds) = await (await connect()).listing();
+    final (_, holds, _) = await (await connect()).listing();
     expect(holds.holds, isNull);
     expect(holds.restartedAt, isNull);
   });
@@ -38,7 +38,7 @@ void main() {
     machine.startsHeld = [];
     expect((await (await connect()).listing()).$2.holds, isEmpty);
     machine.restart(id: 'r-1', at: DateTime.utc(2026, 12, 7, 20, 39));
-    final (_, holds) = await (await connect()).listing();
+    final (_, holds, _) = await (await connect()).listing();
     expect(holds.restart?.id, 'r-1');
     expect(holds.restartedAt?.toUtc(), DateTime.utc(2026, 12, 7, 20, 39));
   });
@@ -46,7 +46,7 @@ void main() {
   // Harm: a hold of a kind this build does not know is shown as none, and the host looks released.
   test('a hold of an unknown kind is kept with its word', () async {
     machine.hold('maintenance', 'm-1', by: 'someone');
-    final (_, holds) = await (await connect()).listing();
+    final (_, holds, _) = await (await connect()).listing();
     expect(holds.holds!.single.kind, 'maintenance');
     expect(holds.restart, isNull);
     expect(holds.otherKinds.single.by, 'someone');
@@ -193,7 +193,7 @@ void main() {
       ),
     ];
     machine.holdForEmergency(by: 'person:cli');
-    final (_, holds) = await (await connect()).listing();
+    final (_, holds, _) = await (await connect()).listing();
     expect(holds.holds!.map((each) => each.kind), ['restart', 'host', 'emergency']);
     expect(holds.emergency?.by, 'person:cli');
     expect(holds.host?.reasons, ['lock', 'down']);
@@ -231,7 +231,7 @@ void main() {
     final stop = machine.holdForEmergency();
     final client = await connect();
     expect(await client.liftStartsHold('emergency', stop.id), isEmpty);
-    final (_, holds) = await client.listing();
+    final (_, holds, _) = await client.listing();
     expect(holds.emergency, isNull);
     expect(holds.restart?.id, 'r-1');
     await expectLater(

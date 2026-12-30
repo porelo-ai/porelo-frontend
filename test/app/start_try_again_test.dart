@@ -3,7 +3,6 @@ import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/operations.dart';
-import 'package:porelo_frontend/src/app/session.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/start_run.dart';
@@ -31,8 +30,6 @@ void main() {
     addTearDown(operations.dispose);
     final shell = ShellModel();
     addTearDown(shell.dispose);
-    final sessions = Sessions();
-    addTearDown(sessions.dispose);
     final starting = StartWork();
     addTearDown(starting.dispose);
     final run = StartRun(
@@ -40,11 +37,8 @@ void main() {
       operations: operations,
       starting: starting,
       shell: shell,
-      sessions: sessions,
       signInOn: (signIn, _) => signIn,
       notWatchedYet: (_) {},
-      showNewTerminal: (_, _) {},
-      openSession: (_, _) {},
       refusedLate: (_) {},
       changed: () {},
       open: () => true,

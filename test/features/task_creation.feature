@@ -525,18 +525,19 @@ Feature: Starting work with an agent, a mode and a credential
         And I choose the agent {'An Agent'}
         Then it says {'The machine could not say whether work can start: the vault could not be read'}
 
-    # Choosing to work by hand is choosing to be in the work: once it is up, its session opens,
-    # rather than a log of the start somebody then has to leave to find the work.
-    Scenario: work started to be driven by hand opens its session once it is up
+    # Nothing opens by itself: a terminal that came up in the middle of other work would take the keys typed there.
+    Scenario: work started to be driven by hand opens no terminal until its row is asked for it
         When I start work in this project
         And I call it {'schema-work'}
         And I choose the agent {'An Agent'}
         And I start it
         And the start brings up {'porelo-checkout-schema-work'} in {'checkout'}, running {'SHELL'}
+        Then no session was opened
+        When I open the terminal of {'porelo-checkout-schema-work'} from its row
         Then the session on screen is {'porelo-checkout-schema-work'}
 
     # Harm: a start that failed for something put right since has to be typed in again from the beginning.
-    Scenario: a start that failed is tried again with what was chosen, and leads into the work
+    Scenario: a start that failed is tried again with what was chosen
         When I start work in this project
         And I call it {'schema-work'}
         And I choose the agent {'An Agent'}
@@ -545,8 +546,6 @@ Feature: Starting work with an agent, a mode and a credential
         And I press {'Try again'}
         And I start it
         Then the launch was called {'schema-work'}
-        When the start brings up {'porelo-checkout-schema-work'} in {'checkout'}, running {'SHELL'}
-        Then the session on screen is {'porelo-checkout-schema-work'}
 
     Scenario: an unattended start that failed is tried again with its prompt
         When I start work in this project
@@ -573,15 +572,15 @@ Feature: Starting work with an agent, a mode and a credential
         And the start brings up {'porelo-checkout-nightly'} in {'checkout'}, and its run fails
         Then it does not say {'Try again'}
 
-    # The start's own terminal may have ended with it: the person is met by a new one, as if they
-    # had asked for it, not by a page saying none is open.
-    Scenario: work started by hand opens a new terminal where the start's own has ended
+    # The start's own terminal may have ended with it: the person is met by a new one, not by a page saying none is open.
+    Scenario: the row of work whose terminal has ended opens a new one
         When I start work in this project
         And I call it {'schema-work'}
         And I choose the agent {'An Agent'}
         And I start it
         And the terminal session of {'porelo-checkout-schema-work'} has ended
         And the start brings up {'porelo-checkout-schema-work'} in {'checkout'}, running {'SHELL'}
+        And I open the terminal of {'porelo-checkout-schema-work'} from its row
         Then the session on screen is {'porelo-checkout-schema-work'}
 
     # An unattended run has nobody at it: its log is what there is to watch.
@@ -850,8 +849,6 @@ Feature: Starting work with an agent, a mode and a credential
         And I choose the agent {'An Agent'}
         And I start it
         Then the start reached only the machine its form was opened on
-        When the start brings up {'porelo-checkout-schema-work'} in {'checkout'}, running {'SHELL'}
-        Then the session opened is on the machine its form was opened on
 
     # A host's vault without the person's forge token for builds: work starts all the same, and the host's own
     # command runs there, never here, before the machine is asked again.

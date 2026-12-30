@@ -12,6 +12,8 @@ import '../telemetry/apart.dart';
 import '../wire/limit_factors.dart';
 import 'lost_contact.dart';
 import 'outcome_words.dart';
+import 'shown_address.dart' show saidShown;
+import 'shown_text.dart' show lineShownWithin;
 import 'start_refusals.dart' show isStartRefusal, startRefusalWords;
 import 'window_log.dart';
 
@@ -957,7 +959,10 @@ class FleetModel extends ChangeNotifier {
       _known = await backend.projects();
       _projectsReadAt = DateTime.now();
       _followPullRequests();
-      _adopt(await backend.tasks());
+      final heard = _heard;
+      final tasks = await backend.tasks();
+      // What the machine pushed meanwhile may be newer than this answer, and what is newer still is pushed too.
+      if (heard == _heard) _adopt(tasks);
       await _readTheVault();
       windowLog.debug(
         'Asked ${backend.label} for its projects and tasks: ${_known.length} projects, ${_tasks.length} tasks.',
@@ -1022,6 +1027,7 @@ class FleetModel extends ChangeNotifier {
     _watching = backend.watch().listenApart(
       (tasks) {
         _live = true;
+        _heard++;
         _adopt(tasks);
         // A project's counts — how much work, how much of it running, how much waiting at the
         // gate — are the daemon's, and `WatchProjects` is not used yet. `Watch` is the only signal
@@ -1079,6 +1085,81 @@ class FleetModel extends ChangeNotifier {
 
   Timer? _followAgain;
 
+  /// How many lists the machine pushed.
+  int _heard = 0;
+
+  List<RunningStart>? _starts;
+
+  /// The starts the machine lists beside [tasks], of the same answer; null where it says nothing of them.
+  List<RunningStart>? get starts => _starts;
+
+  /// The tasks whose start this window saw end well, by name and when they came up, until their terminal is opened.
+  final _ready = <(String, String)>{};
+
+  RunningStart? _startOf(Task task, {required bool failed}) => _starts
+      ?.where((each) => each.failed == failed && each.isOf(name: task.name, project: task.project, task: task.task))
+      .firstOrNull;
+
+  /// Whether [task] is being started now, so that it is not up yet, though its container may be.
+  bool isStarting(Task task) => _startOf(task, failed: false) != null;
+
+  /// The failed start that left [task] behind; null where there is none.
+  RunningStart? failedStartOf(Task task) => switch (_startOf(task, failed: true)) {
+    // By its container alone: another task of that name, which stood before, did not fail.
+    final start? when start.container != null => start,
+    _ => null,
+  };
+
+  /// Whether [task] came up while this window watched and nobody opened its terminal here since.
+  bool isReady(Task task) => _ready.contains((task.name, task.since)) && !isStarting(task);
+
+  /// Takes that the terminal of [task] was opened: it is no longer new to the person.
+  void terminalOpened(Task task) {
+    if (_ready.remove((task.name, task.since))) _notify();
+  }
+
+  void _adoptStarts(List<Task> tasks) {
+    final before = _starts ?? const <RunningStart>[];
+    final now = switch (backend) {
+      final ReadsStarts reads => reads.startsWith(tasks),
+      _ => null,
+    };
+    _starts = now;
+    for (final each in before) {
+      if (each.failed || now == null || now.any((other) => other.id == each.id)) continue;
+      final up = tasks
+          .where(
+            (task) =>
+                task.running &&
+                task.mode != Mode.unattended &&
+                each.isOf(name: task.name, project: task.project, task: task.task),
+          )
+          .firstOrNull;
+      if (up != null) _ready.add((up.name, up.since));
+    }
+    _ready.removeWhere((key) => !tasks.any((task) => task.running && (task.name, task.since) == key));
+  }
+
+  /// Ends [start] on this machine, whoever began it, and says what became of it.
+  Future<void> stopStart(RunningStart start) async {
+    final name = lineShownWithin(start.display.isEmpty ? start.task : start.display, 80);
+    await _acting(() async {
+      final said = await switch (backend) {
+        final ReadsStarts reads => reads.stopStart(start.id),
+        _ => throw const FeatureNotSupported('StopStart'),
+      };
+      _say(
+        said.stopped
+            ? 'The start of $name was stopped.'
+            : said.over
+            ? 'The start of $name was over already.'
+            : 'The start of $name was not stopped${said.detail.isEmpty ? '.' : ': ${saidShown(said.detail)}'}',
+        log: (LogLevel.info, 'The stop of a start was answered.'),
+      );
+      await _readOnce();
+    });
+  }
+
   void _adopt(List<Task> tasks) {
     final endedBefore = {
       for (final task in _tasks)
@@ -1096,6 +1177,7 @@ class FleetModel extends ChangeNotifier {
                 final ended => ended && task.activity != Activity.ended,
               },
         );
+    _adoptStarts(tasks);
     _tasks = tasks;
     _listRead = true;
     _lastAnswered = DateTime.now();

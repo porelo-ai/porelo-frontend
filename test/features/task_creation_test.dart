@@ -104,11 +104,12 @@ import './step/starting_says_nothing_answered_from_the_upstream.dart';
 import './step/fixing_it_in_a_terminal_is_not_offered.dart';
 import './step/i_ask_again_from_the_start.dart';
 import './step/the_start_brings_up_in_running.dart';
+import './step/no_session_was_opened.dart';
+import './step/i_open_the_terminal_of_from_its_row.dart';
 import './step/the_session_on_screen_is.dart';
 import './step/the_operation_fails.dart';
 import './step/the_start_brings_up_in_and_its_run_fails.dart';
 import './step/the_terminal_session_of_has_ended.dart';
-import './step/no_session_was_opened.dart';
 import './step/opening_it_with_this_device_is_not_offered.dart';
 import './step/this_device_is_enrolled_on_the_machine.dart';
 import './step/i_open_the_vault_from_the_start_with_this_device.dart';
@@ -147,7 +148,6 @@ import './step/the_launch_named_the_model.dart';
 import './step/the_agent_runs_through_the_provider.dart';
 import './step/the_machine_is_chosen_behind_the_form.dart';
 import './step/the_start_reached_only_the_machine_its_form_was_opened_on.dart';
-import './step/the_session_opened_is_on_the_machine_its_form_was_opened_on.dart';
 import './step/starting_says_the_host_lacks_for_builds_stored_by.dart';
 import './step/the_machine_is_reached_over_ssh_as.dart';
 import './step/i_store_on_the_host_from_the_start.dart';
@@ -722,16 +722,20 @@ void main() {
       await iChooseTheAgent(tester, 'An Agent');
       await itSays(tester, 'The machine could not say whether work can start: the vault could not be read');
     });
-    testWidgets('''work started to be driven by hand opens its session once it is up''', (tester) async {
+    testWidgets('''work started to be driven by hand opens no terminal until its row is asked for it''', (
+      tester,
+    ) async {
       await bddSetUp(tester);
       await iStartWorkInThisProject(tester);
       await iCallIt(tester, 'schema-work');
       await iChooseTheAgent(tester, 'An Agent');
       await iStartIt(tester);
       await theStartBringsUpInRunning(tester, 'porelo-checkout-schema-work', 'checkout', 'SHELL');
+      await noSessionWasOpened(tester);
+      await iOpenTheTerminalOfFromItsRow(tester, 'porelo-checkout-schema-work');
       await theSessionOnScreenIs(tester, 'porelo-checkout-schema-work');
     });
-    testWidgets('''a start that failed is tried again with what was chosen, and leads into the work''', (tester) async {
+    testWidgets('''a start that failed is tried again with what was chosen''', (tester) async {
       await bddSetUp(tester);
       await iStartWorkInThisProject(tester);
       await iCallIt(tester, 'schema-work');
@@ -741,8 +745,6 @@ void main() {
       await iPress(tester, 'Try again');
       await iStartIt(tester);
       await theLaunchWasCalled(tester, 'schema-work');
-      await theStartBringsUpInRunning(tester, 'porelo-checkout-schema-work', 'checkout', 'SHELL');
-      await theSessionOnScreenIs(tester, 'porelo-checkout-schema-work');
     });
     testWidgets('''an unattended start that failed is tried again with its prompt''', (tester) async {
       await bddSetUp(tester);
@@ -770,7 +772,7 @@ void main() {
       await theStartBringsUpInAndItsRunFails(tester, 'porelo-checkout-nightly', 'checkout');
       await itDoesNotSay(tester, 'Try again');
     });
-    testWidgets('''work started by hand opens a new terminal where the start's own has ended''', (tester) async {
+    testWidgets('''the row of work whose terminal has ended opens a new one''', (tester) async {
       await bddSetUp(tester);
       await iStartWorkInThisProject(tester);
       await iCallIt(tester, 'schema-work');
@@ -778,6 +780,7 @@ void main() {
       await iStartIt(tester);
       await theTerminalSessionOfHasEnded(tester, 'porelo-checkout-schema-work');
       await theStartBringsUpInRunning(tester, 'porelo-checkout-schema-work', 'checkout', 'SHELL');
+      await iOpenTheTerminalOfFromItsRow(tester, 'porelo-checkout-schema-work');
       await theSessionOnScreenIs(tester, 'porelo-checkout-schema-work');
     });
     testWidgets('''an unattended run opens no session when it is up''', (tester) async {
@@ -1068,8 +1071,6 @@ void main() {
       await iChooseTheAgent(tester, 'An Agent');
       await iStartIt(tester);
       await theStartReachedOnlyTheMachineItsFormWasOpenedOn(tester);
-      await theStartBringsUpInRunning(tester, 'porelo-checkout-schema-work', 'checkout', 'SHELL');
-      await theSessionOpenedIsOnTheMachineItsFormWasOpenedOn(tester);
     });
     testWidgets('''what a host lacks for builds is stored there from the start, and starting is asked again''', (
       tester,

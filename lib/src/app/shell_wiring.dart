@@ -83,7 +83,6 @@ class ShellWiring {
     required this.tokens,
     required this.signInsNeeded,
     required this.sectionReadAt,
-    required this.showNewTerminal,
     required this.workView,
     required this.railChanges,
     required this.blockAbout,
@@ -115,7 +114,6 @@ class ShellWiring {
     required this.actedOn,
     required this.toolMachine,
     required this.signInOn,
-    required this.openSession,
     required this.startRefusedLate,
     required this.onReady,
     required this.say,
@@ -216,9 +214,6 @@ class ShellWiring {
   /// When each section of a machine was read.
   final Map<String, DateTime> sectionReadAt;
 
-  /// Shows a new terminal of a task on the machine named.
-  final void Function(String machine, Task task) showNewTerminal;
-
   /// How the work page was left.
   final Listenable workView;
 
@@ -311,9 +306,6 @@ class ShellWiring {
 
   /// Puts a sign-in on a machine, with its terminal there.
   final SigningIn Function(SigningIn signIn, Machine machine) signInOn;
-
-  /// Opens a session on work of a machine.
-  final void Function(Task task, Machine machine) openSession;
 
   /// What follows a start the machine refused once it fetched its repositories, by its operation.
   final void Function(String operation) startRefusedLate;
@@ -467,11 +459,8 @@ class ShellWiring {
       operations: operations,
       starting: starting,
       shell: shell,
-      sessions: sessions,
       signInOn: signInOn,
       notWatchedYet: notWatchedYet,
-      showNewTerminal: showNewTerminal,
-      openSession: openSession,
       refusedLate: startRefusedLate,
       changed: changed,
       open: open,

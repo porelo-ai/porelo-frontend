@@ -351,6 +351,20 @@ The OpenAPI documents carry the detail, a comment per call and per field. The sh
 - A `Tail` reply without `offset` or `of` is refused whole and said as a failure; only the position or
   `LogBefore.atStart` determines whether earlier lines remain.
 
+### The starts under way
+
+- `List` and `Watch` carry `starts: ?[]RunningStart` beside `tasks`: every start from the moment its arguments were
+  accepted, whoever began it, and a failed one as long as the machine keeps it. A reply without `starts` says nothing of
+  them, which is never shown as none. Starts and tasks are taken from one and the same reply, and a `List` answered after
+  a newer `Watch` is dropped, so a start is never gone before its task is there.
+- A task with a start in state `STARTING` is not up yet, though its container may be: its row is the start's, and no
+  terminal is offered. Once that start is gone and the task runs, it is *Ready* until its terminal was opened in this
+  window; the window keeps that for itself, and only while it runs.
+- `done` and `of` are shown only where both stand, `secondsLeft` only where it stands and the machine answers. A failure
+  is said from `refusal`, else from `detail`, else from the failed step's `cause`; `reason` is never shown.
+- `StopStart(id)` ends the start of that `id` and no other: `STOPPED`, `ALREADY_OVER`, which is no error, or
+  `NOT_STOPPED` with its `detail`.
+
 ### A restarted host's held starts
 
 - `List` and `Watch` carry `startsHeld: ?[](kind, id, since, by)` and `restartedAt: ?string`. A reply without `startsHeld`

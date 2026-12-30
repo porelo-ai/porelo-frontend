@@ -5,7 +5,6 @@ import 'package:porelo_frontend/src/app/daemon_life.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/operations.dart';
-import 'package:porelo_frontend/src/app/session.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/start_run.dart';
@@ -140,18 +139,13 @@ void main() {
       addTearDown(shell.dispose);
       final starting = StartWork();
       addTearDown(starting.dispose);
-      final sessions = Sessions();
-      addTearDown(sessions.dispose);
       StartRun(
         machines: unattended.machines,
         operations: unattended.operations,
         starting: starting,
         shell: shell,
-        sessions: sessions,
         signInOn: (signIn, _) => signIn,
         notWatchedYet: (_) {},
-        showNewTerminal: (_, _) {},
-        openSession: (_, _) {},
         refusedLate: (_) {},
         changed: () {},
         open: () => true,

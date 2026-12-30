@@ -1928,8 +1928,24 @@ class WorkRow extends StatelessWidget {
     this.onShown,
     this.settings,
     this.blockTasks,
+    this.startFailed,
+    this.startRepair,
+    this.onOpenTerminal,
+    this.namesMachine = true,
     super.key,
   });
+
+  /// Why its start failed though it stands, in words; null where none did.
+  final String? startFailed;
+
+  /// What puts its failed start right: the words of its button and what it does; null where there is none.
+  final (String, VoidCallback)? startRepair;
+
+  /// Opens its terminal; null where it has none to open.
+  final VoidCallback? onOpenTerminal;
+
+  /// Whether the row names its machine: not on the page of that machine alone.
+  final bool namesMachine;
 
   /// Closes the open view of its screen.
   final VoidCallback? onCloseView;
@@ -1975,6 +1991,17 @@ class WorkRow extends StatelessWidget {
 
   /// Called once the menu opened on [highlight].
   final VoidCallback? onShown;
+
+  /// Whether its work came up and nobody opened its terminal here since; what needs a person, or is done, says that.
+  static bool isNew(Tile tile) => switch (tile.task) {
+    final task? =>
+      !_asksAPerson(tile) &&
+          tile.demand != Demand.done &&
+          tile.demand != Demand.stopped &&
+          tile.fleet.isReady(task) &&
+          tile.fleet.failedStartOf(task) == null,
+    null => false,
+  };
 
   /// What says its state in words: an ended terminal first, since nothing else on the row would.
   static String stateOf(Tile tile, {required bool terminalEnded}) => _terminalSays(tile, terminalEnded)
@@ -2039,6 +2066,20 @@ class WorkRow extends StatelessWidget {
     final blockTask = task == null ? null : BlockTasks.named(tile.machine, task);
     final trailing = blockTaskTrailing(blockTasks, blockTask);
     final compact = WindowSize.fromContext(context) == WindowSize.compact;
+    final open = switch ((startRepair, onOpenTerminal)) {
+      ((final words, final repair), _) => OutlinedButton(
+        key: ValueKey<String>('tile-start-repair $name'),
+        onPressed: repair,
+        child: Text(words),
+      ),
+      (null, final open?) => FilledButton(
+        key: ValueKey<String>('tile-open-terminal $name'),
+        onPressed: open,
+        child: const Text('Open the terminal'),
+      ),
+      _ => null,
+    };
+    final newlyUp = isNew(tile);
     final row = CommandMenuArea(
       enabled: actions.isNotEmpty,
       child: Material(
@@ -2061,9 +2102,17 @@ class WorkRow extends StatelessWidget {
                         final state = KeyedSubtree(
                           key: const Key('tile-headline'),
                           child: StateChip(
-                            stateOf(tile, terminalEnded: terminalEnded),
+                            startFailed != null
+                                ? 'Needs you'
+                                : newlyUp
+                                ? 'Ready'
+                                : stateOf(tile, terminalEnded: terminalEnded),
                             key: ValueKey<String>('tile-state ${tile.demand.name}'),
-                            toneWords: _needsSomebody
+                            toneWords: startFailed != null
+                                ? 'waiting'
+                                : newlyUp
+                                ? 'running'
+                                : _needsSomebody
                                 ? 'Needs you'
                                 : switch (tile.demand) {
                                     Demand.working || Demand.unseen when !terminalEnded => 'Running',
@@ -2078,7 +2127,7 @@ class WorkRow extends StatelessWidget {
                             children: <Widget>[
                               const Padding(
                                 padding: EdgeInsets.only(right: Space.normal),
-                                child: Icon(Icons.play_circle_outline, size: Sizes.rowIcon),
+                                child: Icon(Icons.terminal, size: Sizes.rowIcon),
                               ),
                               Expanded(
                                 child: Column(
@@ -2102,21 +2151,25 @@ class WorkRow extends StatelessWidget {
                                       children: <Widget>[
                                         Flexible(
                                           child: Text(
-                                            '${projectOf(task)} · ${agentOf(task)} · ',
+                                            '${projectOf(task)} · ${agentOf(task)}${newlyUp ? ' · ready' : ''}'
+                                            '${namesMachine ? ' · ' : ''}',
                                             key: const Key('tile-sub'),
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: text.bodySmall,
                                           ),
                                         ),
-                                        Flexible(
-                                          child: KeyedSubtree(
-                                            key: const Key('tile-machine'),
-                                            child: NeedsMachine(tile.machine.name),
+                                        if (namesMachine)
+                                          Flexible(
+                                            child: KeyedSubtree(
+                                              key: const Key('tile-machine'),
+                                              child: NeedsMachine(tile.machine.name),
+                                            ),
                                           ),
-                                        ),
                                       ],
                                     ),
+                                    if (startFailed case final why?)
+                                      Text(why, key: const Key('tile-start-failed'), style: text.bodySmall),
                                     // Which run it is and where it works: two runs of one repository look alike otherwise.
                                     if (runOf(task) case final run?)
                                       Text(run, key: const Key('tile-run'), style: text.bodySmall),
@@ -2127,7 +2180,12 @@ class WorkRow extends StatelessWidget {
                                   ],
                                 ),
                               ),
-                              if (beside) ...[const SizedBox(width: Space.small), Flexible(child: state)],
+                              if (beside) ...[
+                                const SizedBox(width: Space.small),
+                                Flexible(
+                                  child: Align(alignment: AlignmentDirectional.centerEnd, child: state),
+                                ),
+                              ],
                             ],
                           ),
                         );
@@ -2136,6 +2194,11 @@ class WorkRow extends StatelessWidget {
                   ),
                 ),
                 if (!compact) ?trailing,
+                if (!compact)
+                  SizedBox(
+                    width: Sizes.rowButton,
+                    child: Align(alignment: AlignmentDirectional.centerEnd, child: open),
+                  ),
                 if (folding != null)
                   IconButton(
                     key: ValueKey<String>('tile-fold $name'),
@@ -2155,6 +2218,11 @@ class WorkRow extends StatelessWidget {
               ],
             ),
             if (compact && trailing != null) Align(alignment: AlignmentDirectional.centerStart, child: trailing),
+            if (compact && open != null)
+              Padding(
+                padding: const EdgeInsets.only(left: Sizes.detailsStart, bottom: Space.small),
+                child: Align(alignment: AlignmentDirectional.centerStart, child: open),
+              ),
             ...blockTaskElements(blockTasks, blockTask, BlockSlot.rowLine),
             ProtectionMark(
               fleet: tile.fleet,

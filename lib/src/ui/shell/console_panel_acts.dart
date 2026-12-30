@@ -62,6 +62,7 @@ class ConsolePanelActs {
     final before = sessions.current;
     final returnTo = panel.isOpen ? null : FocusManager.instance.primaryFocus;
     sessions.openOn(listed.name, machine, startedAt: listed.running ? listed.startedAt : null, home: SessionHome.panel);
+    fleet.terminalOpened(listed);
     if (before != null && !identical(before, sessions.current)) {
       machines.watching(before.machine)?.say('Left the session in ${before.task}; the work there carries on.');
     }

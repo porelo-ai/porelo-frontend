@@ -102,6 +102,9 @@ class _RunningViewState extends State<RunningView> {
   /// The tab on screen: the one chosen, or the first where none is, or the chosen one has gone.
   String? _chosen;
 
+  /// The run of [_chosen]: another one under its name is another task.
+  String? _chosenRun;
+
   WorkView get _view => widget.view;
 
   @override
@@ -145,6 +148,8 @@ class _RunningViewState extends State<RunningView> {
         reported.where(
           (tile) =>
               (tile.task?.running ?? false) &&
+              // Its container may be up before the agent is: a terminal opened then would start another session in it.
+              !tile.fleet.isStarting(tile.task!) &&
               tile.task!.name.isNotEmpty &&
               !_view.startedTasks.containsKey((machine.name, tile.task!.name)),
         ),
@@ -163,6 +168,11 @@ class _RunningViewState extends State<RunningView> {
       return byMachine != 0 ? byMachine : a.task!.name.compareTo(b.task!.name);
     });
   }
+
+  static String _runOf(Tile tile) => '${_idOf(tile)}/${tile.task!.since}';
+
+  /// Whether the work came up and nobody went to it: nothing opens by itself, also not on the page of the terminals.
+  bool _waitsForAPress(Tile tile) => tile.fleet.isReady(tile.task!) && !_view.wasPressed(_idOf(tile));
 
   static String _idOf(Tile tile) => WorkView.placeOf(tile.machine.name, tile.task!.name);
 
@@ -213,7 +223,8 @@ class _RunningViewState extends State<RunningView> {
       return;
     }
     if (_keepsWhatWasSaid(tile)) return;
-    if (_view.terminalEnded(tile.machine.name, task) ||
+    if (_waitsForAPress(tile) ||
+        _view.terminalEnded(tile.machine.name, task) ||
         Sessions.whyNot(task, tile.machine) != null ||
         tile.fleet.reachability != Reachability.connected) {
       if (widget.sessions.any) unawaited(widget.sessions.leave());
@@ -240,10 +251,11 @@ class _RunningViewState extends State<RunningView> {
   /// that ended would start a new one without anybody having asked for it.
   Future<void> _open(Tile tile) async {
     final id = _idOf(tile);
-    if (_opening == id && !_view.asksNewTerminal(id)) return;
+    final run = _runOf(tile);
+    if (_opening == run && !_view.asksNewTerminal(id)) return;
     final look = Object();
     _look = look;
-    _opening = id;
+    _opening = run;
     final task = tile.task!;
     try {
       // A person who asked for a new one has it, whatever the machine says of the last; so has one
@@ -251,7 +263,7 @@ class _RunningViewState extends State<RunningView> {
       if (!_view.takeNewTerminal(id) && !_view.isByHand(id)) {
         try {
           final screen = await tile.fleet.backend.screen(task.name, last: 1);
-          if (!identical(_look, look)) return;
+          if (!mounted || !identical(_look, look) || _chosenRun != run) return;
           if (!screen.live) {
             _view.terminalSaid(tile.machine.name, task, live: false);
             return;
@@ -260,7 +272,7 @@ class _RunningViewState extends State<RunningView> {
           // An older machine, or one that does not answer now: the way in says what it finds.
         }
       }
-      if (mounted && _chosen == id && identical(_look, look)) _start(tile);
+      if (mounted && _chosenRun == run && identical(_look, look)) _start(tile);
     } finally {
       if (identical(_look, look)) _opening = null;
     }
@@ -270,6 +282,8 @@ class _RunningViewState extends State<RunningView> {
     final task = tile.task!;
     final before = widget.sessions.current;
     widget.sessions.openOn(task.name, tile.machine, startedAt: task.running ? task.startedAt : null);
+    tile.fleet.terminalOpened(task);
+    _view.pressAnswered();
     if (before != null && before != widget.sessions.current) {
       tile.fleet.say('Left the session in ${before.task}; the work there carries on.');
     }
@@ -316,6 +330,7 @@ class _RunningViewState extends State<RunningView> {
       final tabs = _tabs();
       final tile = tabs.where((each) => _idOf(each) == _view.tab).firstOrNull ?? tabs.firstOrNull;
       _chosen = tile == null ? null : _idOf(tile);
+      _chosenRun = tile == null ? null : _runOf(tile);
       _keepQuestionTime(tile);
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -607,6 +622,16 @@ class _RunningViewState extends State<RunningView> {
       );
     }
     if (whyNot != null) return _Ended(saying: whyNot.words, step: _readLog(tile));
+    if (_waitsForAPress(tile) && !_isSessionOf(widget.sessions.current, tile)) {
+      return _Ended(
+        saying: 'It is ready',
+        step: FilledButton(
+          key: const Key('running-open-terminal'),
+          onPressed: () => unawaited(_openNew(tile)),
+          child: const Text('Open the terminal'),
+        ),
+      );
+    }
     final session = widget.sessions.current;
     if (!_isSessionOf(session, tile)) {
       return tile.fleet.reachability == Reachability.connected

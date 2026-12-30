@@ -147,6 +147,9 @@ class PoreloClient {
   /// See [TasksApi.listing].
   Future<TaskListing> listing() => _tasks.listing();
 
+  /// See [TasksApi.stopStart].
+  Future<StartStopped> stopStart(String id) => _tasks.stopStart(id);
+
   /// See [TasksApi.watchListing].
   Stream<TaskListing> watchListing() => _tasks.watchListing();
 
