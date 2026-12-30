@@ -1268,6 +1268,8 @@ abstract final class PressWords {
     'running-read-log',
     'running-tab',
     'running-tabs',
+    'running-view',
+    'running-view-close',
     'running-way',
     'running-where',
     'said',

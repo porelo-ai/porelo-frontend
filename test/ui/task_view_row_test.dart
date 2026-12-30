@@ -41,7 +41,9 @@ class _Asked extends LinuxViewer implements ViewDoor, RunningViewer {
   Future<String> get lastWords async => '';
 
   @override
-  Future<void> stop() async => _over.complete();
+  Future<void> stop() async {
+    if (!_over.isCompleted) _over.complete();
+  }
 
   @override
   String? find() => '/viewer';
@@ -129,5 +131,90 @@ void main() {
     await tester.tap(find.byKey(const Key('viewer-close')));
     await World.settle(tester);
     expect(find.byKey(const Key('viewer-close')), findsNothing);
+  });
+
+  group('on the page of its console', () {
+    const open = Key('running-view');
+    const close = Key('running-view-close');
+
+    Future<String> toTheConsole(WidgetTester tester, {bool? view}) async {
+      await _open(tester);
+      await tester.tap(find.byKey(const Key('work-view-running')));
+      await World.settle(tester);
+      final task = tester.widget<Text>(find.byKey(const Key('running-name'))).data!;
+      if (view != null) World.backend.viewIs(task, open: view);
+      await World.settle(tester);
+      return task;
+    }
+
+    bool pressable(WidgetTester tester) => tester.widget<TextButton>(find.byKey(open)).onPressed != null;
+
+    // Harm: as in the list, a view is offered where there is none, a second viewer starts, or another task's is closed.
+    testWidgets('one button opens the view of the task shown and closes it', (tester) async {
+      final task = await toTheConsole(tester);
+      expect(find.byKey(open), findsNothing);
+      expect(find.byKey(close), findsNothing);
+
+      World.backend.viewIs(task, open: false);
+      await World.settle(tester);
+      var asked = 0;
+      World.viewerSystem = () => _Asked(() => asked++);
+      final place = tester.getTopLeft(find.byKey(open));
+      final console = tester.getTopLeft(find.byKey(const Key('running-protection')));
+      await tester.tap(find.byKey(open));
+      await World.settle(tester);
+      expect(asked, 1);
+      expect(World.views.holds(World.machines.current, task), isTrue);
+      expect(pressable(tester), isFalse, reason: 'its viewer starts, and the machine did not say yet that it is open');
+      await tester.tap(find.byKey(open), warnIfMissed: false);
+      await World.settle(tester);
+      expect(asked, 1);
+
+      World.backend.viewIs(task, open: true);
+      await World.settle(tester);
+      expect(find.byKey(open), findsNothing);
+      expect(tester.getTopLeft(find.byKey(close)), place);
+      expect(tester.getTopLeft(find.byKey(const Key('running-protection'))), console);
+      await tester.tap(find.byKey(close));
+      await World.settle(tester);
+      expect(World.backend.closedViews, [task]);
+      expect(World.views.holds(World.machines.current, task), isFalse, reason: 'its viewer went with it');
+      expect(find.byKey(close), findsNothing);
+      expect(pressable(tester), isTrue);
+      await tester.pump(const Duration(seconds: 31));
+    });
+
+    // Harm: the button offers to open what is open already, or to close what is gone.
+    testWidgets('the button follows a view opened and closed elsewhere', (tester) async {
+      final task = await toTheConsole(tester, view: false);
+      expect(pressable(tester), isTrue);
+      World.backend.viewIs(task, open: true);
+      await World.settle(tester);
+      expect(find.byKey(open), findsNothing);
+      expect(find.byKey(close), findsOneWidget);
+      World.backend.viewIs(task, open: false);
+      await World.settle(tester);
+      expect(find.byKey(close), findsNothing);
+      expect(pressable(tester), isTrue);
+    });
+
+    // Harm: the viewer is closed before the machine ever said that it was open, and View stays gray.
+    testWidgets('View can be pressed again once its viewer ended by itself', (tester) async {
+      final task = await toTheConsole(tester, view: false);
+      final viewer = _Asked(() {});
+      World.viewerSystem = () => viewer;
+      await tester.tap(find.byKey(open));
+      await World.settle(tester);
+      expect(pressable(tester), isFalse);
+      await viewer.stop();
+      await World.settle(tester);
+      expect(World.views.holds(World.machines.current, task), isFalse);
+      if (find.byKey(const Key('viewer-close')).evaluate().isNotEmpty) {
+        await tester.tap(find.byKey(const Key('viewer-close')));
+        await World.settle(tester);
+      }
+      expect(pressable(tester), isTrue);
+      await tester.pump(const Duration(seconds: 31));
+    });
   });
 }

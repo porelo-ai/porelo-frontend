@@ -94,8 +94,8 @@ login's own page is a button in sight. The terminal keeps no link with its cells
 
 ## The view of a task's screen
 
-A task may have a screen of its own, which the machine says with `Task.view`. *View* in its row's menu opens it in
-TigerVNC, a program of its own: the window draws nothing of it and installs nothing.
+A task may have a screen of its own, which the machine says with `Task.view`. *View* in its row's menu, or on the page
+of its console, opens it in TigerVNC, a program of its own: the window draws nothing of it and installs nothing.
 
 - **The way.** The window runs `porelo task view <task> --stdio`, over ssh or `wsl.exe` where the machine is another one,
   and hands its input and output to the viewer through one connection. The first one the viewer makes is taken, no second.

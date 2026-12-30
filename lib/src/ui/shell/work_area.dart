@@ -194,6 +194,8 @@ class WorkArea extends StatelessWidget {
             onAnswer: () => services.shell.goTo(Section.attention),
             onReadLog: onReadLog,
             onImageSettings: (tile) => showImageSettingsOf(context, tile),
+            viewOf: (tile) => tileActions(tile).where((each) => each.id == 'work.view').firstOrNull,
+            onCloseView: (tile) => unawaited(closeTaskView(services.views, tile.fleet, tile.machine, tile.task!)),
             blockTasks: blockTasks,
           ),
           tile: (tile) => WorkTile(

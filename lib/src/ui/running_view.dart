@@ -6,6 +6,7 @@ import 'package:porelo_frontend/client.dart';
 
 import '../app/attention.dart';
 import '../app/block_tasks.dart';
+import '../app/commands.dart';
 import '../app/container_names.dart';
 import '../app/fleet_model.dart';
 import '../app/logs.dart';
@@ -41,6 +42,8 @@ class RunningView extends StatefulWidget {
     required this.onAnswer,
     required this.onReadLog,
     this.onImageSettings,
+    this.viewOf,
+    this.onCloseView,
     this.onlyMachine,
     this.blockTasks,
     super.key,
@@ -78,6 +81,12 @@ class RunningView extends StatefulWidget {
 
   /// Shows what a task's image was built with.
   final void Function(Tile tile)? onImageSettings;
+
+  /// The command that opens a task's own screen, as its row offers it; null for a task without one.
+  final Command? Function(Tile tile)? viewOf;
+
+  /// Closes the view of a task, whoever opened it.
+  final void Function(Tile tile)? onCloseView;
 
   @override
   State<RunningView> createState() => _RunningViewState();
@@ -447,6 +456,7 @@ class _RunningViewState extends State<RunningView> {
                 onPressed: () => show(tile),
                 child: const Text('Image settings'),
               ),
+            if (widget.viewOf?.call(tile) case final view?) _viewButton(tile, view),
           ],
           <Widget>[
             if (terminal) Text('Ctrl+PgUp / PgDn: next agent', style: small),
@@ -460,6 +470,31 @@ class _RunningViewState extends State<RunningView> {
           ],
         ),
       ),
+    );
+  }
+
+  /// Opens the task's own screen, or closes it while the machine says that it is open. Both keep the room of the longer
+  /// one, so that neither the button nor the console below moves.
+  Widget _viewButton(Tile tile, Command view) {
+    final open = TextButton(
+      key: const Key('running-view'),
+      onPressed: view.available ? view.run : null,
+      child: Text(view.label),
+    );
+    return IndexedStack(
+      index: tile.task!.viewOpen ?? false ? 1 : 0,
+      alignment: AlignmentDirectional.centerStart,
+      children: <Widget>[
+        switch (view.unavailable) {
+          final why? => Tooltip(message: why, child: open),
+          null => open,
+        },
+        TextButton(
+          key: const Key('running-view-close'),
+          onPressed: () => widget.onCloseView?.call(tile),
+          child: const Text('Close the view'),
+        ),
+      ],
     );
   }
 
