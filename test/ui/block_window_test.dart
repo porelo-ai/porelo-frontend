@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +11,7 @@ import 'package:porelo_block/testing.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/ui/block_shell.dart';
+import 'package:porelo_frontend/src/ui/start_review_view.dart';
 import 'package:porelo_frontend/src/ui/tokens.dart' show Space;
 
 import '../features/support/world.dart';
@@ -391,9 +393,8 @@ void main() {
     expect(find.byKey(const Key('wizard-head')), findsNothing, reason: 'a head that throws stands as none');
     await tester.tap(find.byKey(const Key('wizard-next')));
     await World.settle(tester);
-    expect(tester.widget<Text>(find.byKey(const Key('wizard-title'))).data, 'A wizard — Review');
     expect(find.byKey(const Key('block-failed')), findsOneWidget, reason: 'the lead that threw stays with the block');
-    expect(find.byKey(const Key('wizard-review-rows')), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const ValueKey<String>('start-answer One'))).data, 'one');
     expect(find.byKey(const Key('wizard-start')), findsOneWidget);
     await tester.tap(find.byKey(const Key('wizard-leave')));
     await World.settle(tester);
@@ -402,7 +403,7 @@ void main() {
 
   // Harm: a block's wizard does not say which page it is on or what the work is, so the person starts work they did
   // not mean.
-  testWidgets("a block's wizard names its page, its head under the title, and its lead above one box of rows", (
+  testWidgets("a block's wizard marks its page, its head under the title, and its lead above every answer", (
     tester,
   ) async {
     await start(tester, width: 1280);
@@ -433,38 +434,109 @@ void main() {
       lead: (_) => const Text('You release 42 tasks'),
     );
     await World.settle(tester);
-    expect(tester.widget<Text>(find.byKey(const Key('wizard-title'))).data, 'Start work — Where');
-    expect(tester.widget<Text>(find.byKey(const Key('wizard-step'))).data, 'Step 1 of 3');
+    Text next() =>
+        tester.widget<Text>(find.descendant(of: find.byKey(const Key('wizard-next')), matching: find.byType(Text)));
+    expect(find.bySemanticsLabel(RegExp('^Step 1 of 3: Where')), findsOneWidget);
+    expect(next().data, 'Next');
     expect(tester.widget<Text>(find.byKey(const Key('wizard-head'))).data, 'Story ST1 on demo');
     expect(find.text('Cancel'), findsOneWidget);
-    expect(
-      tester.getSize(find.descendant(of: find.byType(AlertDialog), matching: find.byType(Material)).first).width,
-      900,
-      reason: 'the card is 900 wide',
-    );
     await tester.tap(find.byKey(const Key('wizard-next')));
     await World.settle(tester);
-    expect(tester.widget<Text>(find.byKey(const Key('wizard-title'))).data, 'Start work — Limits');
+    expect(find.bySemanticsLabel(RegExp('^Step 2 of 3: Limits')), findsOneWidget);
+    expect(next().data, 'Check and start');
     await tester.tap(find.byKey(const Key('wizard-next')));
     await World.settle(tester);
-    expect(tester.widget<Text>(find.byKey(const Key('wizard-title'))).data, 'Start work — Review');
-    expect(find.text('Check every answer before starting.'), findsNothing);
-    final rows = find.byKey(const Key('wizard-review-rows'));
+    expect(find.bySemanticsLabel(RegExp('^Step 3 of 3: Check and start')), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('wizard-head'))).data, 'Story ST1 on demo');
+    final rows = find.byType(ReviewedStep);
     expect(find.text('You release 42 tasks'), findsOneWidget);
     expect(
       tester.getBottomLeft(find.text('You release 42 tasks')).dy,
       lessThanOrEqualTo(tester.getTopLeft(rows).dy),
       reason: 'the lead stands above the rows',
     );
-    for (final text in ['Where', 'on mock', 'state Implementing', 'Limits', '42 tasks']) {
+    for (final text in ['Where', 'on mock\nstate Implementing', 'Limits', '42 tasks']) {
       expect(
         find.descendant(of: rows, matching: find.text(text)),
         findsOneWidget,
         reason: text,
       );
     }
-    expect(find.descendant(of: rows, matching: find.byType(Divider)), findsOneWidget);
-    expect(find.byKey(const Key('wizard-change 0')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey<String>('wizard-step 1')));
+    await World.settle(tester);
+    expect(find.text('panel where'), findsOneWidget, reason: 'its mark leads back to a step');
+    await tester.tap(find.byKey(const Key('wizard-leave')));
+    await World.settle(tester);
+    expect(await shown, isFalse);
+  });
+
+  // Harm: a button that promises the check of the answers while a step is still to come, or the other way round.
+  testWidgets("a block's wizard names the check on the button that leads to it, as steps come and go", (tester) async {
+    await start(tester, width: 1280);
+    host.go(const BlockPlace(place: 'first'));
+    await World.settle(tester);
+    final more = ValueNotifier(false);
+    addTearDown(more.dispose);
+    final shown = host.wizard(
+      tester.element(find.text('page first')),
+      title: 'A wizard',
+      steps: [
+        BlockWizardStep(title: 'One', panel: (_) => const Text('panel one'), check: () => null, summary: () => ['one']),
+        BlockWizardStep(
+          title: 'Two',
+          panel: (_) => const Text('panel two'),
+          check: () => null,
+          summary: () => ['two'],
+          shown: () => more.value,
+        ),
+      ],
+      changes: more,
+      startLabel: () => 'Start',
+      start: () async => true,
+      canCancel: () => true,
+    );
+    await World.settle(tester);
+    Finder says(String words) => find.descendant(of: find.byKey(const Key('wizard-next')), matching: find.text(words));
+    expect(says('Check and start'), findsOneWidget);
+    more.value = true;
+    await World.settle(tester);
+    expect(says('Next'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('wizard-leave')));
+    await World.settle(tester);
+    expect(await shown, isFalse);
+  });
+
+  // Harm: an answer stands on the last page and is started with, though its check never ran.
+  testWidgets('a step a block adds to its list later is neither asked nor shown as answered', (tester) async {
+    await start(tester, width: 1280);
+    host.go(const BlockPlace(place: 'first'));
+    await World.settle(tester);
+    final changes = ValueNotifier(0);
+    addTearDown(changes.dispose);
+    BlockWizardStep step(String name, {String? wrong}) => BlockWizardStep(
+      title: name,
+      panel: (_) => Text('panel $name'),
+      check: () => wrong,
+      summary: () => ['is $name'],
+    );
+    final steps = [step('One')];
+    final shown = host.wizard(
+      tester.element(find.text('page first')),
+      title: 'A wizard',
+      steps: steps,
+      changes: changes,
+      startLabel: () => 'Start',
+      start: () async => true,
+      canCancel: () => true,
+    );
+    await World.settle(tester);
+    await tester.tap(find.byKey(const Key('wizard-next')));
+    await World.settle(tester);
+    steps.add(step('Two', wrong: 'Two does not hold.'));
+    changes.value++;
+    await World.settle(tester);
+    expect(find.text('is One'), findsOneWidget);
+    expect(find.text('is Two'), findsNothing);
     await tester.tap(find.byKey(const Key('wizard-leave')));
     await World.settle(tester);
     expect(await shown, isFalse);
@@ -508,7 +580,13 @@ void main() {
       await World.settle(tester);
     }
     expect(tester.takeException(), isNull);
-    expect(tester.widget<Text>(find.byKey(const Key('wizard-title'))).data, endsWith('— Review'));
+    expect(find.bySemanticsLabel(RegExp('^Step 6 of 6: Check and start')), findsOneWidget);
+    for (final name in ['Where', 'How', 'Who', 'Reading', 'Limits']) {
+      final answer = tester.renderObject<RenderParagraph>(
+        find.descendant(of: find.byKey(ValueKey<String>('start-answer $name')), matching: find.byType(RichText)),
+      );
+      expect(answer.didExceedMaxLines, isFalse, reason: 'the answer to $name stands whole');
+    }
     expect(inSight(find.byKey(const Key('wizard-start'))), isTrue);
     await tester.tap(find.byKey(const Key('wizard-leave')));
     await World.settle(tester);

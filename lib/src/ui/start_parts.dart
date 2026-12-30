@@ -12,6 +12,20 @@ import 'reading.dart';
 import 'start_sources_view.dart' show defaultBranchWords, nameShown;
 import 'tokens.dart';
 
+/// [panel] with fields of the lightest ground, as they stand on the dialog's darker one.
+Widget onLightFields(BuildContext context, WidgetBuilder panel) {
+  final theme = Theme.of(context);
+  return Theme(
+    data: theme.copyWith(
+      inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+        filled: true,
+        fillColor: theme.colorScheme.surfaceContainerLowest,
+      ),
+    ),
+    child: Builder(builder: panel),
+  );
+}
+
 /// The tabs a start's first step is chosen by, one of them shown.
 class StartTabs extends StatelessWidget {
   /// Constructor taking each tab: its key, its words, whether it is the one shown, and what pressing it does.

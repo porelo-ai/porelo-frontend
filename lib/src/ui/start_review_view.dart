@@ -38,26 +38,8 @@ class ReviewedStep extends StatelessWidget {
                 MergeSemantics(
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: Space.wide, vertical: Space.small),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      spacing: Space.normal,
-                      children: <Widget>[
-                        SizedBox(
-                          width: Sizes.reviewAsked,
-                          child: Text(each.asked, style: text.bodySmall),
-                        ),
-                        Expanded(
-                          child: Text(
-                            each.answer,
-                            key: ValueKey<String>('start-answer ${each.asked}'),
-                            // A prompt of any length leaves the start on the screen; it is read whole in its step.
-                            maxLines: whole.contains(each.asked) ? null : 2,
-                            overflow: whole.contains(each.asked) ? null : TextOverflow.ellipsis,
-                            style: text.bodyLarge,
-                          ),
-                        ),
-                      ],
+                    child: LayoutBuilder(
+                      builder: (context, room) => _answer(context, each, narrow: room.maxWidth < Sizes.sideBySide),
                     ),
                   ),
                 ),
@@ -66,6 +48,36 @@ class ReviewedStep extends StatelessWidget {
           ),
         ),
         for (final note in notes) Text(note, style: text.bodySmall),
+      ],
+    );
+  }
+
+  /// [each] with its answer beside what was asked, or under it where the card is [narrow].
+  Widget _answer(BuildContext context, Answer each, {required bool narrow}) {
+    final text = Theme.of(context).textTheme;
+    final asked = Text(each.asked, style: text.bodySmall);
+    final answer = Text(
+      each.answer,
+      key: ValueKey<String>('start-answer ${each.asked}'),
+      // A prompt of any length leaves the start on the screen; it is read whole in its step.
+      maxLines: whole.contains(each.asked) ? null : 2,
+      overflow: whole.contains(each.asked) ? null : TextOverflow.ellipsis,
+      style: text.bodyLarge,
+    );
+    if (narrow) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[asked, answer],
+      );
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      spacing: Space.normal,
+      children: <Widget>[
+        SizedBox(width: Sizes.reviewAsked, child: asked),
+        Expanded(child: answer),
       ],
     );
   }

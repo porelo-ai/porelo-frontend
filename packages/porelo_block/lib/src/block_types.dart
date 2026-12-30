@@ -515,6 +515,7 @@ class BlockAgent {
   const BlockAgent(
     this.name, {
     required this.choice,
+    this.label,
     this.unready,
     this.models = const [],
     this.modelsWhy,
@@ -523,6 +524,9 @@ class BlockAgent {
 
   /// The agent's name, as a start names it.
   final String name;
+
+  /// Its name in words, as its choice shows it; null where only [name] is known.
+  final String? label;
 
   /// What a choice shows for it.
   final Widget choice;

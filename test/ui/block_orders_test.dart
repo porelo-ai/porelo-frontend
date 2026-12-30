@@ -63,8 +63,9 @@ void main() {
     await World.settle(tester);
     expect(find.text('On build-machine'), findsOneWidget);
     expect(find.text('Unattended'), findsOneWidget, reason: 'a step passed over keeps its line on the review');
-    expect(find.byKey(const Key('wizard-change 0')), findsOneWidget);
-    expect(find.byKey(const Key('wizard-change 1')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey<String>('wizard-step 2')));
+    await World.settle(tester);
+    expect(find.byKey(const Key('wizard-start')), findsOneWidget, reason: 'a step not asked cannot be gone to');
     expect(find.text('Start on build-machine'), findsOneWidget, reason: 'the start button reads its words anew');
     expect(starts, 0);
     await tester.tap(find.byKey(const Key('wizard-start')));

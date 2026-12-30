@@ -16,7 +16,10 @@ import '../app/window_blocks.dart';
 import 'block_element.dart';
 import 'page_explanation.dart';
 import 'shell_rail.dart';
+import 'start_parts.dart' show onLightFields;
+import 'start_review_view.dart';
 import 'start_work_view.dart' show StartAgentChoice;
+import 'tokens.dart';
 import 'wizard.dart';
 
 /// What the shell draws of the building blocks, none of which it knows by function.
@@ -296,23 +299,43 @@ Future<bool> showBlockWizard(
 }) async {
   final block = blocks.named(id);
   if (block == null) return false;
+  // As they are now: a block that changes its list later would show answers whose checks never ran.
+  final asked = List.of(steps);
   String label() => blocks.text(block, 'a label', blocks.ask(block, 'startLabel', 'Start', startLabel));
   return await showDialog<bool>(
         context: context,
         barrierDismissible: false,
         builder: (context) => Wizard(
           title: blocks.text(block, 'title', title),
-          // A block's wizard is drawn in the approved look: the page in the title, the block's head under it, its lead
-          // and one box of rows on the last page. What either throws stays with the block, as a step's does.
-          ofABlock: true,
+          // Drawn as the window's own start of work. What the head or the lead throws stays with the block, as a step's
+          // does.
+          marksSteps: true,
+          namesTheReview: true,
           head: switch (head) {
             final head? => () => blocks.text(block, 'head', blocks.ask(block, 'head', '', head)),
             null => null,
           },
-          lead: switch (lead) {
-            final lead? => (context) => BlockElement(blocks: blocks, block: block, what: 'lead', builder: lead),
-            null => null,
-          },
+          reviewWords: 'Check it before it starts. To change something, click its step above.',
+          review: (context) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: Space.normal,
+            children: [
+              if (lead != null) BlockElement(blocks: blocks, block: block, what: 'lead', builder: lead),
+              ReviewedStep(
+                answers: [
+                  for (final step in asked)
+                    (
+                      asked: step.title,
+                      answer: blocks
+                          .ask(block, 'summary', const ['This step could not be read.'], step.summary)
+                          .join('\n'),
+                    ),
+                ],
+                whole: {for (final step in asked) step.title},
+              ),
+            ],
+          ),
           leaveWords: 'Cancel',
           action: label(),
           actionWords: label,
@@ -320,11 +343,14 @@ Future<bool> showBlockWizard(
           start: () => blocks.askLater(block, 'start', false, start),
           canLeave: () => blocks.ask(block, 'canCancel', true, canCancel),
           steps: [
-            for (final step in steps)
+            for (final step in asked)
               WizardStep(
                 title: step.title,
                 words: step.words,
-                panel: (context) => BlockElement(blocks: blocks, block: block, what: step.title, builder: step.panel),
+                panel: (context) => onLightFields(
+                  context,
+                  (_) => BlockElement(blocks: blocks, block: block, what: step.title, builder: step.panel),
+                ),
                 check: () => blocks.ask(block, 'check', 'This step could not be checked.', step.check),
                 summary: () => blocks.ask(block, 'summary', const ['This step could not be read.'], step.summary),
                 shown: () => blocks.ask(block, 'shown', true, step.shown),
@@ -400,6 +426,7 @@ Future<BlockAgent> _blockAgent(FleetBackend backend, Agent agent, String machine
   return BlockAgent(
     agent.name,
     choice: StartAgentChoice(agent: agent),
+    label: agent.label.isEmpty ? null : StartAgentChoice.named(agent),
     unready: agent.found == 'NOT_SIGNED_IN'
         ? '$name is not signed in on $machine; its row under Agents on that machine signs it in.'
         : null,

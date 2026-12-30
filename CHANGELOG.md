@@ -24,6 +24,8 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The wizards of the building blocks, such as the board's *Start work*, look and work as *Start work* on a project does: numbered steps you can click to go back, one size for every step, and *Check and start* at the end with all your answers in one list.
+- In a narrow window the steps of a wizard no longer run into each other: where a step's name does not fit at its mark, the name of the step you are on stands whole under the row. *Check and start* puts each answer under its question there.
 - The shade behind an open dialog, and behind the menu of a narrow window, is lighter. A list to choose from that cannot be used now is gray as a whole, with its name and its border.
 - Porelo Control Tower is built with Flutter 3.50.4. On Windows a screen reader hears of a button that is not available that it is not.
 - When a repository's `porelo.yml` sets something this machine has not allowed yet, *New work* asks in a step of its own, *Settings*, after *The task*: by subject, in plain words, with the button in sight and the settings as the file names them one click away. Once the machine allows them, the step is gone. In a low window *The task* needs less room around its fields.

@@ -137,9 +137,8 @@ class Wizard extends StatefulWidget {
     this.firstStep,
     this.given,
     this.marksSteps = false,
-    this.ofABlock = false,
+    this.namesTheReview = false,
     this.head,
-    this.lead,
     this.leaveWords = 'Leave',
     this.titleAt,
     this.review,
@@ -151,15 +150,11 @@ class Wizard extends StatefulWidget {
   /// Whether the steps stand as marks in a row under the title, in a wider dialog, in place of one line of words.
   final bool marksSteps;
 
-  /// Whether it is a block's wizard, drawn in the approved look: the page named in the title with its step's number
-  /// small beside it, [head] under it, a card 900 wide, and on the last page [lead] above one box with a row a step.
-  final bool ofABlock;
+  /// Whether *Next* is called *Check and start* where the review comes next, for a step that names no other words.
+  final bool namesTheReview;
 
-  /// The line under the title that says what the work is; null or empty for none. Only a block's wizard draws it.
+  /// The line under the title that says what the work is; null or empty for none.
   final String Function()? head;
-
-  /// What stands above the rows of the last page; null for nothing. Only a block's wizard draws it.
-  final WidgetBuilder? lead;
 
   /// The title on the step of an index, the review's being the number of [steps]; null for [title] on every one.
   final String Function(int index)? titleAt;
@@ -570,62 +565,20 @@ class _WizardState extends State<Wizard> {
     }
   }
 
-  /// The block's line under the title, or null where it hands none or an empty one.
+  /// The line under the title, or null where it hands none or an empty one.
   String? _head() {
     final head = widget.head?.call().trim() ?? '';
     return head.isEmpty ? null : head;
   }
 
-  /// *Change* for the step at [index] on the last page, or null where the step is not asked or work runs; [inLine] makes
-  /// it no taller than a line of text, as a block's row has it beside its title.
-  Widget? _changeOf(int index, {bool inLine = false}) => !_busy && _asks(index)
+  /// *Change* for the step at [index] on the last page, or null where the step is not asked or work runs.
+  Widget? _changeOf(int index) => !_busy && _asks(index)
       ? TextButton(
           key: Key('wizard-change $index'),
-          style: inLine
-              ? TextButton.styleFrom(
-                  padding: EdgeInsets.zero,
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  visualDensity: VisualDensity.compact,
-                )
-              : null,
           onPressed: _checking ? null : () => _change(index),
           child: const Text('Change'),
         )
       : null;
-
-  /// A block's last page: its lead, then one box with a row for each step, a line between two rows.
-  Widget _blockReview(BuildContext context) {
-    final rows = <Widget>[
-      for (final (index, step) in widget.steps.indexed)
-        _ReviewRow(title: step.title, lines: step.summary(), change: _changeOf(index, inLine: true)),
-    ];
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: Space.normal,
-      children: [
-        if (widget.lead case final lead?) lead(context),
-        DecoratedBox(
-          key: const Key('wizard-review-rows'),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(Radii.small),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final (index, row) in rows.indexed) ...[
-                if (index > 0) const Divider(height: Sizes.divider, indent: Space.wide, endIndent: Space.wide),
-                row,
-              ],
-            ],
-          ),
-        ),
-      ],
-    );
-  }
 
   @override
   Widget build(BuildContext context) => _closing ? _shown ?? _draw(context) : _shown = _draw(context);
@@ -634,7 +587,7 @@ class _WizardState extends State<Wizard> {
     final question = _index < widget.steps.length ? widget.steps[_index] : null;
     final action = _actionStep;
     final review = question == null && action == null;
-    final title = question?.title ?? action?.title ?? (widget.ofABlock ? 'Review' : 'Check and start');
+    final title = question?.title ?? action?.title ?? 'Check and start';
     final state = action == null
         ? null
         : _failed != null
@@ -642,28 +595,21 @@ class _WizardState extends State<Wizard> {
         : _executing
         ? WizardActionState.running
         : action.state();
-    final words =
-        question?.words ??
-        action?.words ??
-        widget.reviewWords ??
-        (widget.ofABlock ? '' : 'Check every answer before starting.');
+    final words = question?.words ?? action?.words ?? widget.reviewWords ?? 'Check every answer before starting.';
     final reason = _reason;
     final toReview = question?.mayBeLast ?? false;
+    final next =
+        question?.next ??
+        (widget.namesTheReview && question != null && _shownFrom(_index + 1, 1) == widget.steps.length
+            ? 'Check and start'
+            : 'Next');
     final said =
         (question?.saysWhyItself ?? false ? null : reason) ??
         (review ? _failed : null) ??
         (toReview ? _problemBefore(widget.steps.length) : null);
     final shownIndex = _index;
     final steps = widget.steps.length + widget.actionSteps.length + 1;
-    // A block's card is 900 wide, narrower where the window is.
-    final width = widget.ofABlock
-        ? math.max(
-            0.0,
-            math.min(Sizes.blockWizard, MediaQuery.sizeOf(context).width - 2 * Space.wide - 2 * Space.loose),
-          )
-        : widget.marksSteps
-        ? Sizes.startWizard
-        : Sizes.dialogMedium;
+    final width = widget.marksSteps ? Sizes.startWizard : Sizes.dialogMedium;
     final back = _index > _shownFrom(0, 1) && !_actionRuns && !_executing
         ? TextButton(key: const Key('wizard-back'), onPressed: _back, child: const Text('Back'))
         : null;
@@ -679,7 +625,7 @@ class _WizardState extends State<Wizard> {
           OutlinedButton(
             key: const Key('wizard-next'),
             onPressed: reason == null ? () => _next(shownIndex) : null,
-            child: Text(question?.next ?? 'Next'),
+            child: Text(next),
           ),
         if (toReview)
           FilledButton(
@@ -696,15 +642,13 @@ class _WizardState extends State<Wizard> {
                   ? (widget.actionWords?.call() ?? widget.action)
                   : action != null && _index == widget.steps.length + widget.actionSteps.length
                   ? 'Finish'
-                  : question?.next ?? 'Next',
+                  : next,
             ),
           ),
       ],
     );
     return WizardFrame(
-      title: widget.ofABlock
-          ? _BlockTitle(title: '${widget.title} — $title', step: 'Step ${_index + 1} of $steps', head: _head())
-          : Text(widget.titleAt?.call(_index) ?? widget.title),
+      title: _Title(title: widget.titleAt?.call(_index) ?? widget.title, head: _head()),
       at: widget.marksSteps
           ? StepMarks(
               titles: <String>[
@@ -715,8 +659,6 @@ class _WizardState extends State<Wizard> {
               at: _index,
               onPressed: (index) => _mayGoTo(index) ? () => _goTo(index) : null,
             )
-          : widget.ofABlock
-          ? null
           : Text('Step ${_index + 1} of $steps — $title'),
       marksSteps: widget.marksSteps,
       width: width,
@@ -737,7 +679,6 @@ class _WizardState extends State<Wizard> {
               question?.panel(context) ??
               action?.panel(context) ??
               widget.review?.call(context) ??
-              (widget.ofABlock ? _blockReview(context) : null) ??
               Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -918,7 +859,8 @@ class WizardFrame extends StatelessWidget {
 }
 
 /// A wizard's steps in a row, each a numbered mark that leads to it: those behind ticked, the one shown filled. Up to
-/// [_beside] steps stand named beside their marks, more of them under their marks.
+/// [_beside] steps stand named beside their marks, more of them under their marks. Where a name does not fit there, the
+/// marks stand alone and the shown step's name stands whole under the row.
 class StepMarks extends StatelessWidget {
   /// Constructor taking the steps' names, the one shown and what pressing a mark does.
   const StepMarks({required this.titles, required this.at, required this.onPressed, super.key});
@@ -941,8 +883,13 @@ class StepMarks extends StatelessWidget {
     label: 'Step ${at + 1} of ${titles.length}: ${titles[at]}',
     child: LayoutBuilder(
       builder: (context, room) {
-        if (titles.length > _beside) return _namesBelow(context);
+        if (titles.length > _beside) {
+          return _wordsFit(context, room.maxWidth / titles.length)
+              ? _namesBelow(context)
+              : _shownBelow(context, room.maxWidth);
+        }
         final every = _every(context) <= room.maxWidth;
+        if (!every && !_shownFits(context, room.maxWidth)) return _shownBelow(context, room.maxWidth);
         return Row(
           spacing: Space.small,
           children: <Widget>[
@@ -957,6 +904,33 @@ class StepMarks extends StatelessWidget {
         );
       },
     ),
+  );
+
+  /// The marks alone, as wide as the row, with the shown step's name under them; in several rows without lines where one
+  /// of [width] cannot hold them.
+  Widget _shownBelow(BuildContext context, double width) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    spacing: Space.tight,
+    children: <Widget>[
+      if (titles.length * Sizes.wizardMark + (titles.length - 1) * 2 * Space.tight > width)
+        Wrap(
+          spacing: Space.tight,
+          runSpacing: Space.tight,
+          children: <Widget>[for (var index = 0; index < titles.length; index++) _step(context, index, named: false)],
+        )
+      else
+        Row(
+          spacing: Space.tight,
+          children: <Widget>[
+            for (var index = 0; index < titles.length; index++) ...<Widget>[
+              if (index > 0) const Expanded(child: Divider()),
+              _step(context, index, named: false),
+            ],
+          ],
+        ),
+      // The row's own label says it already.
+      ExcludeSemantics(child: Text(titles[at], style: _style(context, at))),
+    ],
   );
 
   Widget _namesBelow(BuildContext context) => Row(
@@ -980,7 +954,7 @@ class StepMarks extends StatelessWidget {
                 Text(
                   title,
                   textAlign: TextAlign.center,
-                  style: _style(context, index)?.copyWith(fontSize: Theme.of(context).textTheme.bodySmall?.fontSize),
+                  style: _style(context, index)?.copyWith(fontSize: _small(context)),
                 ),
               ],
             ),
@@ -988,6 +962,36 @@ class StepMarks extends StatelessWidget {
         ),
     ],
   );
+
+  /// Whether every mark and every word of its name fits, each with [width] of its own.
+  bool _wordsFit(BuildContext context, double width) =>
+      Sizes.wizardMark + 2 * Space.small <= width &&
+      titles
+          .expand((title) => title.split(' '))
+          .every((word) => _wide(context, word, _style(context, at)?.copyWith(fontSize: _small(context))) <= width);
+
+  /// Whether the shown step's name fits beside its mark in a row [width] wide, where it alone is named and shares what
+  /// the marks leave with the lines between them.
+  bool _shownFits(BuildContext context, double width) {
+    final lines = titles.length - 1;
+    final left = width - lines * (Sizes.wizardMark + 2 * Space.small);
+    final share = left * titles.length / (titles.length + lines);
+    return Sizes.wizardMark + Space.small + _wide(context, titles[at], _style(context, at)) <= share;
+  }
+
+  double? _small(BuildContext context) => Theme.of(context).textTheme.bodySmall?.fontSize;
+
+  /// How wide [words] stand in one line.
+  double _wide(BuildContext context, String words, TextStyle? style) {
+    final painter = TextPainter(
+      text: TextSpan(text: words, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.width;
+    painter.dispose();
+    return width;
+  }
 
   Widget _step(BuildContext context, int index, {required bool named}) => _pressed(
     index,
@@ -1034,13 +1038,7 @@ class StepMarks extends StatelessWidget {
     var width =
         titles.length * (Sizes.wizardMark + Space.small) + (titles.length - 1) * (Space.small * 2 + Space.normal);
     for (final (index, title) in titles.indexed) {
-      final words = TextPainter(
-        text: TextSpan(text: title, style: _style(context, index)),
-        textDirection: Directionality.of(context),
-        textScaler: MediaQuery.textScalerOf(context),
-      )..layout();
-      width += words.width;
-      words.dispose();
+      width += _wide(context, title, _style(context, index));
     }
     return width;
   }
@@ -1059,89 +1057,30 @@ class StepMarks extends StatelessWidget {
   }
 }
 
-/// A block's wizard's title: the page named in it with its step's number small beside it, the block's head under it.
-class _BlockTitle extends StatelessWidget {
-  const _BlockTitle({required this.title, required this.step, required this.head});
+/// A wizard's title, with the line under it that says what the work is.
+class _Title extends StatelessWidget {
+  const _Title({required this.title, required this.head});
 
   final String title;
-  final String step;
   final String? head;
 
   @override
   Widget build(BuildContext context) {
+    final head = this.head;
+    if (head == null) return Text(title);
     final theme = Theme.of(context);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: Space.small,
       children: [
-        Wrap(
-          spacing: Space.normal,
-          runSpacing: Space.tight,
-          crossAxisAlignment: WrapCrossAlignment.end,
-          children: [
-            Text(title, key: const Key('wizard-title')),
-            Text(step, key: const Key('wizard-step'), style: theme.textTheme.bodySmall),
-          ],
+        Text(title),
+        Text(
+          head,
+          key: const Key('wizard-head'),
+          style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
         ),
-        if (head case final head?)
-          Text(
-            head,
-            key: const Key('wizard-head'),
-            style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-          ),
       ],
-    );
-  }
-}
-
-/// One step's row on a block's last page: its title at the left, its lines in the middle, the first normal and the
-/// others smaller and muted, *Change* at the right; where the box is narrow, title and *Change* share a line above them.
-class _ReviewRow extends StatelessWidget {
-  const _ReviewRow({required this.title, required this.lines, required this.change});
-
-  final String title;
-  final List<String> lines;
-  final Widget? change;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
-    final text = Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: Space.tight,
-      children: [for (final (index, line) in lines.indexed) Text(line, style: index == 0 ? null : muted)],
-    );
-    final heading = Text(title);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: Space.wide, vertical: Space.normal),
-      child: LayoutBuilder(
-        builder: (context, constraints) => constraints.maxWidth < Sizes.reviewRowNarrow
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: Space.tight,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(child: heading),
-                      ?change,
-                    ],
-                  ),
-                  text,
-                ],
-              )
-            : Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: Space.normal,
-                children: [
-                  SizedBox(width: Sizes.reviewRowTitle, child: heading),
-                  Expanded(child: text),
-                  ?change,
-                ],
-              ),
-      ),
     );
   }
 }

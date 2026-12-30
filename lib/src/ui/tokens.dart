@@ -595,15 +595,6 @@ abstract final class Sizes {
   /// How tall the dialog that starts work stands, in every step and whatever arrives; less where the window is lower.
   static const startWizardHeight = 880.0;
 
-  /// The content of a block's wizard, in a card 900 wide.
-  static const blockWizard = 852.0;
-
-  /// The title column of a row on a block's wizard's last page.
-  static const reviewRowTitle = 96.0;
-
-  /// Below this width a row on a block's wizard's last page puts its title and *Change* on one line, the text below.
-  static const reviewRowNarrow = 520.0;
-
   /// Below this width the fields of the new checkout stand under each other.
   static const sideBySide = 520.0;
 

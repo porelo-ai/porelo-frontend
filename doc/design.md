@@ -1030,15 +1030,12 @@ interfaces, plain types and stand-ins;
   UTF-8 in base64url without padding, `<reads>` `project` or `own` and the repositories joined by commas, is made from
   the release alone and is at most 2048 characters; a longer one is refused with "This release is too large to be
   signed in one go. Release less of it at once." `latestReleaseEnd` answers now plus the account's certificate days on
-  this computer, or nothing while those are not known; it asks nobody. A block's wizard stands in a card 900 wide,
-  narrower where the window is: its
-  title names the page (`<title> — <page>`, `<title> — Review` on the last), the step's number small beside it, and
-  the `head` it may be handed as one muted line under it. Its last page shows the `lead` it may be handed, then one box
-  with a row a step: the title at the left, its lines in the middle, the first normal and the others smaller and muted,
-  *Change* at the right where the step is asked, a line between two rows; where the box is narrow, title and *Change*
-  share a line above the text. Nothing folds. Its way out is *Cancel*. What a `head` or `lead` throws stays with the
-  block, as a step's does, and the way out stays. The window's own wizards keep their look. `run` and `terminal` name
-  their machine. On this computer, on Linux, the window runs the program as the
+  this computer, or nothing while those are not known; it asks nobody. A block's wizard looks as the window's own
+  *Start work*: numbered marks that lead to their steps, one height for every step, the `head` it may be handed as one
+  muted line under the title on every page. Its last page, *Check and start*, shows the `lead` it may be handed, then
+  one card with a row a step, its lines whole; a click on a mark leads back. The button that leads there is called
+  *Check and start*, every other one *Next*. Its way out is *Cancel*. What a `head` or `lead` throws stays with the
+  block, as a step's does, and the way out stays. `run` and `terminal` name their machine. On this computer, on Linux, the window runs the program as the
   person's account and opens its own terminal, with the line typed and not sent. On a machine it reaches over ssh (a host card's ssh configuration, or a plain ssh
   entry) `run` goes over the same ssh options as the machine's console, without a terminal, as the person's account
   there: the account's login shell runs `env XDG_RUNTIME_DIR=/run/user/<uid> <program> <arguments>` with the uid the

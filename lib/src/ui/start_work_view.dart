@@ -367,7 +367,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
               beforeNext: _settleTheRepository,
               check: () => _repositoriesProblem,
               summary: () => const <String>[],
-              panel: (context) => _onLightFields(context, _repositoryPanel),
+              panel: (context) => onLightFields(context, _repositoryPanel),
             ),
           WizardStep(
             title: 'The task',
@@ -383,8 +383,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
             // Settings to allow hold their own step.
             check: () => starting.credentials.isEmpty && settings == null ? _taskProblem : starting.givenProblem,
             summary: () => const <String>[],
-            panel: (context) => _onLightFields(context, _taskPanel),
-            foot: (context) => _onLightFields(context, _taskMessages),
+            panel: (context) => onLightFields(context, _taskPanel),
+            foot: (context) => onLightFields(context, _taskMessages),
           ),
           if (settings != null)
             WizardStep(
@@ -403,7 +403,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
               words: 'Optional. Everything here has a default; you can go on without changing anything.',
               check: () => starting.chatProblem ?? (starting.credentials.isEmpty ? null : starting.machineProblem),
               summary: () => const <String>[],
-              panel: (context) => _onLightFields(context, _morePanel),
+              panel: (context) => onLightFields(context, _morePanel),
             ),
         ],
       );
@@ -588,20 +588,6 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
         ),
       if (starting.takesAPrompt) (asked: 'Prompt', answer: starting.prompt.trim()),
     ];
-  }
-
-  /// [panel] with fields of the lightest ground, as they stand on the dialog's darker one.
-  Widget _onLightFields(BuildContext context, WidgetBuilder panel) {
-    final theme = Theme.of(context);
-    return Theme(
-      data: theme.copyWith(
-        inputDecorationTheme: theme.inputDecorationTheme.copyWith(
-          filled: true,
-          fillColor: theme.colorScheme.surfaceContainerLowest,
-        ),
-      ),
-      child: Builder(builder: panel),
-    );
   }
 
   Widget _repositoryPanel(BuildContext context) {
@@ -938,6 +924,9 @@ String _nameOf(Agent agent) => agent.version.isEmpty ? agent.label : '${agent.la
 class StartAgentChoice extends StatelessWidget {
   /// Shows the installed agent's identity and availability.
   const StartAgentChoice({required this.agent, this.foundSignedIn = false, super.key});
+
+  /// The agent's name in words, as its choice shows it.
+  static String named(Agent agent) => _nameOf(agent);
 
   /// The agent reported by the selected machine.
   final Agent agent;

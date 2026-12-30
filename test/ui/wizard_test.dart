@@ -1,8 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:porelo_frontend/src/ui/start_review_view.dart';
 import 'package:porelo_frontend/src/ui/tokens.dart';
 import 'package:porelo_frontend/src/ui/wizard.dart';
 
@@ -93,7 +95,7 @@ void main() {
     await open(tester);
     expect(find.text('Step 1 of 4 — First'), findsOneWidget);
     expect(find.text('Leave'), findsOneWidget);
-    expect(find.byKey(const Key('wizard-step')), findsNothing);
+    expect(find.byType(StepMarks), findsNothing);
     expect(
       tester.getSize(find.descendant(of: find.byType(AlertDialog), matching: find.byType(Material)).first).width,
       608,
@@ -107,7 +109,7 @@ void main() {
     await tap(tester, 'wizard-next');
     expect(find.text('Step 3 of 4 — Check and start'), findsOneWidget);
     expect(find.text('Check every answer before starting.'), findsOneWidget);
-    expect(find.byKey(const Key('wizard-review-rows')), findsNothing);
+    expect(find.byType(ReviewedStep), findsNothing);
   });
 
   // Harm: incomplete answers can reach an external action that costs money or writes data.
@@ -574,5 +576,85 @@ void main() {
     }
     await tester.tap(find.text('Its use'));
     expect(pressed, <int>[2]);
+  });
+
+  // Harm: in a narrow window the person cannot read which step they are on, or the marks run out of the dialog.
+  testWidgets('where a name does not fit at its mark, the shown step stands whole under the row', (tester) async {
+    await tester.runAsync(loadRealLetters);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const five = <String>['Where', 'The repositories', 'The task', 'More options', 'Check and start'];
+    const eight = <String>[
+      'Where',
+      'The machine',
+      'Its use',
+      'What it gets',
+      'Its login',
+      'Check and start',
+      'Install',
+      'Forge token',
+    ];
+    final short = <String>[for (var at = 0; at < 9; at++) 'S$at'];
+    final many = <String>[for (var at = 0; at < 14; at++) 'Step $at'];
+    for (final titles in <List<String>>[five, eight, short, many]) {
+      for (final scale in <double>[1, 2]) {
+        for (var at = 0; at < titles.length; at++) {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: MediaQuery.withClampedTextScaling(
+                  minScaleFactor: scale,
+                  maxScaleFactor: scale,
+                  child: Center(
+                    child: SizedBox(
+                      width: 310,
+                      child: StepMarks(titles: titles, at: at, onPressed: (_) => null),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          final where = '${titles[at]} of ${titles.length} at text $scale';
+          expect(tester.takeException(), isNull, reason: where);
+          expect(
+            find.byKey(ValueKey<String>('wizard-step ${titles.length}')).hitTestable(),
+            findsOneWidget,
+            reason: 'the last mark: $where',
+          );
+          final name = find.text(titles[at]);
+          expect(name, findsOneWidget, reason: where);
+          final drawn = tester.renderObject<RenderParagraph>(
+            find.descendant(of: name, matching: find.byType(RichText)),
+          );
+          expect(drawn.size.width, greaterThanOrEqualTo(drawn.getMinIntrinsicWidth(double.infinity)), reason: where);
+          if (drawn.maxLines == 1 || drawn.overflow == TextOverflow.ellipsis) {
+            expect(drawn.size.width, greaterThanOrEqualTo(drawn.getMaxIntrinsicWidth(double.infinity)), reason: where);
+          }
+        }
+      }
+    }
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 310,
+              child: StepMarks(titles: five, at: 4, onPressed: (_) => null),
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.getTopLeft(find.text('Check and start')).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(find.byKey(const ValueKey<String>('wizard-step 5'))).dy),
+    );
+    expect(
+      tester.getSemantics(find.byKey(const ValueKey<String>('wizard-at 5'))).label.split('\n'),
+      isNot(contains('Check and start')),
+      reason: 'a screen reader has heard the name with the number already',
+    );
   });
 }
