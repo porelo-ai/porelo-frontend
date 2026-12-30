@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The same machine line under every attention row's heading.
 class NeedsMachine extends StatelessWidget {

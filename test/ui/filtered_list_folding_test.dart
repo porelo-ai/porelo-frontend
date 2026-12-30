@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/src/ui/filtered_list_section.dart';
 
 /// A page shows what holds something: an empty list starts folded, and a fold a person chose is theirs.

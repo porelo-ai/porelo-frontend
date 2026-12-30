@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/src/app/operations.dart' show OperationState;
 import 'package:porelo_frontend/src/app/shell_model.dart' show OperationOpened;
 import 'package:porelo_planning/src/board.dart';

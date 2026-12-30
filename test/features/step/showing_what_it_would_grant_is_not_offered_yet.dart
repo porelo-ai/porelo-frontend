@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Usage: showing what it would grant is not offered yet
 Future<void> showingWhatItWouldGrantIsNotOfferedYet(WidgetTester tester) async {

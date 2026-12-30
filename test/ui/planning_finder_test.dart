@@ -2,9 +2,9 @@
 @Tags(<String>['linux'])
 library;
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/ui/page_explanation.dart';
 import 'package:porelo_planning/src/board.dart' show BoardPages;

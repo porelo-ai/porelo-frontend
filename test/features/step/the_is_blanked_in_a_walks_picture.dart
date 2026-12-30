@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guided_walk/guided_walk.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Usage: the {'login password'} is blanked in a walk's picture
 ///

@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:guided_walk/guided_walk.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/connections.dart';

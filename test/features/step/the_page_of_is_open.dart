@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/src/ui/page_explanation.dart';
 
 /// Usage: the page {'Credentials'} of {'the build machine'} is open

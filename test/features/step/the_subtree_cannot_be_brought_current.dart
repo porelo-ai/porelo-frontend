@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Usage: the subtree {'vendor/lib'} cannot be brought current
 Future<void> theSubtreeCannotBeBroughtCurrent(WidgetTester tester, String directory) async {

@@ -3,8 +3,8 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/src/app/declared_hand_on.dart';
 import 'package:porelo_frontend/src/app/forge_tokens.dart';
 import 'package:porelo_frontend/src/app/host_session.dart';

@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Usage: planning does not warn that moving {id} stops work
 Future<void> planningDoesNotWarnThatMovingStopsWork(WidgetTester tester, String id) async {

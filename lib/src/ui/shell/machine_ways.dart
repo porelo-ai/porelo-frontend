@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/commands/hosts.dart' show hostNameOf;
 import '../../app/drive_setup.dart';

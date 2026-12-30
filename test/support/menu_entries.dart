@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The entry of an open command menu that reads [label], wherever it stands in the menu that is open now.
 Finder menuEntry(String label) => find.ancestor(of: find.text(label), matching: find.byType(MenuItemButton));

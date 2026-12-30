@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Usage: the newest line {'line 400 of a log written hard'} is in view
 Future<void> theNewestLineIsInView(WidgetTester tester, String line) async {

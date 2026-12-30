@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/src/app/attention.dart' show AttentionKind;
 import 'package:porelo_frontend/src/app/commands.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';

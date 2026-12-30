@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Whether this run is the walk of a person new to Porelo: only where it is asked for, since it
 /// empties the account it runs in (`PORELO_E2E_NEW_PERSON=1`, with the account in `PORELO_E2E_HOST`).

@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/src/ui/command_menu.dart';
 
 /// An action of the organization's pages: the button a section's header shows, or the ⋮ on a row that holds it.

@@ -2,8 +2,8 @@
 // ignore_for_file: type=lint, type=warning
 
 @Tags(['linux'])
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import './step/a_backend_with_planning_details.dart';
 import './step/the_app_is_running.dart';

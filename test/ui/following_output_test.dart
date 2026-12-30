@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/src/ui/following_output.dart';
 
 /// An output that grows, such as a machine's Prepare protocol, followed as a terminal follows it.

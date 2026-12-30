@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Draws [child] at [percent] of its usual size, text and icons alike, as a browser's zoom does: the child is laid
 /// out in a space the zoom makes smaller or larger and then scaled to fill the window, so nothing is cut off and a

@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Usage: it names the helper {'porelo-checkout-shell-gate (pid 4711)'}
 Future<void> itNamesTheHelper(WidgetTester tester, String helper) async {

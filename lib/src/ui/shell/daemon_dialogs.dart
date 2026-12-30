@@ -1,6 +1,6 @@
 import '../../app/porelo_setup.dart' show poreloAgents;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../unlock_terminal.dart';
 import '../package_install_dialog.dart';

@@ -37,12 +37,13 @@ dependencies:
     # The following adds the Cupertino Icons font to your application.
     # Use with the CupertinoIcons class for iOS style icons.
     cupertino_icons: ^2.0.0
+    material_ui: 1.14.0
     xterm: ^4.0.0
     # The guided walk beside the window, in development builds only.
     guided_walk:
         git:
             url: https://github.com/fuinorg/flutter-guided-walk.git
-            ref: v0.3.0
+            ref: 20f6ebb2532b5c73e4c222ae7491c015ae0428f9
     flutter_secure_storage: ^11.2.0
     file_selector: ^1.1.0
     # Reads a project's configuration where it is edited on this computer, as the project file is YAML.
@@ -72,7 +73,7 @@ dependencies:
     porelo_planning:
         git:
             url: https://github.com/porelo-ai/porelo-planner.git
-            ref: d2de0e7fab654b74acfd79988475d922f908cddc
+            ref: 05e409469ff0f487d6272e77b4f659bbdcd450fc
             path: screen
     cryptography: ^2.9.0
     path: ^1.9.1

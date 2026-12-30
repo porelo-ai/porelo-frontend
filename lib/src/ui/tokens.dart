@@ -5,7 +5,7 @@
 /// makes a slightly different one — which is how an interface stops looking like one thing.
 library;
 
-import 'package:flutter/material.dart' show Brightness, Color, ColorScheme;
+import 'package:material_ui/material_ui.dart' show Brightness, Color, ColorScheme;
 
 /// Raw values, named for what they are rather than what they are for. Only the tokens below and
 /// the theme read these; a widget reads the tokens.

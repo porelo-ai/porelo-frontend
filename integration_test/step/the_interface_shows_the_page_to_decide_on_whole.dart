@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../support/e2e.dart';
 import 'the_test_machine_has_an_entry_a_standin_service_grants.dart';

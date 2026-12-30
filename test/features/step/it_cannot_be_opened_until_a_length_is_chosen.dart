@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Usage: it cannot be opened until a length is chosen
 Future<void> itCannotBeOpenedUntilALengthIsChosen(WidgetTester tester) async {

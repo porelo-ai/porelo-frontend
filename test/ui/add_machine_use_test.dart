@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:porelo_contracts_daemon/setup.dart' show OperatingSystem;
 import 'package:porelo_frontend/src/app/add_machine.dart';
 import 'package:porelo_frontend/src/ui/add_machine_use.dart';

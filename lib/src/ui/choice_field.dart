@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../telemetry/press_binding.dart';
 import 'field_column.dart';

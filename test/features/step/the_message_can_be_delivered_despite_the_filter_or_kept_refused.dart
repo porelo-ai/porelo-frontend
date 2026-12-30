@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Usage: the message can be delivered despite the filter or kept refused
 Future<void> theMessageCanBeDeliveredDespiteTheFilterOrKeptRefused(WidgetTester tester) async {

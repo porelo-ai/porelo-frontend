@@ -14,7 +14,7 @@ import '../../support/fake_sources.dart';
 import '../../support/session_recording.dart';
 
 import 'package:crypto/crypto.dart' as crypto;
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_contracts_daemon/egress.dart' as contract;

@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Usage: the trial is asked about with the source level {'unknown'} and the risk class {'unknown'}, under the warning
 Future<void> theTrialIsAskedAboutWithTheSourceLevelAndTheRiskClassUnderTheWarning(

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/forge_tokens.dart';
 import '../../app/host_token_sources.dart';

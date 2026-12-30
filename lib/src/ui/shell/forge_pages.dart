@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/client.dart' show ReachedRepository;
 
 import '../../app/fleet_model.dart';

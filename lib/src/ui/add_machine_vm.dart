@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:porelo_contracts_daemon/setup.dart' show OperatingSystem;
 
 import '../app/add_machine.dart';

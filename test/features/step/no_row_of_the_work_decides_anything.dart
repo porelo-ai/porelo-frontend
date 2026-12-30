@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Usage: no row of the work decides anything
 Future<void> noRowOfTheWorkDecidesAnything(WidgetTester tester) async {

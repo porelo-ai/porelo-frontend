@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:ui' show SemanticsAction, SemanticsActionEvent;
 
 import 'package:flutter/gestures.dart' show kDoubleTapMinTime, kDoubleTapTimeout, kLongPressTimeout, kPressTimeout;
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:porelo_block/testing.dart';
 import 'package:porelo_block/trace.dart';
 import 'package:porelo_frontend/src/telemetry/apart.dart';

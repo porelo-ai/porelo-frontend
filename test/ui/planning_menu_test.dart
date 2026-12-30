@@ -4,10 +4,10 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/src/app/machines.dart' show Machine;
 import 'package:porelo_frontend/src/app/shell_model.dart' show Section, ShellPlace;
 import 'package:porelo_planning/porelo_planning.dart';

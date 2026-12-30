@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Usage: it lists the unusable agent {'broken-agent'}
 Future<void> itListsTheUnusableAgent(WidgetTester tester, String agent) async {

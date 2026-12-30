@@ -486,7 +486,7 @@ jobs:
 
             - name: Analyze
               if: ${{ matrix.shard == 0 && env.PUBLISH_ONLY != 'true' }}
-              run: dart tool/analyze.dart
+              run: dart analyze --fatal-infos
 
             # A test marked `linux` needs what only Linux has; the repository's own checks are the Linux job's. Each
             # test has a minute, and a run whose output stops for five is ended, naming where it stood.

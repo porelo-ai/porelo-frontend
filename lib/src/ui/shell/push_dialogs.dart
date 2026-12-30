@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../words_dialog.dart' show askForWords;
 import '../tokens.dart';

@@ -7,3 +7,10 @@ targets:
             - test/**
             - lib/**
             - $package$
+        builders:
+            bdd_widget_test|featureBuilder:
+                options:
+                    # The generator writes these in place of its own imports, which name Flutter's old material library.
+                    customHeaders:
+                        - "import 'package:flutter_test/flutter_test.dart';"
+                        - "import 'package:material_ui/material_ui.dart';"

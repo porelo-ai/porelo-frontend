@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Usage: nothing warns about starting
 Future<void> nothingWarnsAboutStarting(WidgetTester tester) async {

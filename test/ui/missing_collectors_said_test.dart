@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/src/app/missing_collectors.dart';
 import 'package:porelo_frontend/src/telemetry/telemetry.dart';
 import 'package:porelo_frontend/src/ui/missing_collectors_said.dart';

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The character an ANSI escape starts with, spelled out so it survives an editor.
 const _escape = '\u001B';

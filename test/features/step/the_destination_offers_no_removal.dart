@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Usage: the destination {'search'} offers no removal
 Future<void> theDestinationOffersNoRemoval(WidgetTester tester, String name) async {

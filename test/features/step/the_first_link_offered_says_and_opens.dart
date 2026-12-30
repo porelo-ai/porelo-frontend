@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Usage: the first link offered says {'Sign in: the reply comes back here'}, and opens {'https://…'}
 Future<void> theFirstLinkOfferedSaysAndOpens(WidgetTester tester, String words, String address) async {

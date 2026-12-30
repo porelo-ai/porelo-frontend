@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guided_walk/guided_walk.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/src/ui/terminal_copy.dart';
 import 'package:xterm/xterm.dart';
 

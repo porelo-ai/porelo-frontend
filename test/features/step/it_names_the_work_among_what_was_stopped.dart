@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Usage: it names the work {'porelo-checkout-shell'} among what was stopped
 Future<void> itNamesTheWorkAmongWhatWasStopped(WidgetTester tester, String work) async {

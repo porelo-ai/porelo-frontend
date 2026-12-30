@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Usage: it is refused before anything is sent
 Future<void> itIsRefusedBeforeAnythingIsSent(WidgetTester tester) async {

@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Usage: stopping everything is offered on the frame
 Future<void> stoppingEverythingIsOfferedOnTheFrame(WidgetTester tester) async {

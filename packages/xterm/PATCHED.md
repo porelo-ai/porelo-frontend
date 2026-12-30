@@ -1,8 +1,8 @@
 # xterm 4.0.0, patched
 
-This is `xterm` 4.0.0 from pub.dev with four changes, in `lib/src/ui/custom_text_edit.dart` with
+This is `xterm` 4.0.0 from pub.dev with five changes, in `lib/src/ui/custom_text_edit.dart` with
 `lib/src/ui/keyboard_listener.dart`, `lib/src/core/mouse/button.dart`, and `lib/src/core/buffer/buffer.dart` with
-`lib/src/core/reflow.dart`. Nothing else differs.
+`lib/src/core/reflow.dart`, and in the imports of four files. Nothing else differs.
 
 It is based on the package whose archive has the SHA-256
 `168dfedca77cba33fdb6f52e2cd001e9fde216e398e89335c19b524bb22da3a2`, from https://github.com/TerminalStudio/xterm.dart.
@@ -30,3 +30,7 @@ cursor now give way first, and the cursor stays behind the text it stood behind.
 **The keyboard node given on.** Flutter leaves a key handler on a focus node that outlives the widget that set it. A
 page given the node of a terminal shown before handed its keys to that terminal, so a shortcut or Return did nothing. A
 terminal taken away takes its handler off the node.
+
+**The widgets' library.** Flutter's own material library is deprecated. `lib/src/terminal_view.dart`,
+`lib/src/ui/controller.dart` and `lib/src/ui/custom_text_edit.dart` need only `widgets.dart` and import that;
+`lib/src/utils/debugger_view.dart` takes its colors from `material_ui`, in the version the window names.

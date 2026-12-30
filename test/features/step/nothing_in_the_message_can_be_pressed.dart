@@ -1,5 +1,5 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Usage: nothing in the message can be pressed
 Future<void> nothingInTheMessageCanBePressed(WidgetTester tester) async {

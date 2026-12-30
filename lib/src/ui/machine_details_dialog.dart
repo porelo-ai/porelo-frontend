@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:porelo_host/porelo_host.dart' show HostPreparationSettings;
 
 import '../app/machine_page.dart';
