@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/start_agents.dart';
+import 'chat_field.dart';
 import 'missing_credentials_view.dart';
 import 'sign_in_panel.dart';
 import 'tokens.dart';
@@ -66,9 +67,12 @@ class StartAgentsWizard extends StatelessWidget {
           if (starting.busy) return 'Wait until the machine has said which agents and tasks it has.';
           if (starting.problem case final problem?) return problem;
           if (starting.toStart.isEmpty) return 'Nothing is left to start.';
-          return null;
+          return starting.chatProblem;
         },
-        summary: () => <String>[for (final row in starting.rows) row.plan],
+        summary: () => <String>[
+          for (final row in starting.rows) starting.planOf(row),
+          if (starting.offersChats) 'Chat: ${starting.chatNamed ?? 'None'}',
+        ],
       ),
       WizardStep(
         title: 'Sign-ins',
@@ -131,7 +135,7 @@ class _Repositories extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               leading: Icon(row.runs ? Icons.play_circle_outline : Icons.block_outlined, size: Sizes.rowIcon),
               title: Text(row.namesAnAgent ? row.who : row.repository),
-              subtitle: Text(row.plan),
+              subtitle: Text(starting.planOf(row)),
             )
           else
             CheckboxListTile(
@@ -141,8 +145,13 @@ class _Repositories extends StatelessWidget {
               value: row.chosen,
               onChanged: (chosen) => starting.choose(row.repository, chosen: chosen ?? false),
               title: Text(row.who),
-              subtitle: Text(row.chosen ? row.plan : '${row.repository} is left out'),
+              subtitle: Text(row.chosen ? starting.planOf(row) : '${row.repository} is left out'),
             ),
+        if (starting.offersChats)
+          Padding(
+            padding: const EdgeInsets.only(top: Space.normal),
+            child: ChatField(choice: starting),
+          ),
       ],
     );
   }

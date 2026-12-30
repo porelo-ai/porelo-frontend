@@ -4,8 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
 import 'agent_sign_in.dart';
+import 'chat_choice.dart';
 import 'fleet_backend.dart';
-import 'plan_chat.dart' show chatNameProblem;
 import 'quiet_after_dispose.dart';
 import 'shown_address.dart';
 import 'start_refusals.dart' show SignInNeeded, checkoutRefusedWords, reviewClassRefusalWords, startRefusalWords;
@@ -51,7 +51,7 @@ String suggestedCheckoutName(List<ChosenSource> sources, [Set<String> taken = co
 /// prompt is given, `SHELL` otherwise), and the default is deliberately not relied on here,
 /// because work is started *with* a mode, and a screen that quietly picked one
 /// would be answering that for somebody.
-class StartWork extends ChangeNotifier with QuietAfterDispose {
+class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
   /// Constructor: the sign-in it owns asks again whether work can start once the machine says signed in.
   StartWork() {
     signIn
@@ -112,7 +112,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
   /// Whether the machine's folders and checkouts can be looked through.
   bool get readsFolders => _offers(PoreloFunction.machine);
 
-  /// Whether the task can talk in a chat.
+  @override
   bool get offersChats => _offers(PoreloFunction.messaging);
 
   /// Whether the work can be given credentials beyond what its project names.
@@ -1554,33 +1554,22 @@ class StartWork extends ChangeNotifier with QuietAfterDispose {
     if (machine != null && _localNameProblem == null) unawaited(_askWhetherItCanStart(machine));
   }
 
-  /// The chat the task is to talk in, as the person picked or typed it; empty for none.
-  String chat = '';
-
-  /// Whether the project's tasks take part in no chat, whatever a start names.
+  @override
   bool get takesNoChat => startsIn == project?.name && project?.securityClass == 'offline';
 
-  /// The chat the start names, or null for none.
-  String? get chatNamed => chat.isEmpty || takesNoChat || !offersChats || reviewing != null ? null : chat;
+  @override
+  String? get chatsOf => startsIn;
 
-  /// Why the chat cannot be the task's, or null.
-  String? get chatProblem => switch (chatNamed) {
-    final name? => chatNameProblem(name),
-    null => null,
-  };
+  @override
+  Iterable<Task> get tasksListed => _listed;
 
-  /// The chats a person can name that tasks of the project on the machine are in, stopped ones too, by name.
-  List<String> get chatsThere => <String>{
-    for (final task in _listed)
-      if (task.project == startsIn)
-        if (task.conversation case final name? when chatNameProblem(name) == null) name,
-  }.toList()..sort();
+  @override
+  String? get chatNamed => reviewing != null ? null : super.chatNamed;
 
-  /// Takes [name] as the chat's.
+  @override
   void talkIn(String name) {
     givenByThePerson = true;
-    chat = name.trim();
-    notifyListeners();
+    super.talkIn(name);
   }
 
   /// Empties the chat where the start is no longer in the project [before]: the same name elsewhere is another chat.

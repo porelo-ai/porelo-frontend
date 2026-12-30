@@ -886,7 +886,9 @@ the answer: copies asked about so often that people allow them without reading.
 **What holds.** *Start an agent for each repository* starts one attended task per repository that names an agent,
 one after another, each with `now: true`, and a refusal stays that row's answer without stopping the others. A
 repository whose agent already runs in an attended task is not started again; a stopped one is brought back with its
-session (`RESUME`), and the summary says it continues. Leaving the wizard does not cancel a start in flight, since
+session (`RESUME`), and the summary says it continues. One chat, chosen as in *New work*, holds for every task it newly
+starts: once one is started the chat is locked, so a start tried again joins the others. A stopped task keeps the chat it
+has, since the machine refuses to bring it back into another, and its line says so. Leaving the wizard does not cancel a start in flight, since
 cancelling `Start`'s stream may stop a task half made; the wizard says the start may keep running.
 
 ## Host joining uses verified signed state and SSH

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
 import 'agent_sign_in.dart';
+import 'chat_choice.dart';
 import 'commands.dart' show whyNotStart;
 import 'fleet_backend.dart';
 import 'lost_contact.dart';
@@ -118,7 +119,7 @@ class AgentRow {
 /// The long-running agents of their repositories, each with its session: every task is `AGENT`, with
 /// no prompt. One that runs is left alone, a stopped one is brought back, and a refusal is that row's
 /// answer alone.
-class StartAgents extends ChangeNotifier with QuietAfterDispose {
+class StartAgents extends ChangeNotifier with QuietAfterDispose, ChatChoice {
   /// Constructor: the sign-in it walks through asks again once the machine says signed in.
   StartAgents() {
     signing
@@ -311,6 +312,42 @@ class StartAgents extends ChangeNotifier with QuietAfterDispose {
       project.repositoryStates.where((each) => each.name == name).firstOrNull ?? Repository(name: name),
   ];
 
+  @override
+  bool get offersChats => _offered?.offers(PoreloFunction.messaging) ?? true;
+
+  /// What the machine opened on said it offers; null while it never said.
+  ContractCapabilities? _offered;
+
+  @override
+  bool get takesNoChat => project?.securityClass == 'offline';
+
+  /// Whether a new task was started from here: the rest join its chat, so all of them are in one.
+  bool get _startedOne => rows.any((each) => each.state == AgentStart.started && !each.continues);
+
+  @override
+  String? get chatLocked =>
+      super.chatLocked ?? (_startedOne ? 'A task was started already: the chat stays the same for the rest.' : null);
+
+  @override
+  void talkIn(String name) {
+    if (chatLocked == null) super.talkIn(name);
+  }
+
+  @override
+  String? get chatsOf => project?.name;
+
+  @override
+  List<Task> tasksListed = const <Task>[];
+
+  /// What happens to [row], and the chat it stays in where that is not the one chosen.
+  String planOf(AgentRow row) {
+    final kept = row.existing?.conversation;
+    if (!row.toStart || !row.continues || !offersChats || takesNoChat || chatProblem != null || kept == chatNamed) {
+      return row.plan;
+    }
+    return kept == null ? '${row.plan} and stays in no chat' : '${row.plan} and keeps its chat "$kept"';
+  }
+
   /// The rows that are started when the person agrees.
   Iterable<AgentRow> get toStart => rows.where((each) => each.toStart);
 
@@ -369,6 +406,9 @@ class StartAgents extends ChangeNotifier with QuietAfterDispose {
     signInsProblem = null;
     _machine = backend;
     this.project = project;
+    _offered = backend is SaysWhatItOffers ? (backend as SaysWhatItOffers).offered : null;
+    chat = '';
+    tasksListed = const <Task>[];
     problem = null;
     busy = true;
     _running = false;
@@ -383,6 +423,7 @@ class StartAgents extends ChangeNotifier with QuietAfterDispose {
       final tasks = await backend.tasks();
       if (opening != _opened) return;
       agents = listed.agents;
+      tasksListed = tasks;
       rows = <AgentRow>[
         for (final each in _repositoriesOf(project))
           AgentRow(repository: each.name, agent: each.agent ?? '', goesBy: each.goesBy),
@@ -554,6 +595,7 @@ class StartAgents extends ChangeNotifier with QuietAfterDispose {
     // Never past a hold: the wizard does not offer this then, and nothing else may start around it.
     if (!asked || askProblem != null || signInsNeeded.isNotEmpty || held.isNotEmpty || signInsHold) return;
     final opening = _opened;
+    final chat = chatNamed;
     _running = true;
     notifyListeners();
     try {
@@ -563,6 +605,8 @@ class StartAgents extends ChangeNotifier with QuietAfterDispose {
           ..state = AgentStart.starting
           ..refusal = null;
         notifyListeners();
+        // A task brought back stays where it is, and the machine refuses it another chat.
+        final conversation = row.continues ? null : chat;
         String? lastLine;
         try {
           await for (final event in machine.startTask(
@@ -572,14 +616,16 @@ class StartAgents extends ChangeNotifier with QuietAfterDispose {
             mode: Mode.agent,
             repository: row.repository,
             now: true,
+            conversation: conversation,
           )) {
             if (event is StartLine && event.line.trim().isNotEmpty) lastLine = event.line;
           }
           row.state = AgentStart.started;
         } on Exception catch (refused) {
+          final failed = refused is OperationFailed && conversation != null ? refused.ofANamedChat() : refused;
           row
             ..state = AgentStart.refused
-            ..refusal = _words(refused, lastLine, machine: machine.label, agents: agents);
+            ..refusal = _words(failed, lastLine, machine: machine.label, agents: agents);
         }
         if (opening == _opened) notifyListeners();
       }
@@ -624,6 +670,8 @@ class StartAgents extends ChangeNotifier with QuietAfterDispose {
     problem = null;
     _asking = 0;
     project = null;
+    chat = '';
+    tasksListed = const <Task>[];
     rows = const <AgentRow>[];
     agents = const <Agent>[];
     _machine = null;
