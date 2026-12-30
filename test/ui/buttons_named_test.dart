@@ -136,8 +136,10 @@ void main() {
     expect(tester.sentAsUsable('Edge'), isTrue);
   });
 
-  // Harm: a person who hears the window on a Mac presses a button that does nothing, and is never told why.
-  testWidgets('on a Mac a button that cannot be used is sent as such, any other as on Linux', (tester) async {
+  // Harm: a person who hears the window on a Mac meets a gray button without a name, and does not even hear that it is
+  // a button. The engine there lets a screen reader ask nothing of a node it is told is not enabled, neither its role
+  // and name nor that it is not enabled, so nothing is said of it: the button keeps both, and passes for usable.
+  testWidgets('on a Mac a control that cannot be used is sent with its name, never as not enabled', (tester) async {
     final before = desk;
     desk = Desk.of('macos', const {});
     addTearDown(() => desk = before);
@@ -148,18 +150,20 @@ void main() {
             children: [
               const FilledButton(onPressed: null, child: Text('Off')),
               const IconButton(tooltip: 'Off too', icon: Icon(Icons.tune), onPressed: null),
+              const TextField(enabled: false, decoration: InputDecoration(labelText: 'Field off')),
               FilledButton(onPressed: () {}, child: const Text('On')),
-              const Text('Words'),
             ],
           ),
         ),
       ),
     );
-    final sent = {for (final node in (tester.binding as SentSemantics).sentNodes) node.label: node.flags.isEnabled};
-    expect(sent['Off'], Tristate.isFalse);
-    expect(sent['Off too'], Tristate.isFalse, reason: 'its name is sent as before');
-    expect(sent['On'], Tristate.isTrue);
-    expect(sent['Words'], Tristate.none);
+    final sent = {for (final node in (tester.binding as SentSemantics).sentNodes) node.label: node.flags};
+    for (final name in ['Off', 'Off too']) {
+      expect(sent[name]?.isButton, isTrue, reason: name);
+      expect(sent[name]?.isEnabled, Tristate.none, reason: name);
+    }
+    expect(sent['Field off']?.isEnabled, Tristate.none);
+    expect(sent['On']?.isEnabled, Tristate.isTrue);
   });
 
   // Harm: on Windows, whose engine hands on the tooltip itself, every icon button is read out twice.
