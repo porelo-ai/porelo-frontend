@@ -159,6 +159,9 @@ the types the window shows.
   for `security_label`, without which tasks start too: a task that lacks it says so itself. A word this window does not
   know is shown as it is. The machine's page asks `Describe` anew when it is opened and at *Check again*, since a
   protection the machine could not check in time is left out of that answer too.
+- **After a task's start, made here or elsewhere, the window asks `Describe` twice**: at once, and again 31 seconds
+  later. A start can give the machine a protection back or be the first to run without one, and the daemon repeats one
+  reading for 30 seconds, so the first answer may be from before the start.
 - **A call a daemon lacks although it offers its function costs one feature, not the connection**: it answers
   `MethodNotFound`, and the window turns that feature off and keeps the rest.
 - **A value not known here is shown, never thrown on**: `Outcome` and the other closed lists arrive as plain text, and

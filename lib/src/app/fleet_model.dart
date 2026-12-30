@@ -152,6 +152,7 @@ class FleetModel extends ChangeNotifier {
     this.onRemoved,
     this.machine,
     this.noProject = false,
+    this.protectionsAgainAfter = _pastTheKeptAnswer,
   }) {
     // Once, here: connect() runs again on every reconnect, and each listener it added stayed.
     clearance.addListener(_notify);
@@ -268,6 +269,11 @@ class FleetModel extends ChangeNotifier {
 
   /// How long to wait before trying a machine that stopped answering.
   final Duration retryAfter;
+
+  /// How long after a start the machine's protections are asked a second time.
+  final Duration protectionsAgainAfter;
+
+  static const Duration _pastTheKeptAnswer = Duration(seconds: ContractCapabilities.keptSeconds + 1);
 
   /// Blocked connections on this machine, watched for as long as it is.
   ///
@@ -496,6 +502,7 @@ class FleetModel extends ChangeNotifier {
     _triesOnItsOwn = onItsOwn;
     _reachability = Reachability.connecting;
     _listRead = false;
+    _protectionsAgain?.cancel();
     _opening = true;
     _say('Connecting to ${backend.label}.', log: (LogLevel.debug, 'Connecting to a machine.'), onItsOwn: onItsOwn);
     try {
@@ -1073,6 +1080,22 @@ class FleetModel extends ChangeNotifier {
   Timer? _followAgain;
 
   void _adopt(List<Task> tasks) {
+    final endedBefore = {
+      for (final task in _tasks)
+        if (task.running) (task.name, task.since): task.activity == Activity.ended,
+    };
+    // Connecting has asked before the first list came. A start, wherever it was made, may have given the machine a
+    // protection back, or be the first to run without one. A run begun again in a container still up is a start too.
+    final started =
+        _listRead &&
+        tasks.any(
+          (task) =>
+              task.running &&
+              switch (endedBefore[(task.name, task.since)]) {
+                null => true,
+                final ended => ended && task.activity != Activity.ended,
+              },
+        );
     _tasks = tasks;
     _listRead = true;
     _lastAnswered = DateTime.now();
@@ -1086,7 +1109,19 @@ class FleetModel extends ChangeNotifier {
       _selectedTask = null;
     }
     _notify();
+    if (started) _askTheProtectionsAgain();
   }
+
+  /// Asks for the protections after a start, and once more when an answer the machine still kept from before it has run
+  /// out.
+  void _askTheProtectionsAgain() {
+    if (backend is! ReadsCapabilities) return;
+    unawaited(readCapabilities());
+    _protectionsAgain?.cancel();
+    _protectionsAgain = Timer(protectionsAgainAfter, apart('protections', () => unawaited(readCapabilities())));
+  }
+
+  Timer? _protectionsAgain;
 
   /// Watches the pull requests of every project this machine carries a repository of, as a host of it.
   void _followPullRequests() {
@@ -1205,6 +1240,7 @@ class FleetModel extends ChangeNotifier {
     if (!_firstLimits.isCompleted) _firstLimits.complete();
     _retry?.cancel();
     _followAgain?.cancel();
+    _protectionsAgain?.cancel();
     _watching?.cancel();
     unawaited(_holdsListening?.cancel());
     clearance

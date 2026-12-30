@@ -53,6 +53,10 @@ class ContractCapabilities {
   /// Constructor taking the names as the machine gave them.
   const ContractCapabilities({required this.functions, required this.protections});
 
+  /// How many seconds a daemon may answer `Describe` again from one reading of its protections, as the contract's words
+  /// say; its generated part carries no value for it.
+  static const int keptSeconds = 30;
+
   /// Reads one from a reply.
   factory ContractCapabilities.from(contract.DescribeAnswer said) =>
       ContractCapabilities(functions: {...said.functions}, protections: {...said.protections});
