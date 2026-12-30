@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/ui/add_machine_wizard.dart';
+import 'package:porelo_frontend/src/ui/other_account_dialog.dart';
 
 import '../features/support/world.dart';
 import '../features/support/explanations.dart';
@@ -75,6 +78,38 @@ void main() {
     World.backend.absent = null;
     await press(tester, 'account-yes');
     expect(World.machines.all.single.distribution, 'Debian');
+  });
+
+  // Harm: the account chosen while adding a distribution is not looked at, or another one is.
+  testWidgets('a distribution is added in the account chosen, which alone is looked at after the yes', (tester) async {
+    windows
+      ..distributions = {'Ubuntu': true, 'Debian': true}
+      ..accounts = {'journey': 1000, 'bob': 1001}
+      ..porelo = {'root': 'set up', 'journey': 'set up', 'bob': 'installed'};
+    await start(tester);
+    World.backend.absent = null;
+    OtherAccountAnswer? answer;
+    unawaited(
+      askForTheOtherAccount(
+        tester.element(find.byType(Scaffold).first),
+        machines: World.machines,
+        name: 'Mine',
+        distribution: 'Debian',
+      ).then((said) => answer = said),
+    );
+    await World.settle(tester);
+    windows.inside.clear();
+    await choose(tester, 'account-name', 'bob');
+    expect(windows.lookedInto, isEmpty);
+    await press(tester, 'account-yes');
+    expect(find.byKey(const Key('account-refused')), findsOneWidget);
+    expect(windows.lookedInto, ['bob']);
+    await choose(tester, 'account-name', 'journey');
+    await press(tester, 'account-yes');
+    expect(windows.inside.map((each) => each.distribution).toSet(), {'Debian'});
+    final machine = answer!.machine!;
+    expect((machine.name, machine.distribution, machine.account), ('Mine', 'Debian', 'journey'));
+    expect(World.machines.all.map((each) => each.distribution), ['Ubuntu', 'Debian']);
   });
 
   testWidgets('without another account only a new Porelo is offered', (tester) async {

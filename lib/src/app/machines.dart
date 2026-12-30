@@ -1637,28 +1637,16 @@ class Machines extends ChangeNotifier {
       }
 
       refuseWhereChanged();
-      if (!(await wsl.otherAccounts(name)).contains(account)) {
-        throw WorkspaceRefused('$account is no account of $name that this window may sign in as. Nothing was changed.');
-      }
-      switch (await wsl.poreloIn(name, account: account)) {
-        case PoreloInVm.setUp:
-          break;
-        case PoreloInVm.none || PoreloInVm.installed:
-          throw WorkspaceRefused('Porelo is not set up in the account $account of $name. Nothing was changed.');
-        case null:
-          throw WorkspaceRefused('$account of $name did not answer. Nothing was changed.');
-      }
-      final next = Machine(
-        name: instead?.name ?? _nameFor(name, kind: 'WSL'),
-        socketPath: '',
-        kind: 'wsl',
-        distribution: name,
-        account: account,
-        unknownFields: instead?.unknownFields ?? const {},
+      final next = await _inAccount(
+        Machine(
+          name: instead?.name ?? _nameFor(name, kind: 'WSL'),
+          socketPath: '',
+          kind: 'wsl',
+          distribution: name,
+          account: account,
+          unknownFields: instead?.unknownFields ?? const {},
+        ),
       );
-      final trial = await tryMachine(next);
-      // Set up there, so it is the right account also while its daemon does not run.
-      if (!trial.reached && !trial.nothingServing) throw WorkspaceRefused('${trial.words} Nothing was changed.');
       refuseWhereChanged();
       if (instead != null) {
         _putThisComputersDistributionFirst();
@@ -1669,6 +1657,68 @@ class Machines extends ChangeNotifier {
       kept = next;
     });
     return kept;
+  }
+
+  /// Adds the WSL [distribution] as the machine [name] in the [account] a person chose and said yes to, also beside
+  /// another one that is this computer. Only now is that account looked at, and no other. Throws a [WorkspaceRefused] that
+  /// says why it was not added, also where it could not be saved.
+  Future<Machine> addInAccount({required String name, required String distribution, required String account}) async {
+    late Machine added;
+    await _change(() async {
+      void refuseWhereListed() {
+        final listed = _machines.any(
+          (each) => each.kind == 'wsl' && each.distribution.isEmpty
+              ? false
+              : each.name == name || each.kind == 'wsl' && each.distribution == distribution,
+        );
+        if (_disposed || listed) {
+          throw const WorkspaceRefused('The list of machines changed meanwhile, so no account was taken.');
+        }
+      }
+
+      refuseWhereListed();
+      added = await _inAccount(
+        Machine(name: name, socketPath: '', kind: 'wsl', distribution: distribution, account: account),
+      );
+      refuseWhereListed();
+      // With none found, it is this computer, in place of the entry naming none.
+      if (Machine.thisComputersDistribution == null) return _listThisComputersDistribution(added);
+      _machines.add(added);
+      try {
+        await _remember();
+        if (!await _settings.holdsMachine(added)) throw const WorkspaceRefused(_notSaved);
+      } on Object {
+        _machines.remove(added);
+        await _rememberAgain();
+        rethrow;
+      }
+      if (_disposed) return;
+      _open(added);
+      _notify();
+    });
+    return added;
+  }
+
+  // [machine], once Porelo was found set up in its account of its distribution.
+  Future<Machine> _inAccount(Machine machine) async {
+    final Machine(:distribution, :account) = machine;
+    if (!(await wsl.otherAccounts(distribution)).contains(account)) {
+      throw WorkspaceRefused(
+        '$account is no account of $distribution that this window may sign in as. Nothing was changed.',
+      );
+    }
+    switch (await wsl.poreloIn(distribution, account: account)) {
+      case PoreloInVm.setUp:
+        break;
+      case PoreloInVm.none || PoreloInVm.installed:
+        throw WorkspaceRefused('Porelo is not set up in the account $account of $distribution. Nothing was changed.');
+      case null:
+        throw WorkspaceRefused('$account of $distribution did not answer. Nothing was changed.');
+    }
+    final trial = await tryMachine(machine);
+    // Set up there, so it is the right account also while its daemon does not run.
+    if (!trial.reached && !trial.nothingServing) throw WorkspaceRefused('${trial.words} Nothing was changed.');
+    return machine;
   }
 
   // WSL's default may have changed since the list was made; from the next start on the order tells which one is this

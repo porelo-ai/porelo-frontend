@@ -269,6 +269,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- On Windows, *Add a machine…* says where Porelo is installed in the WSL distribution chosen but not set up in the account WSL starts with, and offers to use another account of it, also beside a distribution that is this computer already. It set up a second, empty Porelo without a word, or for `root` said only to make an account.
 - On a Mac a screen reader hears of a button that cannot be used now that it cannot; it was told as usable.
 - On Windows, a stopped WSL distribution beside the one with Porelo in another account no longer hides that Porelo: the page of this computer offers to use that account.
 - On Windows, a Porelo set up in another account of a WSL distribution than the one WSL starts with, often `root` after an import, is no longer shown as a machine that does not answer: the page names the distribution and the account, and the window uses the account you choose from then on.

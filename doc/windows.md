@@ -61,7 +61,8 @@ Now go on with the [first steps](index.md#first-steps).
 ### Porelo is set up in another account of the distribution
 
 A WSL distribution can have several accounts. The app uses the one WSL starts with. If Porelo is installed in the
-distribution, but not set up in that account, the app says so on the page of *this computer* and names both.
+distribution, but not set up in that account, the app says so on the page of *this computer*, and in *Add a machine…*
+once you choose the distribution, and names both.
 
 - **You set it up in another account:** press *Use another account…*, choose the account and press *Yes, use this
   account*. The app does the rest. The distribution keeps running, and WSL goes on starting with the same account.

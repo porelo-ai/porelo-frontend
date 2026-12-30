@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:porelo_frontend/src/app/lima.dart' show Lima;
 import 'package:porelo_frontend/src/app/wsl.dart';
 import 'package:porelo_frontend/src/app/wsl_answers.dart';
 import 'package:porelo_frontend/src/app/wsl_setup.dart';
@@ -14,6 +15,7 @@ class DistributionStandIn {
     this.porelo = false,
     this.daemon = false,
     this.user = 'rowan',
+    this.setUp = 'installed',
     this.system = ('ubuntu', '26.04', 'Ubuntu 26.04 LTS'),
   }) : _boots = systemd;
 
@@ -25,6 +27,9 @@ class DistributionStandIn {
   final bool porelo;
   final bool daemon;
   final String user;
+
+  /// What Porelo's setup question is answered for [user] where [porelo] is there, or null for no answer.
+  final String? setUp;
   final (String, String, String) system;
 
   /// Whether its next start brings systemd up.
@@ -48,7 +53,7 @@ class WslStandIn {
   ];
 
   /// What the wizard is given.
-  WslWay way(InstallInWsl install, {Set<String> watched = const {}}) => (
+  WslWay way(InstallInWsl install, {Set<String> watched = const {}, Set<String> told = const {}}) => (
     wsl: wsl,
     setupFor: (name) => WslSetup(
       distribution: name,
@@ -59,6 +64,7 @@ class WslStandIn {
     ),
     install: install,
     watched: watched,
+    told: told,
   );
 
   /// How the list is read and a distribution called.
@@ -115,6 +121,10 @@ class WslStandIn {
       // wsl.exe prints its own warnings behind what the program said.
       'id -un' => (code: 0, said: '${it.user}\nwsl: a warning of its own\n'),
       'uname -m' => (code: 0, said: 'x86_64\n'),
+      _ when command.last == Lima.whetherSetUp => switch (it.porelo ? it.setUp : 'none') {
+        final said? => (code: 0, said: '$said\n'),
+        null => (code: 1, said: ''),
+      },
       _ => (code: 0, said: ''),
     };
   }

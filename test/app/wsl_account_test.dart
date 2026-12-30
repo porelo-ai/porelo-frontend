@@ -195,6 +195,69 @@ void main() {
       expect(windows.lookedInto, isNot(contains('gone')));
     });
 
+    // Harm: a person with two distributions cannot have their Porelo in the second one's account, or it takes the place
+    // of the first.
+    test('is added beside the distribution that is this computer, which stays it at the next start', () async {
+      windows
+        ..distributions = {'Ubuntu': true, 'Debian': true}
+        ..porelo = {'root': 'set up', 'journey': 'set up'};
+      final (:machines, :store) = listOf(const []);
+      await machines.load();
+      final added = await machines.addInAccount(name: 'Mine', distribution: 'Debian', account: 'journey');
+      expect(Machine.thisComputersDistribution, 'Ubuntu');
+      // What the window does with every machine the wizard answers.
+      await machines.add(added);
+      expect(machines.all.last, same(added));
+      final again = Machines(
+        Settings(store),
+        reach: (_) => FakeBackend(const []),
+        tunnels: FakeTunnels(),
+        wsl: windows.wsl,
+      );
+      addTearDown(again.dispose);
+      await again.load();
+      for (final list in [machines, again]) {
+        expect(list.all.map((each) => (each.distribution, each.account)), [('Ubuntu', ''), ('Debian', 'journey')]);
+        expect(list.all.singleWhere((each) => each.isAlwaysListed).distribution, 'Ubuntu');
+      }
+      await expectLater(
+        machines.addInAccount(name: 'Twice', distribution: 'Debian', account: 'journey'),
+        throwsA(isA<WorkspaceRefused>()),
+      );
+    });
+
+    // Harm: the machine a person chose the account of is dropped without a word, for the name of an empty entry.
+    test('is added under the name of the entry that stands for no distribution', () async {
+      windows.porelo = {'root': 'installed', 'journey': 'set up'};
+      final machines = listOf(const []).machines;
+      await machines.load();
+      final standIn = machines.all.single;
+      expect(standIn.distribution, isEmpty);
+      final added = await machines.addInAccount(name: standIn.name, distribution: 'Ubuntu', account: 'journey');
+      expect(machines.all, [added]);
+      expect((added.isAlwaysListed, Machine.thisComputersAccount), (true, 'journey'));
+    });
+
+    // Harm: the account works until the window closes, and is gone at the next start without a word.
+    test('is not added where the list cannot be saved', () async {
+      windows
+        ..distributions = {'Ubuntu': true, 'Debian': true}
+        ..porelo = {'root': 'set up', 'journey': 'set up'};
+      final machines = Machines(
+        Settings(_LosesWrites({'form': settingsForm})),
+        reach: (_) => FakeBackend(const []),
+        tunnels: FakeTunnels(),
+        wsl: windows.wsl,
+      );
+      addTearDown(machines.dispose);
+      await machines.load();
+      await expectLater(
+        machines.addInAccount(name: 'Mine', distribution: 'Debian', account: 'journey'),
+        throwsA(isA<WorkspaceRefused>()),
+      );
+      expect(machines.all.map((each) => each.distribution), ['Ubuntu']);
+    });
+
     // Harm: WSL's default was changed once, and the next start takes the other distribution for this computer.
     test('leaves this computer the one it was, wherever it stood in the list', () async {
       for (final chosen in const ['Ubuntu', 'Debian']) {

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_contracts_daemon/setup.dart' show OperatingSystem;
 
 import 'add_machine.dart';
+import 'lima.dart' show PoreloElsewhere, PoreloInVm;
 import 'machine_install.dart';
 import 'quiet_after_dispose.dart';
 import 'wsl.dart';
@@ -19,19 +20,21 @@ typedef InstallInWsl = MachineInstall Function(
 });
 
 /// What adding a machine needs on Windows: WSL, the checks of a distribution, the installation in one, and the
-/// distributions on the list of machines already, which are not offered again.
+/// distributions on the list of machines already, which are not offered again. `told` are those whose Porelo in another
+/// account the person was told of, and chose to set up a new one.
 typedef WslWay = ({
   Wsl wsl,
   WslSetup Function(String distribution) setupFor,
   InstallInWsl install,
   Set<String> watched,
+  Set<String> told,
 });
 
 /// What a person answers about WSL on this computer: which of its distributions Porelo runs in. **Nothing is installed
 /// here**; only systemd is turned on, after a yes of its own.
 class WslAnswers extends ChangeNotifier with QuietAfterDispose {
   /// Constructor taking how WSL and its distributions are reached.
-  WslAnswers(this.way);
+  WslAnswers(this.way) : _told = {...way.told};
 
   /// How WSL and its distributions are reached.
   final WslWay way;
@@ -45,6 +48,8 @@ class WslAnswers extends ChangeNotifier with QuietAfterDispose {
   String _processor = '';
   String? _problem;
   final _turnedOn = <String>{};
+  final Set<String> _told;
+  PoreloElsewhere? _elsewhere;
 
   /// Whether WSL has any distribution, or null while it was not asked.
   bool? get hasAny => _found?.isNotEmpty;
@@ -73,6 +78,16 @@ class WslAnswers extends ChangeNotifier with QuietAfterDispose {
   /// The user Porelo is installed for, or empty while not known.
   String get user => _user;
 
+  /// The distribution chosen and its own user, where Porelo is installed in it and not set up for that user; null where
+  /// it is, and once the person chose to set up a new one. For root none can be, so there it is always said.
+  PoreloElsewhere? get elsewhere => busy || _user != 'root' && _told.contains(chosen) ? null : _elsewhere;
+
+  /// Has a new Porelo set up in the distribution chosen, for a person who knows that another account may have one.
+  void setUpANewOne() {
+    if (chosen case final name?) _told.add(name);
+    notifyListeners();
+  }
+
   bool get _lookedAt => _setup?.findings.isNotEmpty ?? false;
 
   /// Whether Porelo runs in the distribution chosen, so it is only added.
@@ -84,7 +99,8 @@ class WslAnswers extends ChangeNotifier with QuietAfterDispose {
   /// Whether it was looked at and cannot be used as it is.
   bool get refused =>
       !busy && (_problem != null || _lookedAt && !ready && !asksForSystemd && !(_setup?.offersTheSetup ?? false)) ||
-      whyNoUser != null;
+      whyNoUser != null ||
+      elsewhere != null;
 
   /// Why Porelo cannot be installed for the user of the distribution, or null.
   String? get whyNoUser => busy || !(_setup?.offersTheSetup ?? false)
@@ -140,6 +156,7 @@ class WslAnswers extends ChangeNotifier with QuietAfterDispose {
   void _forget() {
     _user = '';
     _processor = '';
+    _elsewhere = null;
     _problem = null;
   }
 
@@ -166,21 +183,28 @@ class WslAnswers extends ChangeNotifier with QuietAfterDispose {
           return (await way.wsl.terminate(setup.distribution)).code;
         },
       );
-      if (setup.stopped != null) return;
+      if (setup.stopped != null) return null;
       // The restart the person said yes to: the checks themselves start no distribution.
       await way.wsl.inside(setup.distribution, const ['true']);
-      if (setup == _setup) await _look(setup);
+      return setup == _setup ? await _look(setup) : null;
     });
   }
 
-  Future<void> _look(WslSetup setup) async {
+  // Answers why it cannot be gone on with, or null.
+  Future<String?> _look(WslSetup setup) async {
     await setup.check();
-    if (!setup.offersTheSetup || setup != _setup) return;
+    if (!setup.offersTheSetup || setup != _setup) return null;
     final user = await _firstLine(setup, const ['id', '-un']);
     final processor = await _firstLine(setup, const ['uname', '-m']);
-    if (setup != _setup) return;
+    // One whose daemon only does not run is set up there; one installed and never set up may be in another account.
+    final asks = setup.failed?.check == WslCheck.daemon && user.isNotEmpty;
+    final has = asks ? await way.wsl.poreloIn(setup.distribution) : null;
+    if (setup != _setup) return null;
     _user = user;
     _processor = processor;
+    if (has == PoreloInVm.installed) _elsewhere = (vm: setup.distribution, account: user);
+    if (asks && has == null) return '${setup.distribution} did not say whether Porelo is set up in the account $user.';
+    return null;
   }
 
   // wsl.exe's own warnings follow what the program said.
@@ -189,7 +213,7 @@ class WslAnswers extends ChangeNotifier with QuietAfterDispose {
     return ran.code == 0 ? const LineSplitter().convert(ran.printed).firstOrNull?.trim() ?? '' : '';
   }
 
-  Future<void> _working(Future<void> Function(WslSetup setup) work) async {
+  Future<void> _working(Future<String?> Function(WslSetup setup) work) async {
     final setup = _setup;
     if (setup == null || _works) return;
     _works = true;
@@ -197,7 +221,7 @@ class WslAnswers extends ChangeNotifier with QuietAfterDispose {
     notifyListeners();
     String? problem;
     try {
-      await work(setup);
+      problem = await work(setup);
     } on ProcessException catch (failed) {
       problem = '${failed.executable} could not be run on this computer.';
     }

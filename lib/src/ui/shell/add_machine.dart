@@ -15,6 +15,7 @@ import '../../app/this_computer.dart' show operatingSystemVersion;
 import '../../app/wsl.dart';
 import '../../app/wsl_setup.dart';
 import '../add_machine_wizard.dart';
+import '../other_account_dialog.dart';
 import '../shell_services.dart';
 import '../unlock_terminal.dart';
 import 'server_identity.dart';
@@ -124,8 +125,12 @@ class AddMachineOpener {
                       if (each.kind == 'wsl' && each.name != kept?.name && !machines.lacksPorelo(each))
                         each.distribution,
                   },
+                  // This computer's page said it of the first before it opened the wizard here.
+                  told: {if (here) ?machines.porelosElsewhere.firstOrNull?.vm},
                 )
               : null,
+          askForTheOtherAccount: (context, {required name, required distribution}) =>
+              askForTheOtherAccount(context, machines: machines, name: name, distribution: distribution),
           left: kept == null
               ? settings.setupDraft
               : {

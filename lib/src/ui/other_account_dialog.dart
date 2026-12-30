@@ -14,23 +14,37 @@ import 'tokens.dart';
 /// Asks in which account of a Lima VM or, on Windows, a WSL distribution a person set Porelo up, and has this window sign in as that one: of the VMs the last
 /// look found, or for [instead] of that entry's VM. Whether they chose to set up a new Porelo instead is answered.
 Future<bool> openOtherAccountDialog(BuildContext context, {required Machines machines, Machine? instead}) async =>
-    await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (_) => OtherAccountDialog(machines: machines, instead: instead),
-    ) ??
-    false;
+    (await _ask(context, OtherAccountDialog(machines: machines, instead: instead)))?.anew ?? false;
+
+/// What the dialog was answered: whether a new Porelo is set up instead, and the machine in the account chosen.
+typedef OtherAccountAnswer = ({bool anew, Machine? machine});
+
+/// Asks the same of the WSL [distribution], which is not on the list yet, and adds it as [name] in the account chosen;
+/// null where the person left it.
+Future<OtherAccountAnswer?> askForTheOtherAccount(
+  BuildContext context, {
+  required Machines machines,
+  required String name,
+  required String distribution,
+}) => _ask(context, OtherAccountDialog(machines: machines, adding: (name: name, distribution: distribution)));
+
+Future<OtherAccountAnswer?> _ask(BuildContext context, OtherAccountDialog dialog) =>
+    showDialog<OtherAccountAnswer>(context: context, barrierDismissible: false, builder: (_) => dialog);
 
 /// The question which account of a VM this window signs in as. Only its yes has that account looked at.
 class OtherAccountDialog extends StatefulWidget {
-  /// Constructor taking the machines, and the entry that needs another account where there is one.
-  const OtherAccountDialog({required this.machines, this.instead, super.key});
+  /// Constructor taking the machines, and the entry that needs another account where there is one, or the machine that
+  /// is being added.
+  const OtherAccountDialog({required this.machines, this.instead, this.adding, super.key});
 
   /// The machines, which take the account.
   final Machines machines;
 
   /// The entry whose account lets nobody in any more, or null where no VM is this computer yet.
   final Machine? instead;
+
+  /// The WSL distribution that is being added, and the name it gets; null where the list itself takes the account.
+  final ({String name, String distribution})? adding;
 
   @override
   State<OtherAccountDialog> createState() => _OtherAccountDialogState();
@@ -41,6 +55,7 @@ class _OtherAccountDialogState extends State<OtherAccountDialog> {
   final bool _inWsl = desk.isWindows;
   late final String _what = _inWsl ? 'WSL distribution' : 'VM';
   late final List<String> _vms = switch (widget.instead) {
+    _ when widget.adding != null => [widget.adding!.distribution],
     final kept? => [_inWsl ? kept.distribution : kept.vm],
     null => [for (final each in widget.machines.porelosElsewhere) each.vm],
   };
@@ -83,8 +98,15 @@ class _OtherAccountDialogState extends State<OtherAccountDialog> {
       _refused = null;
     });
     try {
-      await widget.machines.useAccount(vm: _vm, account: account, instead: widget.instead);
-      if (mounted) Navigator.of(context).pop(false);
+      final machine = switch (widget.adding) {
+        (:final name, :final distribution) => await widget.machines.addInAccount(
+          name: name,
+          distribution: distribution,
+          account: account,
+        ),
+        null => await widget.machines.useAccount(vm: _vm, account: account, instead: widget.instead),
+      };
+      if (mounted) Navigator.of(context).pop((anew: false, machine: machine));
     } on Exception catch (failed) {
       if (mounted) setState(() => _refused = _words(failed));
     } finally {
@@ -185,7 +207,7 @@ class _OtherAccountDialogState extends State<OtherAccountDialog> {
       actions: [
         TextButton(
           key: const Key('account-cancel'),
-          onPressed: _trying ? null : () => Navigator.of(context).pop(false),
+          onPressed: _trying ? null : () => Navigator.of(context).pop(),
           child: const Text('Cancel'),
         ),
         if (_notRead != null)
@@ -197,7 +219,7 @@ class _OtherAccountDialogState extends State<OtherAccountDialog> {
         else if (none)
           FilledButton(
             key: const Key('account-new'),
-            onPressed: () => Navigator.of(context).pop(true),
+            onPressed: () => Navigator.of(context).pop((anew: true, machine: null)),
             child: const Text('Set up a new one…'),
           )
         else

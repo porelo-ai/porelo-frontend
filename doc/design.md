@@ -1413,7 +1413,9 @@ distribution.
   and its daemon, and says in words where it stops. Porelo is then installed by the setup script the window carries, as
   on every machine; the vault's passphrase is typed in a terminal. Root inside the distribution (`wsl.exe -u root`) is
   used only for what the person said yes to on *Check and start*, and for turning systemd on by a button of its own. The
-  repository's key is checked by that script against the fingerprint written in it.
+  repository's key is checked by that script against the fingerprint written in it. Where Porelo is installed and not
+  set up for the distribution's own user, the step stops until the person names another account, which alone is then
+  looked at (`Machines.addInAccount`), or chooses a new one; one that does not say so is not gone on with.
 - **A machine over ssh is reached through a byte relay on Windows:** `dart:io` opens no unix socket
   on Windows, so the ssh forward of the Linux build does not work there and the window relays the
   socket's bytes over ssh instead. A socket entry carried over from Linux is said to name a path

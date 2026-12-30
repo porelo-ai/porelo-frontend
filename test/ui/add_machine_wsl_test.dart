@@ -5,6 +5,7 @@ import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/root_there.dart' show ToRoot;
 import 'package:porelo_frontend/src/ui/add_machine_wizard.dart';
+import 'package:porelo_frontend/src/ui/other_account_dialog.dart' show OtherAccountAnswer;
 
 import '../features/support/world.dart';
 import '../support/install_stand_in.dart';
@@ -17,10 +18,14 @@ void main() {
 
   final answered = <Machine?>[];
   final installed = <({String distribution, String login})>[];
+  final asked = <({String name, String distribution})>[];
+  OtherAccountAnswer? answer;
   late AddMachine adding;
   setUp(() {
     answered.clear();
     installed.clear();
+    asked.clear();
+    answer = null;
   });
 
   Future<void> tap(WidgetTester tester, String key) async {
@@ -33,6 +38,8 @@ void main() {
     WidgetTester tester,
     Map<String, DistributionStandIn> distributions, {
     Set<String> watched = const <String>{},
+    Set<String> told = const <String>{},
+    Map<String, Object?>? left,
   }) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
@@ -54,7 +61,12 @@ void main() {
                   onMachine: install.onMachine,
                   inTheVm: install.inTheVm,
                   desk: WindowsDesk(const {}),
-                  wsl: windows.way(watched: watched, (adding, {required distribution, required login}) {
+                  left: left,
+                  askForTheOtherAccount: (_, {required name, required distribution}) async {
+                    asked.add((name: name, distribution: distribution));
+                    return answer;
+                  },
+                  wsl: windows.way(watched: watched, told: told, (adding, {required distribution, required login}) {
                     installed.add((distribution: distribution, login: login));
                     install.setup.prints(['== Porelo =='], null);
                     return install.onMachine(adding, login: login, toRoot: ToRoot.isRoot, password: () => '');
@@ -68,7 +80,7 @@ void main() {
       ),
     );
     await tap(tester, 'open');
-    await tap(tester, 'wizard-next');
+    await tap(tester, left == null ? 'wizard-next' : 'setup-go-on');
     return windows;
   }
 
@@ -186,5 +198,81 @@ void main() {
     expect(windows.changing, isEmpty);
     await tap(tester, 'wizard-install');
     expect(installed, [(distribution: 'Ubuntu-26.04', login: 'rowan')]);
+  });
+
+  group('a distribution whose Porelo is not set up for its own user', () {
+    const name = 'Ubuntu-26.04';
+
+    // Harm: a second, empty Porelo beside the person's own, set up without a word.
+    testWidgets('is set up only once the person chose a new one', (tester) async {
+      final windows = await show(tester, {name: DistributionStandIn(porelo: true)});
+      await tap(tester, 'wizard-next');
+      expect(find.textContaining('not set up in the account rowan'), findsOneWidget);
+      expect(isAsked('wsl-finding daemon'), isFalse, reason: 'it advises the setup');
+      expect(isAsked('wizard-next'), isFalse);
+      expect(isAsked('setup-agent porelo-agent-pi'), isFalse);
+      expect(windows.changing, isEmpty);
+      await tap(tester, 'wsl-new-one');
+      await tap(tester, 'setup-agent porelo-agent-pi');
+      await tap(tester, 'wizard-next');
+      await tap(tester, 'wizard-install');
+      expect(installed, [(distribution: name, login: 'rowan')]);
+    });
+
+    testWidgets('is added in the account the person names, and nothing is set up', (tester) async {
+      const machine = Machine(name: 'Porelo', socketPath: '', kind: 'wsl', distribution: name, account: 'journey');
+      final windows = await show(tester, {name: DistributionStandIn(porelo: true, user: 'root')});
+      await tap(tester, 'wizard-next');
+      expect(isAsked('wsl-elsewhere'), isTrue);
+      expect(isAsked('wsl-no-user'), isTrue, reason: 'for a person who wants a new one');
+      expect(isAsked('wsl-new-one'), isFalse, reason: 'none is set up for root');
+      await tap(tester, 'wsl-other-account');
+      expect(asked, [(name: 'Porelo', distribution: name)]);
+      expect(isAsked('wsl-elsewhere'), isTrue, reason: 'the question was left');
+      answer = (anew: true, machine: null);
+      await tap(tester, 'wsl-other-account');
+      expect(isAsked('wsl-no-user'), isTrue, reason: 'none is set up for root');
+      answer = (anew: false, machine: machine);
+      await tap(tester, 'wsl-other-account');
+      expect(answered, [machine]);
+      expect(installed, isEmpty);
+      expect(windows.changing, isEmpty);
+    });
+
+    // Harm: a look that failed is taken for a distribution without another Porelo.
+    testWidgets('is not gone on with where it does not say so', (tester) async {
+      await show(tester, {name: DistributionStandIn(porelo: true, setUp: null)});
+      await tap(tester, 'wizard-next');
+      expect(find.textContaining('did not say whether Porelo is set up'), findsOneWidget);
+      expect(isAsked('wizard-next'), isFalse);
+      expect(isAsked('setup-look-again'), isTrue);
+    });
+
+    testWidgets('is gone on with where only its daemon does not run, or the person was told before', (tester) async {
+      for (final (setUp, told) in [
+        ('set up', <String>{}),
+        ('installed', {name}),
+      ]) {
+        await show(tester, {name: DistributionStandIn(porelo: true, setUp: setUp)}, told: told);
+        await tap(tester, 'wizard-next');
+        expect(isAsked('setup-agent porelo-agent-pi'), isTrue, reason: setUp);
+        await tap(tester, 'wizard-leave');
+      }
+    });
+
+    // Harm: a person who left at the question gets a second Porelo by going on with what they left.
+    testWidgets('is asked about again where the setup was left at the question, and not where it went past it', (
+      tester,
+    ) async {
+      for (final (step, asks) in [(AddStep.vm, true), (AddStep.gets, false)]) {
+        await show(
+          tester,
+          {name: DistributionStandIn(porelo: true)},
+          left: {'place': 'here', 'name': 'Porelo', 'distribution': name, 'step': step.name},
+        );
+        expect((isAsked('wsl-elsewhere'), isAsked('setup-agent porelo-agent-pi')), (asks, !asks), reason: step.name);
+        await tap(tester, 'wizard-leave');
+      }
+    });
   });
 }

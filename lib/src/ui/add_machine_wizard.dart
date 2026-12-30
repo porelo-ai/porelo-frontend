@@ -30,6 +30,7 @@ import 'add_machine_vm.dart';
 import 'add_machine_wsl.dart';
 import 'field_column.dart';
 import 'hidden_text.dart';
+import 'other_account_dialog.dart' show OtherAccountAnswer;
 import 'setup_parts.dart';
 import 'tokens.dart';
 import 'wizard.dart';
@@ -62,6 +63,7 @@ class AddMachineWizard extends StatefulWidget {
     this.looking = MachineLook.new,
     this.watchedVms = const <String>{},
     this.wsl,
+    this.askForTheOtherAccount,
     this.left,
     this.goesOn = false,
     this.keep,
@@ -103,6 +105,14 @@ class AddMachineWizard extends StatefulWidget {
 
   /// The WSL of this computer and the installation in one of its distributions, on Windows.
   final WslWay? wsl;
+
+  /// Asks which other account of a WSL distribution has the person's Porelo, and answers the machine in it.
+  final Future<OtherAccountAnswer?> Function(
+    BuildContext context, {
+    required String name,
+    required String distribution,
+  })?
+  askForTheOtherAccount;
 
   /// The setup that was left, as [keep] was given it; null where none was.
   final Map<String, Object?>? left;
@@ -274,6 +284,8 @@ class _AddMachineWizardState extends State<AddMachineWizard> {
     await wsl.look();
     if (!mounted || !wsl.offered.any((each) => each.name == distribution)) return;
     wsl.choose('$distribution');
+    // Past this step the person had chosen a new Porelo already.
+    if (_goesOnAt != AddStep.vm) wsl.setUpANewOne();
     // Porelo runs there already where the setup left came that far.
     if (!await wsl.goOn() && !(_isItsOwn && wsl.ready) || !mounted) return;
     _adding.system = wsl.system;
@@ -518,6 +530,22 @@ class _AddMachineWizardState extends State<AddMachineWizard> {
     Navigator.of(context).pop();
   }
 
+  void _nextFrom(WslAnswers wsl, VoidCallback next) {
+    if (!mounted || _at != AddStep.vm) return;
+    _adding.system = wsl.system;
+    next();
+  }
+
+  /// Asks which other account of the distribution chosen has the person's Porelo, and answers the machine in it.
+  Future<void> _useAnotherAccount(WslAnswers wsl, VoidCallback next) async {
+    final distribution = wsl.chosen;
+    if (distribution == null) return;
+    final answer = await widget.askForTheOtherAccount?.call(context, name: _adding.name, distribution: distribution);
+    if (!mounted || answer == null) return;
+    if (answer.machine case final machine?) return _add(machine);
+    if (answer.anew) await setUpANewOneIn(wsl, next: () => _nextFrom(wsl, next));
+  }
+
   /// Answers [machine], which is added.
   void _add(Machine machine) {
     _forget();
@@ -649,12 +677,9 @@ class _AddMachineWizardState extends State<AddMachineWizard> {
               wsl,
               _adding,
               why: why,
-              next: () {
-                if (!mounted || _at != AddStep.vm) return;
-                _adding.system = wsl.system;
-                next();
-              },
+              next: () => _nextFrom(wsl, next),
               onAdd: (machine) => Navigator.of(context).pop(machine),
+              onOtherAccount: () => unawaited(_useAnotherAccount(wsl, next)),
             )
           else if (vm == null)
             FilledButton(
