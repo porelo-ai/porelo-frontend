@@ -1112,7 +1112,8 @@ interfaces, plain types and stand-ins;
 - **Tasks** (`lib/src/app/block_task_reading.dart`): a block reads a machine's tasks and opens a task's page or
   terminal on a press; it starts, stops and reports none, and reads no task's result. A machine's list is null until it
   was read, and null again while its connection is made anew; a lost connection keeps the last list. Whether a
-  discussion can start is asked of the machine, for the block's own check before its planner starts one.
+  task that works in no repository, such as an assistant, can start is asked of the machine, for the block's own check
+  before its planner starts one.
 
 ## Planning
 

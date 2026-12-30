@@ -50,6 +50,9 @@ class _MachinesAgents implements PlanningAgents {
       for (final agent in listed.agents) BlockAgent(agent.name, choice: StartAgentChoice(agent: agent)),
     ], listed.failures);
   }
+
+  @override
+  AssistantMachine assistantOn(PlannerSource source, String project) => blockAgents().assistantOn(source, project);
 }
 
 /// The agents the machine of a source offers, as the block asks the window for them.

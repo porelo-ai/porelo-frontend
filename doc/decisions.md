@@ -989,13 +989,9 @@ window's planning features run on the package's stand-in. What the window kept o
 ## The window only shows a task's reports
 
 A task reports back to whoever started it through Porelo's `Report`, a one-line kind and a text, numbered per task.
-The planner reads the reports of the tasks it started itself, through Porelo, and keeps the last number it read; a
-discussion's idea reaches it the same way. The window hands it nothing and takes nothing from a task: it shows a task's
-reports when its row is opened, and keeps per task only the last number the person has seen, so the row can say how
-many are new.
-
-**What it costs:** an ended discussion is no longer removed for the person once its idea was saved, since the window no
-longer knows when that was; it stays until the person removes it, as any ended task does.
+The planner reads the reports of the tasks it started itself, through Porelo, and keeps the last number it read. The
+window hands it nothing and takes nothing from a task: it shows a task's reports when its row is opened, and keeps per
+task only the last number the person has seen, so the row can say how many are new.
 
 ## A building block's ask for a forge token follows the person's declarations
 

@@ -916,25 +916,6 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, SaysWh
   }
 
   @override
-  Future<StartProgress> startDiscussion({
-    required String project,
-    required String agent,
-    required String model,
-    required Mode mode,
-    required String prompt,
-    required StartParts parts,
-    String? callerKey,
-    void Function(StartEvent event)? onEvent,
-  }) async {
-    discussed.add((project: project, agent: agent, model: model, mode: mode, prompt: prompt));
-    throw UnimplementedError('The planner starts its discussions itself through Porelo; the window starts none.');
-  }
-
-  /// Each discussion of an idea this window asked the machine to start, as Start was asked: none, as the planner
-  /// starts them.
-  final discussed = <({String project, String agent, String model, Mode mode, String prompt})>[];
-
-  @override
   Future<TaskResult> taskResult(String task) =>
       throw UnimplementedError('No scenario asks a task\'s result of this stand-in.');
 

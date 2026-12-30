@@ -19,23 +19,15 @@ Feature: Start and decide story work from the planning board
         And I choose story work {'cancel'}
         Then story work proves {'nothing started'}
 
-    # Harm: a builder is silently dropped without explaining the decision.
-    Scenario: Dropping a builder requires a comment
-        When I open story work for {'ST291'}
-        And I choose story work {'drop builder'}
-        Then story work proves {'start disabled'}
-        When I choose story work {'comment and start'}
-        Then story work proves {'running work visible'}
-
     # Harm: a changed model or reading limit is lost before start.
-    Scenario: Changed participants and reading limits reach the daemon
+    Scenario: A changed model and reading limits reach the daemon
         When I open story work for {'ST291'}
-        And I choose story work {'change builder and rounds'}
+        And I choose story work {'change main model and rounds'}
         And I choose story work {'refold issue rounds'}
         Then story work proves {'per issue rounds retained'}
-        And story work proves {'start disabled'}
         When I choose story work {'comment and start'}
-        Then story work proves {'running work visible'}
+        Then story work proves {'chosen reading limits ordered'}
+        And story work proves {'chosen main model at work'}
 
     # Harm: a refusal moves the story and hides why nothing started.
     Scenario: A refused start shows the daemon detail
@@ -211,15 +203,3 @@ Feature: Start and decide story work from the planning board
         Then story work proves {'working work missing'}
         When I choose story work {'open story menu'}
         Then story work proves {'start unavailable'}
-
-    # Harm: a Change does not begin with the proposal, or an unchanged Change silently starts. Another agent asks
-    # for its own model, as its models are its own.
-    Scenario: Sub-agent Change begins with the proposal and requires a difference
-        When I open story work for {'ST291'}
-        And I choose story work {'change builder'}
-        Then story work proves {'change proposal prefilled'}
-        And story work proves {'start disabled'}
-        When I choose story work {'change builder agent'}
-        And I choose story work {'change builder model'}
-        And I choose story work {'comment and start'}
-        Then story work proves {'running work visible'}

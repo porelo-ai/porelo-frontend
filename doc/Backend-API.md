@@ -419,13 +419,6 @@ unchanged:
 - Further the order's key as `callerKey`, on the machine the order names; the task's name is read from `List` by the
   container
 
-### A discussion of an idea
-
-- `Start` with the parts its order names and no repository, the person choosing agent and model; an order that does not
-  read every repository read only (`allRepositories`), or holds the right `push`, is refused before the form opens,
-  since the form says the discussion changes and pushes nothing.
-- Its idea comes back as a report of its task; the window keeps nothing of it
-
 ### A task's reports
 
 - `Task.reports`, the number of its last report, makes `Watch` send a row; a row whose number is past the one the person

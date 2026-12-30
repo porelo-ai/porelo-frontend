@@ -105,24 +105,15 @@ void main() {
       asked.clear();
       final parts = StartParts(rights: const [], projectServices: false, readOnly: readOnly, allRepositories: every);
       final (agent, model, mode, prompt) = ('an-agent', 'big-model', Mode.unattended, 'Read it');
-      every
-          ? await reads.startDiscussion(
-              project: 'checkout',
-              agent: agent,
-              model: model,
-              mode: mode,
-              prompt: prompt,
-              parts: parts,
-            )
-          : await reads.startOrdered(
-              project: 'checkout',
-              repository: 'one',
-              agent: agent,
-              model: model,
-              mode: mode,
-              prompt: prompt,
-              parts: parts,
-            );
+      await reads.startOrdered(
+        project: 'checkout',
+        repository: 'one',
+        agent: agent,
+        model: model,
+        mode: mode,
+        prompt: prompt,
+        parts: parts,
+      );
       await reads.startTask(project: 'checkout', task: 'work', readOnly: readOnly, allRepositories: every).toList();
       await reads.startAgain(project: 'checkout', task: 'work', readOnly: readOnly, allRepositories: every);
       expect(asked, hasLength(3));

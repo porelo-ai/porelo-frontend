@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porelo_contracts_planner/planner.dart'
-    show IdeaDiscussionStarted, Move, SaveQueued, StartedTask, StartedTaskState, StartedTaskWaitsOn, TaskRefusal;
+    show AssistantStarted, Move, SaveQueued, StartedTask, StartedTaskState, StartedTaskWaitsOn, TaskRefusal;
 import 'package:porelo_planning/planning_fake.dart';
 import 'package:porelo_planning/src/plans.dart';
 
@@ -157,22 +157,22 @@ class WindowPlanningSource extends MockPlanningSource {
     return outer.stream;
   }
 
-  /// Each discussion the planner was asked for, by the agent and model the person chose, in order; the planner starts
-  /// the task itself.
-  final List<({String? agent, String? model})> discussionsAsked = [];
+  /// Each assistant the planner was asked for, by the agent and model the person chose, in order; the planner starts the
+  /// task itself.
+  final List<({String? agent, String? model})> assistantsAsked = [];
 
   @override
-  Future<IdeaDiscussionStarted> discussIdea(
+  Future<AssistantStarted> startAssistant(
     String project,
-    String idea, {
+    String words, {
     String? agent,
     String? model,
     String? requestKey,
   }) async {
-    discussionsAsked.add((agent: agent, model: model));
-    final discussion = await super.discussIdea(project, idea, agent: agent, model: model, requestKey: requestKey);
-    final offer = discussion.start.offer;
-    final start = switch ((discussionRefusal, discussionWaits)) {
+    assistantsAsked.add((agent: agent, model: model));
+    final assistant = await super.startAssistant(project, words, agent: agent, model: model, requestKey: requestKey);
+    final offer = assistant.start.offer;
+    final start = switch ((assistantRefusal, assistantWaits)) {
       (final (String, String) refusal?, _) => StartedTask(
         offer: offer,
         key: offer,
@@ -188,16 +188,27 @@ class WindowPlanningSource extends MockPlanningSource {
       ),
       _ => null,
     };
-    return start == null ? discussion : IdeaDiscussionStarted(task: discussion.task, start: start);
+    if (start != null) return AssistantStarted(task: assistant.task, start: start);
+    assistantContainer = assistant.start.container;
+    // The machine runs the task the planner started, so its row and its terminal are there.
+    onStarted?.call(project, {
+      'tasks': [
+        {'containerId': assistant.start.container, 'atWork': true, 'mode': 'AGENT', 'agent': agent},
+      ],
+    });
+    return assistant;
   }
 
-  /// The name and words Porelo refuses every discussion's start with from now on, as the planner answers it; checked
-  /// before [discussionWaits]; null leaves the start as the planner's stand-in answers it.
-  (String, String)? discussionRefusal;
+  /// The container of the assistant last started, as the planner names it.
+  String? assistantContainer;
 
-  /// What every discussion's start waits for in Porelo from now on, one of StartedTaskWaitsOn, as the planner answers it, asking again by
-  /// itself; null leaves the start as the planner's stand-in answers it.
-  String? discussionWaits;
+  /// The name and words Porelo refuses every assistant's start with from now on, as the planner answers it; checked
+  /// before [assistantWaits]; null leaves the start as the planner's stand-in answers it.
+  (String, String)? assistantRefusal;
+
+  /// What every assistant's start waits for in Porelo from now on, one of StartedTaskWaitsOn, as the planner answers
+  /// it, asking again by itself; null leaves the start as the planner's stand-in answers it.
+  String? assistantWaits;
 
   /// Stops the task of a container on the machine, as the planner stops a task through Porelo itself; null leaves the
   /// machine's tasks as they are.

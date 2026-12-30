@@ -409,19 +409,6 @@ abstract interface class StartsWork {
     String? task,
   });
 
-  /// Starts a discussion as ordered, in no repository of its own, with [parts] as its order names them; its
-  /// idea comes back as a report of its task. Answers and refuses as [startOrdered] does.
-  Future<StartProgress> startDiscussion({
-    required String project,
-    required String agent,
-    required String model,
-    required Mode mode,
-    required String prompt,
-    required StartParts parts,
-    String? callerKey,
-    void Function(StartEvent event)? onEvent,
-  });
-
   /// Stops a task, keeping it and its workspace.
   Future<Stopped> stopTask(String task);
 
@@ -1402,31 +1389,6 @@ class PoreloBackend
     // Absent and empty both mean none to the machine, so one that takes no such list is asked for none.
     readLanded: parts.readLanded.isEmpty ? null : parts.readLanded,
     projectServices: parts.projectServices,
-  );
-
-  @override
-  Future<StartProgress> startDiscussion({
-    required String project,
-    required String agent,
-    required String model,
-    required Mode mode,
-    required String prompt,
-    required StartParts parts,
-    String? callerKey,
-    void Function(StartEvent event)? onEvent,
-  }) => _startRunning(
-    project: project,
-    callerKey: callerKey,
-    onEvent: onEvent,
-    () => _startWith(
-      parts,
-      project: project,
-      callerKey: callerKey,
-      agent: agent,
-      model: model,
-      mode: mode,
-      prompt: prompt,
-    ),
   );
 
   /// Follows a start whose prompt the agent runs on, answering once Start says its agent runs (the step `AGENT` in

@@ -42,23 +42,15 @@ void main() {
       await iChooseStoryWork(tester, 'cancel');
       await storyWorkProves(tester, 'nothing started');
     });
-    testWidgets('''Dropping a builder requires a comment''', (tester) async {
+    testWidgets('''A changed model and reading limits reach the daemon''', (tester) async {
       await bddSetUp(tester);
       await iOpenStoryWorkFor(tester, 'ST291');
-      await iChooseStoryWork(tester, 'drop builder');
-      await storyWorkProves(tester, 'start disabled');
-      await iChooseStoryWork(tester, 'comment and start');
-      await storyWorkProves(tester, 'running work visible');
-    });
-    testWidgets('''Changed participants and reading limits reach the daemon''', (tester) async {
-      await bddSetUp(tester);
-      await iOpenStoryWorkFor(tester, 'ST291');
-      await iChooseStoryWork(tester, 'change builder and rounds');
+      await iChooseStoryWork(tester, 'change main model and rounds');
       await iChooseStoryWork(tester, 'refold issue rounds');
       await storyWorkProves(tester, 'per issue rounds retained');
-      await storyWorkProves(tester, 'start disabled');
       await iChooseStoryWork(tester, 'comment and start');
-      await storyWorkProves(tester, 'running work visible');
+      await storyWorkProves(tester, 'chosen reading limits ordered');
+      await storyWorkProves(tester, 'chosen main model at work');
     });
     testWidgets('''A refused start shows the daemon detail''', (tester) async {
       await bddSetUp(tester);
@@ -233,17 +225,6 @@ void main() {
       await storyWorkProves(tester, 'working work missing');
       await iChooseStoryWork(tester, 'open story menu');
       await storyWorkProves(tester, 'start unavailable');
-    });
-    testWidgets('''Sub-agent Change begins with the proposal and requires a difference''', (tester) async {
-      await bddSetUp(tester);
-      await iOpenStoryWorkFor(tester, 'ST291');
-      await iChooseStoryWork(tester, 'change builder');
-      await storyWorkProves(tester, 'change proposal prefilled');
-      await storyWorkProves(tester, 'start disabled');
-      await iChooseStoryWork(tester, 'change builder agent');
-      await iChooseStoryWork(tester, 'change builder model');
-      await iChooseStoryWork(tester, 'comment and start');
-      await storyWorkProves(tester, 'running work visible');
     });
   });
 }

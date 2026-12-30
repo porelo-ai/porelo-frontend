@@ -76,18 +76,6 @@ class _Wedged implements FleetBackend {
       throw const Disconnected('nothing there');
 
   @override
-  Future<StartProgress> startDiscussion({
-    required String project,
-    required String agent,
-    required String model,
-    required Mode mode,
-    required String prompt,
-    required StartParts parts,
-    String? callerKey,
-    void Function(StartEvent event)? onEvent,
-  }) => throw UnimplementedError();
-
-  @override
   Future<TaskResult> taskResult(String task) => throw UnimplementedError();
 
   @override
@@ -667,18 +655,6 @@ class _Machine implements FleetBackend {
 
   @override
   Future<Removed> removeTask(String task, {bool? rescue, bool? force}) async => throw UnimplementedError();
-
-  @override
-  Future<StartProgress> startDiscussion({
-    required String project,
-    required String agent,
-    required String model,
-    required Mode mode,
-    required String prompt,
-    required StartParts parts,
-    String? callerKey,
-    void Function(StartEvent event)? onEvent,
-  }) => throw UnimplementedError();
 
   @override
   Future<TaskResult> taskResult(String task) => throw UnimplementedError();

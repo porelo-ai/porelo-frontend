@@ -456,41 +456,6 @@ void main() {
     });
   });
 
-  // Harm: a discussion starts as an ordinary task, one repository writable and nothing handed back, or with a
-  // repository the order never named.
-  test('a discussion asks for every repository read only and for its result file, naming no repository', () async {
-    final asked = <Map<String, dynamic>>[];
-    daemon.stream('Start', (parameters) async* {
-      asked.add(parameters);
-      yield <String, dynamic>{'container': 'porelo-demo-idea', 'exitCode': 0, 'action': 'CREATE'};
-    });
-    final backend = PoreloBackend(Backend(socketPath: daemon.socketPath, label: 'mock'), asksToCertify: false);
-    await backend.open();
-
-    final answer = await backend.startDiscussion(
-      project: 'demo',
-      agent: 'claude',
-      model: 'opus',
-      mode: Mode.agent,
-      prompt: 'Discuss the idea.',
-      parts: StartParts(rights: [], projectServices: false, allRepositories: true),
-    );
-
-    expect(asked.single, <String, dynamic>{
-      'project': 'demo',
-      'agent': 'claude',
-      'model': 'opus',
-      'mode': 'AGENT',
-      'prompt': 'Discuss the idea.',
-      'now': true,
-      'allRepositories': true,
-      'rights': <String>[],
-      'projectServices': false,
-      'steps': true,
-    });
-    expect(answer.container, 'porelo-demo-idea');
-  });
-
   // Harm: a task reading another task's work reaches the machine holding the right to push or the project's
   // services, or with its rights left to the machine's default set.
   group('a planned start hands Start the parts its order names, unchanged', () {

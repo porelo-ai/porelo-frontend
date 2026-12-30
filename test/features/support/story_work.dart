@@ -51,6 +51,20 @@ Future<void> _setAnEnd(WidgetTester tester) async {
 /// Walks Start work to the step that shows [key]: forward while Next goes on, then back; to the review for its start.
 /// Answers what is found, or, for the start of a frame that cannot reach its review, the Next that holds it.
 Future<Finder> workSee(WidgetTester tester, String key) async {
+  // What a repository's block holds shows once the block is open.
+  final inABlock = RegExp(r'^story-work-(?:main-(?:agent|model|effort)|issues|role|order) (.+)$').firstMatch(key);
+  if (inABlock != null && workKey(key).evaluate().isEmpty) {
+    final open = await _workSeen(tester, 'story-work-open ${inABlock.group(1)}');
+    if (workKey(key).evaluate().isEmpty) {
+      await tester.ensureVisible(open);
+      await tester.tap(open);
+      await World.settle(tester);
+    }
+  }
+  return _workSeen(tester, key);
+}
+
+Future<Finder> _workSeen(WidgetTester tester, String key) async {
   final found = workKey(key);
   final next = workKey('story-work-next');
   if (found.evaluate().isNotEmpty || next.evaluate().isEmpty) return found;
@@ -313,8 +327,6 @@ Future<void> chooseWork(WidgetTester tester, String choice) async {
     case 'start':
       await workTap(tester, 'story-work-start');
       await backToThePlanning(tester);
-    case 'drop builder':
-      await workTap(tester, 'story-work-choice ${workRepository()} porelo/B540/helper DROP');
     case 'comment and start':
       await workText(tester, 'story-work-comment', 'Use the chosen reading setup.');
       await workTap(tester, 'story-work-start');
@@ -327,14 +339,6 @@ Future<void> chooseWork(WidgetTester tester, String choice) async {
       await World.settle(tester);
     case 'change main model':
       await workText(tester, 'story-work-main-model porelo', 'chosen-main-model');
-    case 'change builder':
-      await workTap(tester, 'story-work-choice porelo porelo/B540/helper CHANGE');
-    case 'change builder agent':
-      await workTap(tester, 'story-work-agent porelo porelo/B540/helper');
-      await tester.tap(find.byKey(const Key('start-agent-choice an-agent')).last);
-      await World.settle(tester);
-    case 'change builder model':
-      await workText(tester, 'story-work-model porelo porelo/B540/helper', 'chosen-builder-model');
     case 'comment':
       await workText(tester, 'story-work-comment', 'Use the chosen reading setup.');
     case 'refold issue rounds':
@@ -348,9 +352,8 @@ Future<void> chooseWork(WidgetTester tester, String choice) async {
       await World.settle(tester);
     case 'show closed cards':
       await workTap(tester, 'planning-fold-phase Done');
-    case 'change builder and rounds':
-      await workTap(tester, 'story-work-choice ${workRepository()} porelo/B540/helper CHANGE');
-      await workText(tester, 'story-work-model ${workRepository()} porelo/B540/helper', 'chosen-builder-model');
+    case 'change main model and rounds':
+      await workText(tester, 'story-work-main-model ${workRepository()}', 'chosen-main-model');
       await workText(tester, 'story-work-rounds', '5');
       final perIssue = find.text('Per issue');
       await tester.ensureVisible(perIssue);
@@ -403,17 +406,8 @@ Future<void> proveWork(WidgetTester tester, String proof) async {
       expect((await workSee(tester, 'story-work-coordinator')), findsOneWidget);
       expect((await workSee(tester, 'story-work-task porelo')), findsOneWidget);
       expect((await workSee(tester, 'story-work-task porelo-host')), findsOneWidget);
-      expect(find.textContaining('B540, B541'), findsOneWidget);
-      expect(
-        tester.widget<ChoiceChip>((await workSee(tester, 'story-work-choice porelo porelo/B540/helper KEEP'))).selected,
-        isTrue,
-      );
-      expect(
-        tester
-            .widget<ChoiceChip>((await workSee(tester, 'story-work-choice porelo-host porelo-host/HO156/helper KEEP')))
-            .selected,
-        isTrue,
-      );
+      final issues = await workSee(tester, 'story-work-issues porelo');
+      expect(tester.widget<Text>(issues).data, contains('B540, B541'));
       // The one mode the planner allows is no step of its own: the review says it, beside the start.
       await workSee(tester, 'story-work-start');
       expect(find.text('Unattended'), findsOneWidget);
@@ -503,6 +497,16 @@ Future<void> proveWork(WidgetTester tester, String proof) async {
     case 'working work missing':
       await revealWork('In analysis');
       expect(cardText(), contains('Work not reported'));
+    case 'chosen reading limits ordered':
+      final asked = World.planning.work.calls.singleWhere((call) => call.$1 == 'StartStoryWork').$2;
+      expect(asked['readingRounds'], 5);
+      expect(asked['issueReadingRounds'], [
+        {'issue': storyReadingIssue, 'rounds': 7},
+      ]);
+    case 'chosen main model at work':
+      expect(workKey('story-work-dialog'), findsNothing);
+      await revealWork('Backlog');
+      expect(cardText(), contains('chosen-main-model'));
     case 'start available':
       expect(menuEntryEnabled(tester, workKey('planning-start ST291')), isTrue);
     case 'started main model visible':
@@ -510,27 +514,6 @@ Future<void> proveWork(WidgetTester tester, String proof) async {
       await revealWork('Backlog');
       expect(cardText(), contains('chosen-main-model'));
       expect(cardText(), contains('an-agent'));
-    case 'change proposal prefilled':
-      expect(
-        tester
-            .widget<DropdownButtonFormField<String>>(
-              (await workSee(tester, 'story-work-agent porelo porelo/B540/helper')),
-            )
-            .initialValue,
-        'codex',
-      );
-      expect(
-        tester
-            .widget<EditableText>(
-              find.descendant(
-                of: (await workSee(tester, 'story-work-model porelo porelo/B540/helper')),
-                matching: find.byType(EditableText),
-              ),
-            )
-            .controller
-            .text,
-        'proposed-model',
-      );
     case 'per issue rounds retained':
       expect(
         tester
@@ -643,13 +626,13 @@ Future<void> proveWork(WidgetTester tester, String proof) async {
         expect(text.data, key == 'story-work-task porelo' ? 'porelo' : 'porelo${String.fromCharCode(0x2011)}host');
         expect(tester.getSize(name).width, lessThanOrEqualTo(390));
       }
-      await workTap(tester, 'story-work-choice porelo porelo/B540/helper CHANGE');
-      for (final key in ['story-work-agent porelo porelo/B540/helper', 'story-work-model porelo porelo/B540/helper']) {
-        await tester.ensureVisible(workKey(key));
+      for (final key in ['story-work-main-agent porelo', 'story-work-main-model porelo']) {
+        final field = await workSee(tester, key);
+        await tester.ensureVisible(field);
         await tester.pump();
-        expect(workKey(key).hitTestable(), findsOneWidget);
+        expect(field.hitTestable(), findsOneWidget);
       }
-      await workText(tester, 'story-work-model porelo porelo/B540/helper', 'narrow-builder-model');
+      await workText(tester, 'story-work-main-model porelo', 'narrow-main-model');
       await workSee(tester, 'story-work-rounds');
       final perIssue = find.text('Per issue');
       await tester.ensureVisible(perIssue);

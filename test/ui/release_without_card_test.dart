@@ -6,9 +6,10 @@ import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/app/task_certifying.dart';
 
-import '../features/step/i_offer_the_idea_for_discussion.dart';
+import '../features/step/i_tell_the_assistant.dart';
 import '../features/step/i_open_the_planning_board.dart';
-import '../features/step/i_start_the_discussion_with_the_agent.dart';
+import '../features/step/i_start_the_assistant_with_the_agent.dart';
+import '../features/step/the_work_rules_offer_the_agents_and.dart';
 import '../features/support/world.dart';
 import '../support/organization_fixtures.dart';
 import '../support/said.dart';
@@ -75,9 +76,10 @@ void main() {
         ];
       await World.startApp(tester, organizationSource: reads());
       await iOpenThePlanningBoard(tester);
-      World.planning.discussionWaits = StartedTaskWaitsOn.noCertifiedKey;
-      await iOfferTheIdeaForDiscussion(tester, 'Let the board show who is at work');
-      await iStartTheDiscussionWithTheAgent(tester, 'other-agent');
+      await theWorkRulesOfferTheAgentsAnd(tester, 'an-agent', 'other-agent');
+      World.planning.assistantWaits = StartedTaskWaitsOn.noCertifiedKey;
+      await iTellTheAssistant(tester, 'Let the board show who is at work');
+      await iStartTheAssistantWithTheAgent(tester, 'other-agent');
       // A refused stream ends outside the test's clock.
       await tester.runAsync(() => Future<void>.delayed(Duration.zero));
       await World.settle(tester);
