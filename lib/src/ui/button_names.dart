@@ -11,6 +11,7 @@ import '../app/desk.dart';
 /// On Linux it also says of each control whether it can be used in the words that engine reads: it reports one as
 /// usable as soon as anything is said of its being enabled, also that it is not, and one that says nothing of it, such
 /// as a tab or a list to choose from, as not usable. One that nobody can do anything with is not usable either.
+/// A Mac's engine reads the words as they are meant, so there one that cannot be used is said to be so.
 ///
 /// It stands where the window's whole semantics leave for the engine, so it holds for every button, also one of a
 /// package or in a dialog, and nothing on screen changes.
@@ -18,14 +19,17 @@ mixin ButtonNames on SemanticsBinding {
   @override
   SemanticsUpdateBuilder createSemanticsUpdateBuilder() {
     final builder = super.createSemanticsUpdateBuilder();
-    return desk.isWindows ? builder : _NamingBuilder(builder);
+    return desk.isWindows ? builder : _NamingBuilder(builder, saysNotUsable: desk.isMac);
   }
 }
 
 class _NamingBuilder implements SemanticsUpdateBuilder {
-  _NamingBuilder(this._engine);
+  _NamingBuilder(this._engine, {required this.saysNotUsable});
 
   final SemanticsUpdateBuilder _engine;
+
+  /// Whether the engine is told that a control cannot be used, rather than nothing of it.
+  final bool saysNotUsable;
 
   /// What a person does with a control: presses it, raises or lowers it, or types into it.
   static final _uses =
@@ -90,6 +94,8 @@ class _NamingBuilder implements SemanticsUpdateBuilder {
     final usable =
         flags.isEnabled != Tristate.isFalse && (actions & _uses != 0 || flags.isSlider && actions & _drags != 0)
         ? Tristate.isTrue
+        : saysNotUsable && flags.isEnabled == Tristate.isFalse
+        ? Tristate.isFalse
         : Tristate.none;
     _engine.updateNode(
       id: id,

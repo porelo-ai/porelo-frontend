@@ -1,3 +1,5 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
@@ -132,6 +134,32 @@ void main() {
     expect(tester.sentAsUsable('Field under it'), isFalse);
     expect(tester.sentAsUsable('Beside it'), isTrue);
     expect(tester.sentAsUsable('Edge'), isTrue);
+  });
+
+  // Harm: a person who hears the window on a Mac presses a button that does nothing, and is never told why.
+  testWidgets('on a Mac a button that cannot be used is sent as such, any other as on Linux', (tester) async {
+    final before = desk;
+    desk = Desk.of('macos', const {});
+    addTearDown(() => desk = before);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              const FilledButton(onPressed: null, child: Text('Off')),
+              const IconButton(tooltip: 'Off too', icon: Icon(Icons.tune), onPressed: null),
+              FilledButton(onPressed: () {}, child: const Text('On')),
+              const Text('Words'),
+            ],
+          ),
+        ),
+      ),
+    );
+    final sent = {for (final node in (tester.binding as SentSemantics).sentNodes) node.label: node.flags.isEnabled};
+    expect(sent['Off'], Tristate.isFalse);
+    expect(sent['Off too'], Tristate.isFalse, reason: 'its name is sent as before');
+    expect(sent['On'], Tristate.isTrue);
+    expect(sent['Words'], Tristate.none);
   });
 
   // Harm: on Windows, whose engine hands on the tooltip itself, every icon button is read out twice.
