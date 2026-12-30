@@ -24,7 +24,7 @@ import 'loopback_carrier.dart' show CarrierBudget;
 import 'machines.dart';
 import 'run_here.dart';
 import 'service_forward.dart';
-import 'task_certifying.dart' show CertifyRefused, certifyStockKey, whyNotStock;
+import 'task_certifying.dart' show CertifyRefused, certifyStockKey, noCardToCertify, whyNotStock;
 import 'tunnel.dart' show TunnelState, Tunnels;
 import 'run_here.dart' as here;
 import 'settings.dart';
@@ -57,6 +57,9 @@ abstract interface class BlockFrame {
 
   /// Closes the side panel while it shows [task]; otherwise does nothing.
   void closeConsole(BlockTask task);
+
+  /// Whether [project] on [machine] is surely in no organization; false wherever that is not known.
+  Future<bool> inNoOrganization(Machine machine, String project);
 
   /// The agents [machine] offers a start.
   Future<BlockAgents> agents(Machine machine);
@@ -835,6 +838,13 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     if (answer.wanted.isEmpty) {
       yield BlockCertified(made: 0, count: answer.left, validBefore: until);
       return;
+    }
+    // Nobody can certify: where the project is the person's own, the key of their card would.
+    if (answer.certifiers.isEmpty && project != defaultProject) {
+      var own = false;
+      await order.until(Future.sync(() async => own = await frame?.inNoOrganization(machine, project) ?? false));
+      if (order.cancelled) return;
+      if (own) throw BlockCertifyRefused(BlockCertifyFailure.declined, 'declined', noCardToCertify(project));
     }
     yield const BlockCertifyAsking();
     final certificates = <String>[];

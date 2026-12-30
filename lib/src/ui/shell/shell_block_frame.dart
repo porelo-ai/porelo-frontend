@@ -43,6 +43,7 @@ class ShellBlockFrame implements BlockFrame {
     required this.openChat,
     required this.showConsoleIn,
     required this.closeConsoleIn,
+    required this.isInNoOrganization,
     this.handOn,
   });
 
@@ -90,6 +91,12 @@ class ShellBlockFrame implements BlockFrame {
 
   /// Closes the side panel while it shows a task.
   final void Function(BlockTask task) closeConsoleIn;
+
+  /// Whether a project on a machine is surely in no organization.
+  final Future<bool> Function(Machine machine, String project) isInNoOrganization;
+
+  @override
+  Future<bool> inNoOrganization(Machine machine, String project) => isInNoOrganization(machine, project);
 
   @override
   void showConsole(Machine? machine, BlockTask task, String agent) => showConsoleIn(machine, task, agent);

@@ -20,6 +20,23 @@ const _certifier = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBB
 StockKey _wanted(String name, {String project = 'acme'}) =>
     StockKey(name: name, principal: 'task:$project:$name', key: _key, keyId: 'porelo task $name by person');
 
+/// A frame that knows of the projects in no organization what the test sets.
+class _Frame implements BlockFrame {
+  bool sure = true;
+  Completer<void>? holds;
+  final asked = <(String machine, String project)>[];
+
+  @override
+  Future<bool> inNoOrganization(Machine machine, String project) async {
+    asked.add((machine.name, project));
+    await holds?.future;
+    return sure;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 /// A machine with a stock of task keys, answering as the test sets it.
 class _Stock extends FakeBackend implements CertifiesStock {
   _Stock() : super(const []);
@@ -267,6 +284,55 @@ void main() {
       ),
       throwsA(isA<CertifyRefused>()),
     );
+  });
+
+  // Harm: a person without a card is sent to an access file their project does not have, or one of an organization to a
+  // card that changes nothing there; and a stock somebody can certify is refused for want of a card.
+  test('a stock nobody can certify names the card only where the project is surely in no organization', () async {
+    host.certifyKey = certifyStockKey;
+    final frame = host.frame = _Frame();
+    stock
+      ..wanted = [_wanted('ahead-0000000a')]
+      ..certifiers = const [];
+    Future<String> refusal() => _ask(
+      host,
+      'there',
+      'planner/run-1',
+      1,
+      until,
+    ).toList().then((_) => 'certified', onError: (Object refused) => (refused as BlockCertifyRefused).words);
+
+    expect(await refusal(), noCardToCertify('acme'));
+    expect(frame.asked, [('there', 'acme')]);
+
+    frame.sure = false;
+    expect(await refusal(), "The host named no key of the project's members to certify with.");
+
+    frame
+      ..sure = true
+      ..asked.clear();
+    host.certifyKey = (key, {required project, required certifiers, required until, required release}) async => 'cert';
+    stock.certifiers = const [_certifier];
+    expect(await refusal(), 'certified');
+    expect(frame.asked, isEmpty);
+    expect(stock.handed, hasLength(1));
+  });
+
+  // Harm: an organization that does not answer keeps the machine's queue after the person gave up, so no later release
+  // is ever certified.
+  test('a cancelled order does not wait for whether the project is in no organization', () async {
+    final frame = host.frame = _Frame()..holds = Completer<void>();
+    stock
+      ..wanted = [_wanted('ahead-0000000a')]
+      ..certifiers = const [];
+    final waiting = _ask(host, 'there', 'planner/run-1', 1, until).listen((_) {});
+    await pumpEventQueue();
+    expect(frame.asked, hasLength(1));
+
+    await waiting.cancel();
+    stock.certifiers = const [_certifier];
+    final next = await _ask(host, 'there', 'planner/run-2', 1, until).toList().timeout(const Duration(seconds: 5));
+    expect((next.last as BlockCertified).made, 1);
   });
 
   // Harm: a stock certificate signed with another key id than the machine named is refused there, so no task starts.

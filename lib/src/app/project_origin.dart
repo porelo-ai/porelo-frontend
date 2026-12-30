@@ -63,6 +63,30 @@ String? whyOriginNotKnown(Machine machine, ProjectOnScreen project, Organization
   };
 }
 
+/// Whether [project], on this very computer's [machine], is surely in no organization, by an [organization] read anew.
+///
+/// False wherever that is not known: another machine's account may read an organization of its own, a reading that failed
+/// or is stale tells nothing, and a name the organization uses too is the organization's.
+Future<bool> surelyInNoOrganization(
+  Machines machines,
+  Machine machine,
+  String project,
+  Organization? organization,
+) async {
+  if (!machine.isHere || organization == null) return false;
+  // The person asked for no reading, so none asks them for a token.
+  await askingForNoToken(organization.refresh);
+  // Where a later read took this one's place, only its answer counts.
+  await organization.newestRead();
+  final view = organization.view;
+  if (!organization.noOrganization) {
+    if (view == null || view.stale || organization.problem != null) return false;
+    if (view.projects.any((each) => each.name == project)) return false;
+  }
+  final here = projectsOnMachine(machines, machine).where((each) => each.name == project).firstOrNull;
+  return here != null && projectOrigin(machine, here, organization) == ProjectOrigin.own;
+}
+
 /// Whether [machine] is one [view]'s organization names.
 bool isMachineOf(OrganizationView view, Machine machine) => view.hosts.any((host) => _isIt(machine, host));
 

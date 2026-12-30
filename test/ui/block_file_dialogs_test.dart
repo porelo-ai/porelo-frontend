@@ -50,6 +50,7 @@ void main() {
       openChat: (_, _, _) => unused(),
       showConsoleIn: (_, _, _) => unused(),
       closeConsoleIn: (_) => unused(),
+      isInNoOrganization: (_, _) => unused(),
     );
   }
 

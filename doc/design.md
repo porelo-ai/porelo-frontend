@@ -1088,7 +1088,9 @@ interfaces, plain types and stand-ins;
   exactly `task:<project>:<name>`, no more than the release's tasks), has the person's agent here certify each by the
   first of the project's certifiers it holds, until the order's end, with that value as the extension `release@porelo`
   (`ssh-keygen -O extension:release@porelo=<value>`; nothing of the stock's answer goes into it), and hands them back
-  (`CertifyStock`), saying how many of how many; one filling per machine at a time. A start certified for itself
+  (`CertifyStock`), saying how many of how many; one filling per machine at a time. Where the machine names no
+  certifier, the refusal names the person's identity card only if the project surely is in no organization: it lies on
+  this computer, and the organization, read anew without asking the person for anything, does not name it. A start certified for itself
   carries no release. Where the machine's vault is locked, the filling waits until it reads open, then goes on for that order alone with no new
   press; cancelling the order, or the window's end, ends that wait and asks the machine nothing more. A machine whose
   daemon has no stock (`MethodNotFound`) is not offered; one not reached is refused as not connected, and without the

@@ -138,6 +138,12 @@ Future<String> _certify(
   }
 }
 
+/// Why nobody can certify a task of [project], which is in no organization: the key of the person's identity card would,
+/// and the machine found no valid one.
+String noCardToCertify(String project) =>
+    'Project $project is in no organization, so the key of your identity card certifies its tasks, and your card is '
+    'missing or has ended. Under “My cards & keys”, “Make my card…” makes one and “Renew my card” renews an ended one.';
+
 /// The name a machine gives a key of a plan's stock: `ahead-` and eight hex digits.
 final RegExp _stockName = RegExp(r'^ahead-[0-9a-f]{8}$');
 

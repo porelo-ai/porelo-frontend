@@ -310,6 +310,15 @@ class _ShellState extends State<Shell> {
     openChat: _openChat,
     showConsoleIn: _console.show,
     closeConsoleIn: _console.closeFor,
+    isInNoOrganization: (machine, project) async {
+      var sure = false;
+      // Read for a refusal the person only reads, so an unknown forge key found in it opens no question.
+      await _forgeTrust.quietly(
+        () async =>
+            sure = mounted && await surelyInNoOrganization(widget.services.machines, machine, project, _organization),
+      );
+      return sure;
+    },
   );
 
   /// The side panel with one task's console, beside whatever page is shown.

@@ -4,9 +4,24 @@ import 'package:porelo_frontend/src/app/fleet_model.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/app/project_origin.dart';
+import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_host/porelo_host.dart' as host;
 
+import '../features/support/world.dart';
 import '../support/organization_fixtures.dart';
+
+/// Records of each read whether it may ask the person for a token.
+class _SaysWhetherItMayAsk extends FixtureOrganization {
+  _SaysWhetherItMayAsk(super.view);
+
+  final mayAsk = <bool>[];
+
+  @override
+  Future<OrganizationView> read() {
+    mayAsk.add(mayAskForAToken);
+    return super.read();
+  }
+}
 
 void main() {
   const key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
@@ -105,5 +120,66 @@ void main() {
   test('without the organization, what a host carries is not the person\'s own', () {
     expect(projectOrigin(laptop, project('notes'), null), ProjectOrigin.own);
     expect(projectOrigin(build, project('demo', carried: true), null), ProjectOrigin.otherOrganization);
+  });
+
+  group('a project surely in no organization', () {
+    final there = const Machine(name: 'there', socketPath: '/nowhere/there.sock');
+    late Machines machines;
+
+    setUp(() async {
+      machines = Machines(
+        Settings(MemorySettingsStore()),
+        reach: (machine) => FakeBackend(const [])
+          ..theProjectsItHas = [
+            project('notes').project,
+            project('demo').project,
+            project('kept', carried: true).project,
+          ],
+        tunnels: FakeTunnels(),
+      );
+      addTearDown(machines.dispose);
+      await machines.load();
+      await machines.add(there);
+      await pumpEventQueue();
+    });
+
+    Future<bool> sure(String name, {Machine? on, Organization? of}) =>
+        surelyInNoOrganization(machines, on ?? machines.all.first, name, of ?? organization);
+
+    // Harm: a person of an organization is sent to their card, which certifies nothing there.
+    test('is one of this computer that an organization read anew does not name', () async {
+      expect(machines.all.first.isHere, isTrue);
+      expect(await sure('notes'), isTrue);
+      expect(await sure('demo'), isFalse, reason: 'the organization names it');
+      expect(await sure('kept'), isFalse, reason: 'a host carries it');
+      expect(await sure('gone'), isFalse, reason: 'the machine lists none of that name');
+      expect(await sure(defaultProject), isFalse);
+      expect(await sure('notes', on: there), isFalse, reason: "another machine's account may read an organization");
+      expect(await surelyInNoOrganization(machines, machines.all.first, 'notes', null), isFalse);
+    });
+
+    // Harm: a refusal the person only reads opens a prompt for their forge token.
+    test('is found without asking the person for a token', () async {
+      final asks = _SaysWhetherItMayAsk(view);
+      final read = Organization(asks);
+      addTearDown(read.dispose);
+      expect(await sure('notes', of: read), isTrue);
+      expect(asks.mayAsk, [false]);
+    });
+
+    // Harm: a person of an organization is sent to their card by an answer that is old or was never given.
+    test('is none while the organization was not read just now', () async {
+      source.view = organizationFor('pat', stale: true);
+      expect(await sure('notes'), isFalse);
+      source
+        ..view = view
+        ..refuseReads = const OrganizationRefused('The store is out of reach.');
+      expect(await sure('notes'), isFalse);
+      final never = Organization(source);
+      addTearDown(never.dispose);
+      expect(await sure('notes', of: never), isFalse);
+      source.refuseReads = const OrganizationRefused('none', reason: noOrganizationReason);
+      expect(await sure('notes', of: never), isTrue);
+    });
   });
 }
