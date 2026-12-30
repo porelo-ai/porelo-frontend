@@ -4285,7 +4285,8 @@ diff --git a/lib/money.dart b/lib/money.dart
     final shown = screens[task];
     final recording = recordings[task];
     if (recording != null) {
-      final (lines, end) = recording.screen(last);
+      final (recorded, end) = recording.screen(last);
+      final lines = escapes ? recorded : _withoutEscapes(recorded);
       return Screen(of: recording.of, lines: shown?.lines ?? lines, live: shown?.live ?? true, end: end);
     }
     if (shown == null) throw const FeatureNotSupported('Screen');
@@ -4314,11 +4315,21 @@ diff --git a/lib/money.dart b/lib/money.dart
     }
     try {
       final page = recording.before(before, lines);
-      return ScreenPage(lines: page.lines, offset: page.offset, atStart: page.atStart);
+      return ScreenPage(
+        lines: escapes ? page.lines : _withoutEscapes(page.lines),
+        offset: page.offset,
+        atStart: page.atStart,
+      );
     } on BadPosition {
       throw DaemonRefusal('InvalidParameter', {'before': before});
     }
   }
+
+  /// [lines] as the daemon sends them where no escape sequences are asked for: without them, and without the gaps they
+  /// moved over.
+  static List<String> _withoutEscapes(List<String> lines) => <String>[
+    for (final line in lines) line.replaceAll(RegExp('\x1b\\[[0-?]*[ -/]*[@-~]'), ''),
+  ];
 
   /// What each task used, by task; none where the machine has no `Usage`.
   final Map<String, Usage> usages = <String, Usage>{};

@@ -259,6 +259,7 @@ abstract final class PressWords {
     'earlier-list',
     'earlier-output',
     'earlier-overlap',
+    'earlier-replaced',
     'earlier-retry',
     'earlier-status',
     'earlier-title',

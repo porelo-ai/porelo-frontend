@@ -397,18 +397,24 @@ The OpenAPI documents carry the detail, a comment per call and per field. The sh
 
 The terminal's *Earlier output*:
 
-1. Asks `Screen` for as many last lines as its buffer holds and its `end`, then `ScreenBefore` with that same `of`
-   from `end` in pages of 1000 until `atStart`.
-2. Matches `Screen`'s lines against the recording's from the newest line backward, across pages (trailing blanks
-   ignored), drops every line equal to its counterpart and stops at the first that differs, and says above the
-   terminal that the lines may overlap where fewer than all of them matched.
-3. Takes lines older than the match whole.
+1. Asks `Screen` for the 10,000 lines a session keeps at most and shows them. The recording is not asked yet. Nothing in
+   the answer says whether the session dropped older lines, so that is never concluded from it.
+2. Once the reader reaches the oldest line, asks `ScreenBefore` with that same `of` from `end` in pages of 1000 until
+   `atStart`, with `escapes`, and draws each line itself: a program moves the cursor over a gap instead of writing
+   blanks, and the plain text loses it.
+3. Matches `Screen`'s lines against the recording's from the newest line backward, across pages (trailing blanks
+   ignored, and the blank lines at the recording's end, which `Screen` leaves out), drops every line equal to its
+   counterpart, stops at the first that differs and takes the older ones whole. Where fewer than all matched, a line
+   between the two says that the recording's may repeat the terminal's.
 
 - `atStart` says only that nothing older is kept, which is not the session's start.
 - Both paging calls require `of`: omitting it is `InvalidParameter`, and a name that no longer matches is `NoSuchLog`
   even when the new output has grown past the old position.
-- On `NoSuchLog`, earlier output starts again from `Screen` and replaces the previous recording; repeated replacement is
-  said as a failure.
+- On `NoSuchLog`, earlier output starts again from `Screen` and replaces the previous recording, and a line says
+  so; repeated replacement is said as a failure.
+- An `end` of 0 under several lines on the screen is a program that draws its whole screen anew and never ends a line,
+  as Claude Code does: nothing of its recording comes back, so `ScreenBefore` is not asked, and *Earlier output* sends
+  the reader to the wheel in the terminal, never saying that nothing older is kept.
 - No `end` reads as *not kept*; a refusal, a call the daemon does not serve included, is said, never shown as the
   session's start
 

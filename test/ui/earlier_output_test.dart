@@ -16,7 +16,7 @@ import '../support/session_recording.dart';
 
 import 'package:porelo_frontend/src/ui/earlier_output_pane.dart';
 
-/// A task's terminal showing its earlier output from the daemon on demand, read only above the live terminal.
+/// A task's terminal giving its place to its earlier output from the daemon on demand, read only.
 ///
 /// The stand-in machine serves a recording and its positions: a page asked with a position it never gave is refused.
 void main() {
@@ -41,16 +41,11 @@ void main() {
     backend = FakeBackend(<Task>[]);
   });
 
-  Future<void> open(
-    WidgetTester tester, {
-    double width = 1280,
-    SessionRecording? recording,
-    bool noRecording = false,
-  }) async {
+  Future<void> open(WidgetTester tester, {double width = 1280, FocusOnKeyEventCallback? onKey}) async {
     tester.view.physicalSize = Size(width, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    if (!noRecording) backend.recordings[task] = recording ?? SessionRecording(recorded);
+    backend.recordings[task] = SessionRecording(recorded);
     focus = FocusNode();
     addTearDown(focus.dispose);
     session = Session(
@@ -63,7 +58,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: SessionView(session: session, focusNode: focus, backend: backend),
+          body: SessionView(session: session, focusNode: focus, backend: backend, onKey: onKey),
         ),
       ),
     );
@@ -75,6 +70,9 @@ void main() {
     await tester.pump();
     await tester.pump();
   }
+
+  /// Draws the one frame more after which the lines just built can be selected.
+  Future<void> linesCanBeSelected(WidgetTester tester) => tester.pump();
 
   String status(WidgetTester tester) => tester.widget<Text>(find.byKey(const Key('earlier-status'))).data!;
 
@@ -89,91 +87,228 @@ void main() {
       await tester.pump();
       await tester.pump();
     }
+    // The list builds a little more than it shows.
+    await tester.drag(find.byKey(const Key('earlier-list')), const Offset(0, 6000));
+    await tester.pump();
   }
 
-  // Harm: the live terminal's own buffer is rewritten under the person, or a line is lost or shown twice: the lines
-  // the screen shows are the recording's newest, and only those are dropped, none older.
-  testWidgets('earlier output opens above the terminal, drops the screen’s lines from the newest page and no older', (
-    tester,
-  ) async {
+  /// Goes up from just below the oldest line the terminal keeps until [line] shows.
+  Future<void> showLine(WidgetTester tester, Finder line) async {
+    final list = find.byKey(const Key('earlier-list'));
+    final row = tester.getSize(find.descendant(of: list, matching: find.byType(Text)).last).height;
+    tester
+        .state<ScrollableState>(find.descendant(of: list, matching: find.byType(Scrollable)).first)
+        .position
+        .jumpTo((Session.scrollback - 100) * row);
+    await tester.pump();
+    await tester.pump();
+    for (var i = 0; i < 30 && line.hitTestable().evaluate().isEmpty; i++) {
+      await tester.drag(list, const Offset(0, 300));
+      await tester.pump();
+      await tester.pump();
+    }
+  }
+
+  // Harm: the page is divided and the same lines stand twice, or the live terminal's own buffer is rewritten under the
+  // person, or it is made small and the program in it redraws itself.
+  testWidgets('earlier output takes the terminal’s whole place, each line once, and gives it back', (tester) async {
     await open(tester);
     session.terminal.write('what the live terminal shows\r\n');
-    final textBefore = session.terminal.buffer.getText().trim();
-    final rows = session.terminal.buffer.lines.length;
+    await tester.pump();
+    final area = tester.getRect(find.byKey(const Key('terminal')));
+    final size = (session.terminal.viewWidth, session.terminal.viewHeight);
     await askForEarlier(tester);
-    final newest = recorded.length - 1 - rows;
 
-    expect(find.byKey(const Key('earlier-output')), findsOneWidget);
-    expect(find.byKey(const Key('terminal')), findsOneWidget, reason: 'the live terminal stays below');
-    expect(session.terminal.buffer.getText().trim(), textBefore, reason: 'nothing is written into the live terminal');
-    expect(find.text('output $newest'), findsOneWidget, reason: 'the newest line the screen does not show');
-    expect(find.text('output ${newest + 1}'), findsNothing, reason: 'a line the screen shows is not repeated');
-    expect(find.byKey(const Key('earlier-overlap')), findsNothing, reason: 'the overlap was found, so no divider');
+    final pane = tester.getRect(find.byKey(const Key('earlier-output')));
+    expect(
+      pane.top <= area.top && pane.bottom >= area.bottom && pane.left <= area.left && pane.right >= area.right,
+      true,
+    );
+    expect(find.byKey(const Key('terminal')).hitTestable(), findsNothing, reason: 'never both');
+    expect(find.text('output ${recorded.length - 1}'), findsOneWidget, reason: 'the newest line, at the bottom');
+    session.terminal.write('written meanwhile\r\n');
+    await tester.pump();
+    expect((session.terminal.viewWidth, session.terminal.viewHeight), size, reason: 'it goes on at its size');
     await scrollToTheTop(tester);
 
     expect(status(tester), 'Nothing older is kept.');
-    final shown = tester
-        .widgetList<Text>(find.descendant(of: find.byKey(const Key('earlier-list')), matching: find.byType(Text)))
-        .map((text) => text.data)
-        .toList();
-    expect(shown, contains('output 0'), reason: 'the session’s first line is reachable');
-    expect(
-      tester.widget<Text>(find.byKey(const Key('earlier-title'))).data,
-      contains('${recorded.length - rows} lines'),
-      reason: 'every line but the screen’s is held',
-    );
+    expect(find.text('output 0'), findsOneWidget, reason: 'the session’s first line is reachable');
+    expect(tester.widget<Text>(find.byKey(const Key('earlier-title'))).data, contains('${recorded.length} lines'));
+
+    await tester.tap(find.byKey(const Key('earlier-close')));
+    await tester.pump();
+    expect(find.byKey(const Key('earlier-output')), findsNothing);
+    expect(find.byKey(const Key('terminal')).hitTestable(), findsOneWidget);
+    expect(session.terminal.buffer.getText(), contains('written meanwhile'));
+    expect(focus.hasFocus, isTrue, reason: 'the keyboard is the terminal’s again');
     expect(tester.takeException(), isNull);
   });
 
-  // Harm: lines dropped on a guess where nothing matches what the terminal shows, so the person sees them nowhere.
-  testWidgets('no matching line drops nothing and shows the divider beside the terminal', (tester) async {
-    backend.screens[task] = const Screen(of: '', lines: <String>['a line the recording never had'], live: true);
+  // Harm: lines that stand twice, since the recording did not match a full terminal, read as two runs of the program.
+  testWidgets('older lines that match nothing the terminal keeps are said to be the recording’s', (tester) async {
+    backend.screens[task] = Screen(
+      of: '',
+      lines: <String>[for (var i = 0; i < Session.scrollback; i++) 'as drawn $i'],
+      live: true,
+    );
     await open(tester);
     await askForEarlier(tester);
-
-    expect(find.text('output ${recorded.length - 1}'), findsOneWidget, reason: 'the newest recorded line is kept');
-    expect(
-      tester.widget<Text>(find.byKey(const Key('earlier-overlap'))).data,
-      'The lines above this one and the terminal’s may overlap: no line here matched what the terminal shows.',
-    );
-    expect(
-      tester.getBottomLeft(find.byKey(const Key('earlier-overlap'))).dy,
-      greaterThan(tester.getBottomLeft(find.text('output ${recorded.length - 1}')).dy),
-      reason: 'the divider stands at the newest end, beside the terminal',
-    );
+    await showLine(tester, find.byKey(const Key('earlier-overlap')));
+    expect(find.byKey(const Key('earlier-overlap')), findsOneWidget);
   });
 
-  // Harm: a run that matches only part of what the terminal shows hides the divider, so the person reads the lines
-  // above it as certainly not repeated.
-  testWidgets('a match shorter than the screen is dropped and still shows the divider', (tester) async {
-    final tail = recorded.sublist(recorded.length - 4);
-    backend.screens[task] = Screen(of: '', lines: <String>['a line only the screen has', ...tail], live: true);
+  // Harm: a turn of the wheel or a page key right after a task was opened covers its terminal.
+  for (final way in ['the wheel', 'a trackpad', 'PgUp', 'Shift+PgUp']) {
+    testWidgets('$way at the terminal’s oldest line leaves the terminal in its place', (tester) async {
+      await open(tester);
+      for (final screen in ['', '\x1b[?1049h\x1b[?1000h\x1b[?1006h\x1b[Houtput            [9/9]']) {
+        session.terminal.write(screen);
+        await tester.pump();
+        final at = tester.getCenter(find.byKey(const Key('terminal')));
+        switch (way) {
+          case 'the wheel':
+            await tester.sendEventToBinding(PointerScrollEvent(position: at, scrollDelta: const Offset(0, -120)));
+          case 'a trackpad':
+            final pad = await tester.createGesture(kind: PointerDeviceKind.trackpad);
+            await pad.panZoomStart(at);
+            await pad.panZoomUpdate(at, pan: const Offset(0, 200));
+            await pad.panZoomEnd();
+          default:
+            if (way.startsWith('Shift')) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+            await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+            if (way.startsWith('Shift')) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        }
+        await tester.pump();
+        await tester.pump();
+        expect(find.byKey(const Key('earlier-output')), findsNothing);
+      }
+    });
+  }
+
+  // Harm: what is typed at the earlier output reaches the agent, unseen.
+  testWidgets('keys typed at the earlier output reach nothing, a page key turns it and Escape goes back', (
+    tester,
+  ) async {
     await open(tester);
     await askForEarlier(tester);
-
-    expect(find.text('output ${recorded.length - 5}'), findsOneWidget, reason: 'the four matching lines are dropped');
-    expect(find.text('output ${recorded.length - 4}'), findsNothing);
-    expect(
-      tester.widget<Text>(find.byKey(const Key('earlier-overlap'))).data,
-      contains('only 4 of the terminal’s lines matched'),
-    );
-  });
-
-  // Harm: a wheel turned up while the terminal is scrolled back, short of its oldest line, opens the earlier output over
-  // the lines the person is reading.
-  testWidgets('the wheel turned up away from the oldest line leaves the pane closed', (tester) async {
-    await open(tester);
-    for (var i = 0; i < 300; i++) {
-      session.terminal.write('line $i\r\n');
+    await tester.tapAt(tester.getCenter(find.byKey(const Key('earlier-list'))));
+    focus.requestFocus();
+    await tester.pump();
+    final typed = channel.typed.length;
+    for (final key in [LogicalKeyboardKey.keyY, LogicalKeyboardKey.enter, LogicalKeyboardKey.pageUp]) {
+      await tester.sendKeyEvent(key);
     }
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pump();
-    await tester.pump();
-    final pointer = TestPointer(1, PointerDeviceKind.mouse);
-    await tester.sendEventToBinding(pointer.hover(tester.getCenter(find.byKey(const Key('terminal')))));
-    await tester.sendEventToBinding(pointer.scroll(const Offset(0, -40)));
-    await tester.pump();
+    expect(channel.typed.length, typed);
+    expect(copied, isEmpty);
+    expect(find.text('output ${recorded.length - 1}'), findsNothing, reason: 'the page key turned a page');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
     expect(find.byKey(const Key('earlier-output')), findsNothing);
+    expect(channel.typed.length, typed, reason: 'nor does the Escape that went back');
+    expect(focus.hasFocus, isTrue);
+  });
+
+  /// Presses Tab until the button [label] holds the keyboard.
+  Future<void> tabTo(WidgetTester tester, String label) async {
+    bool there() => Focus.of(tester.element(find.text(label))).hasPrimaryFocus;
+    for (var i = 0; i < 9 && !there(); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(there(), isTrue, reason: '$label is reached by Tab');
+  }
+
+  // Harm: who has no mouse cannot read earlier output at all, or types into a terminal the pane covers.
+  testWidgets('the buttons are reached by Tab, and the covered terminal never is', (tester) async {
+    backend.screens[task] = const Screen(of: '', lines: <String>['only line'], live: true);
+    backend.screenBeforeRefusals[task] = const DaemonRefusal('InvalidParameter');
+    await open(tester);
+    focus.unfocus();
+    await tester.pump();
+    await tabTo(tester, 'Earlier output');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const Key('earlier-output')), findsOneWidget);
+
+    var entered = false;
+    void listen() => entered = entered || focus.hasFocus;
+    focus.addListener(listen);
+    final typed = channel.typed.length;
+    for (var i = 0; i < 8; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+    }
+    expect(entered, isFalse, reason: 'the terminal is passed over');
+    await tabTo(tester, 'Try again');
+    backend.screenBeforeRefusals.remove(task);
+    final asked = backend.screenBeforeSizes[task]!.length;
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump();
+    expect(backend.screenBeforeSizes[task]!.length, greaterThan(asked));
+    expect(find.byKey(const Key('earlier-retry')), findsNothing);
+    await tabTo(tester, 'Back to the terminal');
+    expect(entered, isFalse);
+    focus.removeListener(listen);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(find.byKey(const Key('earlier-output')), findsNothing);
+    expect(focus.hasFocus, isTrue);
+    expect(channel.typed.length, typed, reason: 'none of the keys reached the session');
+  });
+
+  // Harm: with the pane open, F6 no longer leaves the panel and Ctrl+PgUp no longer goes to the next task.
+  testWidgets('the window’s own keys still arrive while the pane has the keyboard', (tester) async {
+    final arrived = <LogicalKeyboardKey>[];
+    await open(
+      tester,
+      onKey: (_, event) {
+        final own = event.logicalKey == LogicalKeyboardKey.f6 || event.logicalKey == LogicalKeyboardKey.pageUp;
+        if (own && event is KeyDownEvent) arrived.add(event.logicalKey);
+        return own ? KeyEventResult.handled : KeyEventResult.ignored;
+      },
+    );
+    await askForEarlier(tester);
+    final typed = channel.typed.length;
+    await tester.sendKeyEvent(LogicalKeyboardKey.f6);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(arrived, <LogicalKeyboardKey>[LogicalKeyboardKey.f6, LogicalKeyboardKey.pageUp]);
+    expect(find.text('output ${recorded.length - 1}'), findsOneWidget, reason: 'the pane did not take the key too');
+    expect(channel.typed.length, typed);
+  });
+
+  // Harm: a command copied from two lines runs as one, or a blank line between two is lost.
+  testWidgets('copied lines keep their ends', (tester) async {
+    backend.screens[task] = const Screen(of: '', lines: <String>['first line', '', 'third', 'last line'], live: true);
+    await open(tester);
+    backend.recordings.remove(task);
+    await askForEarlier(tester);
+    await linesCanBeSelected(tester);
+    final gesture = await tester.startGesture(
+      tester.getTopLeft(find.text('first line')) + const Offset(1, 5),
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.moveTo(tester.getCenter(find.text('third')));
+    await tester.pump();
+    final last = find.text('last line');
+    final end = tester.renderObject<RenderParagraph>(find.descendant(of: last, matching: find.byType(RichText)));
+    await gesture.moveTo(
+      end.localToGlobal(end.getOffsetForCaret(const TextPosition(offset: 4), Rect.zero)) + const Offset(1, 5),
+    );
+    await gesture.up();
+    await tester.pump();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    expect(copied, <String>['first line\n\nthird\nlast']);
   });
 
   /// Selects text in the pane with the mouse, from its first line drawn to its last.
@@ -191,6 +326,7 @@ void main() {
     testWidgets('$name copies what is selected in the pane and sends nothing to the session', (tester) async {
       await open(tester);
       await askForEarlier(tester);
+      await linesCanBeSelected(tester);
       await selectInThePane(tester);
       final typed = channel.typed.length;
 
@@ -207,28 +343,6 @@ void main() {
     });
   }
 
-  // Harm: Ctrl+C is swallowed where nothing is selected in the pane, so a program in the session cannot be interrupted.
-  testWidgets('Ctrl+C with nothing selected in the pane still reaches the session', (tester) async {
-    await open(tester);
-    await askForEarlier(tester);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-    await tester.pump();
-    expect(copied, isEmpty);
-    expect(channel.typed, contains('\x03'));
-  });
-
-  // Harm: a Screen of more lines than the terminal shows drops lines a tmux history the window does not hold also has,
-  // and the lost-lines bug comes back.
-  testWidgets('Screen is asked for the terminal’s rows and never for its scrollback', (tester) async {
-    await open(tester);
-    final rows = session.terminal.buffer.lines.length;
-    await askForEarlier(tester);
-    expect(backend.screenLastAsked[task], <int>[rows]);
-    expect(rows, lessThan(Session.scrollback));
-  });
-
   // Harm: a page of more than 1000 lines is asked for, which the daemon refuses, or earlier output grows by one
   // unbounded request.
   testWidgets('earlier output is asked for in pages of at most 1000 lines', (tester) async {
@@ -240,24 +354,45 @@ void main() {
     expect(sizes.every((size) => size >= 1 && size <= 1000), isTrue, reason: '$sizes');
   });
 
-  // Harm: a wheel turned past the oldest line goes nowhere, so the person never learns earlier output exists.
-  testWidgets('the wheel turned up at the terminal’s oldest line opens the earlier output', (tester) async {
+  // Harm: a machine that keeps no recording is asked for one, and its refusal reads as output that could not be read.
+  testWidgets('a machine that keeps no recording says so, and no page is asked for', (tester) async {
+    backend.screens[task] = const Screen(of: '', lines: <String>['only line'], live: true);
     await open(tester);
-    final pointer = TestPointer(1, PointerDeviceKind.mouse);
-    await tester.sendEventToBinding(pointer.hover(tester.getCenter(find.byKey(const Key('terminal')))));
-    await tester.sendEventToBinding(pointer.scroll(const Offset(0, -120)));
-    await tester.pump();
-    await tester.pump();
-    expect(find.byKey(const Key('earlier-output')), findsOneWidget);
+    backend.recordings.remove(task);
+    await askForEarlier(tester);
+    expect(find.text('only line'), findsOneWidget);
+    expect(status(tester), 'Nothing older than this is kept.');
+    expect(backend.screenBeforeSizes[task], isNull);
   });
 
-  // Harm: a session the daemon keeps no recording of is shown as one that starts at its last lines.
-  testWidgets('no end in Screen says the earlier output is not kept, and no page is asked for', (tester) async {
-    backend.screens[task] = const Screen(of: '', lines: <String>['only line'], live: true);
-    await open(tester, noRecording: true);
+  // Harm: opening asks for page after page of a recording nobody reads yet.
+  testWidgets('the recording is asked for only once the oldest line is reached', (tester) async {
+    await open(tester);
     await askForEarlier(tester);
-    expect(status(tester), 'This session’s earlier output is not kept.');
+    expect(find.text('output ${recorded.length - 1}'), findsOneWidget);
     expect(backend.screenBeforeSizes[task], isNull);
+    await scrollToTheTop(tester);
+    expect(backend.screenBeforeSizes[task], isNotEmpty);
+  });
+
+  // Harm: the lines of a new session stand under the person's eyes as if they were the one they were reading.
+  testWidgets('a recording replaced while it is read is said, and the new session’s output starts at its end', (
+    tester,
+  ) async {
+    await open(tester);
+    await askForEarlier(tester);
+    await showLine(tester, find.text('output ${recorded.length - 1 - Session.scrollback}'));
+    expect(find.byKey(const Key('earlier-replaced')), findsNothing);
+    backend.recordings[task] = SessionRecording(<String>[for (var i = 0; i < 200; i++) 'new $i']);
+    for (var i = 0; i < 20 && find.byKey(const Key('earlier-replaced')).evaluate().isEmpty; i++) {
+      await tester.drag(find.byKey(const Key('earlier-list')), const Offset(0, 6000));
+      await tester.pump();
+      await tester.pump();
+    }
+    expect(find.byKey(const Key('earlier-replaced')), findsOneWidget);
+    expect(find.text('new 199').hitTestable(), findsOneWidget, reason: 'its newest line');
+    expect(find.textContaining(RegExp('^output ')), findsNothing, reason: 'nothing of the session before');
+    expect(tester.takeException(), isNull);
   });
 
   // Harm: a call the machine does not serve reads as the start of the session, or as nothing said, with no way to ask
@@ -266,6 +401,7 @@ void main() {
     backend.screenBeforeRefusals[task] = const DaemonRefusal('MethodNotImplemented');
     await open(tester);
     await askForEarlier(tester);
+    await scrollToTheTop(tester);
     expect(status(tester), contains('The machine refused: MethodNotImplemented'));
     expect(find.byKey(const Key('earlier-retry')), findsOneWidget);
     expect(find.textContaining('Nothing older is kept'), findsNothing);
@@ -275,8 +411,8 @@ void main() {
   testWidgets('a refusal is said with what the daemon answered, and asking again reads the page', (tester) async {
     backend.screenBeforeRefusals[task] = const DaemonRefusal('InvalidParameter');
     await open(tester);
-    final rows = session.terminal.buffer.lines.length;
     await askForEarlier(tester);
+    await scrollToTheTop(tester);
     expect(status(tester), contains('The machine refused: InvalidParameter'));
     expect(find.textContaining('starts'), findsNothing);
     expect(find.byKey(const Key('earlier-retry')), findsOneWidget);
@@ -286,10 +422,11 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.byKey(const Key('earlier-retry')), findsNothing);
+    await showLine(tester, find.text('output ${recorded.length - 1 - Session.scrollback}'));
     expect(
-      find.text('output ${recorded.length - 1 - rows}'),
+      find.text('output ${recorded.length - 1 - Session.scrollback}'),
       findsOneWidget,
-      reason: 'the newest line the screen does not show is shown after the retry',
+      reason: 'the newest line the terminal no longer keeps is shown after the retry',
     );
   });
 
@@ -313,80 +450,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  // Harm: a tap on an earlier line takes the keyboard from the terminal, so Escape and typed keys stop reaching the far
-  // end of the terminal while the pane is open.
-  testWidgets('a tap in the earlier output leaves the keyboard with the terminal', (tester) async {
-    await open(tester);
-    expect(focus.hasFocus, isTrue);
-    await askForEarlier(tester);
-    await tester.tapAt(tester.getCenter(find.byKey(const Key('earlier-list'))));
-    await tester.pump();
-    expect(focus.hasFocus, isTrue, reason: 'right after the tap, not only after Close');
-    await tester.tap(find.byKey(const Key('earlier-close')));
-    await tester.pump();
-    expect(focus.hasFocus, isTrue);
-  });
-
-  // Harm: at the oldest line tmux holds, the wheel and the page keys end though the daemon keeps older output.
-  for (final way in ['the wheel', 'PgUp', 'Shift+PgUp']) {
-    testWidgets('$way goes on past the oldest line tmux holds into the earlier output', (tester) async {
-      await open(tester);
-      Future<void> turn() async {
-        if (way == 'the wheel') {
-          final at = tester.getCenter(find.byKey(const Key('terminal')));
-          await tester.sendEventToBinding(PointerScrollEvent(position: at, scrollDelta: const Offset(0, -120)));
-        } else {
-          if (way.startsWith('Shift')) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-          await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
-          if (way.startsWith('Shift')) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-        }
-        await tester.pump();
-        await tester.pump();
-      }
-
-      double at() => tester
-          .state<ScrollableState>(
-            find.descendant(of: find.byKey(const Key('earlier-list')), matching: find.byType(Scrollable)).first,
-          )
-          .position
-          .pixels;
-
-      session.terminal.write('\x1b[?1049h\x1b[?1000h\x1b[?1006h\x1b[Houtput            [7/9]');
-      await tester.pump();
-      await turn();
-      expect(find.byKey(const Key('earlier-output')), findsNothing, reason: 'tmux still holds older lines');
-
-      session.terminal.write('\x1b[Houtput            [9/9]');
-      await tester.pump();
-      await turn();
-      expect(find.byKey(const Key('earlier-output')), findsOneWidget);
-      await turn();
-      expect(at(), greaterThan(0), reason: 'and on in it');
-      if (way == 'the wheel') return;
-      await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
-      await tester.pump();
-      expect(at(), 0, reason: 'and back');
-    });
-  }
-
-  // Harm: a full-screen program on the alternate screen uses the wheel itself, and a wheel turned up over it opens the
-  // earlier output of the main screen instead.
-  testWidgets('the wheel turned up over the alternate screen does not open the earlier output', (tester) async {
-    await open(tester);
-    session.terminal.write('\x1b[?1049h');
-    await tester.pump();
-    expect(session.terminal.isUsingAltBuffer, isTrue);
-    final pointer = TestPointer(1, PointerDeviceKind.mouse);
-    await tester.sendEventToBinding(pointer.hover(tester.getCenter(find.byKey(const Key('terminal')))));
-    await tester.sendEventToBinding(pointer.scroll(const Offset(0, -120)));
-    await tester.pump();
-    await tester.pump();
-    expect(find.byKey(const Key('earlier-output')), findsNothing);
-  });
-
   // Harm: at a phone's width the sentence that says how the output ends is cut off or overflows.
   testWidgets('at 390 wide the ending is said whole', (tester) async {
-    backend.screenBeforeRefusals[task] = const DaemonRefusal('InvalidParameter');
+    backend.screenRefusals[task] = const DaemonRefusal('InvalidParameter');
     await open(tester, width: 390);
     await tester.tap(find.byKey(const Key('terminal-earlier-open')));
     await tester.pump();
