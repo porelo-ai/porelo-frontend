@@ -733,7 +733,8 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   /// is locked, the filling waits until it reads open and then goes on for this order alone, with no new press. Not
   /// offered on a machine whose daemon has no stock; refused as not connected where the machine is not reached. An
   /// order that cannot hold is refused as such first, and an end later than [latestReleaseEnd] as too long, never
-  /// shortened. Cancelling the stream, or this host's end, ends the order wherever it waits.
+  /// shortened; only a key kept from an earlier order ends when that one said. Cancelling the stream, or this host's
+  /// end, ends the order wherever it waits.
   @override
   Stream<BlockCertifyEvent> certify(
     String machine,
@@ -932,11 +933,18 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     }
     yield const BlockCertifyAsking();
     final certificates = <String>[];
+    var validBefore = until;
     for (final key in answer.wanted) {
+      // One kept from an earlier press keeps the end it was made with, past which the machine takes no certificate.
+      final ends = switch (key.until) {
+        final kept? when kept.isBefore(until) => kept,
+        _ => until,
+      };
+      if (ends.isBefore(validBefore)) validBefore = ends;
       if (order.cancelled) return;
       try {
         certificates.add(
-          await certifyKey(key, project: project, certifiers: answer.certifiers, until: until, release: value),
+          await certifyKey(key, project: project, certifiers: answer.certifiers, until: ends, release: value),
         );
       } on CertifyRefused catch (refused) {
         throw BlockCertifyRefused(BlockCertifyFailure.declined, 'declined', refused.words);
@@ -968,7 +976,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
         'not known; certify again to see.',
       );
     }
-    yield BlockCertified(made: certificates.length, count: left, validBefore: until);
+    yield BlockCertified(made: certificates.length, count: left, validBefore: validBefore);
   }
 
   /// What [machine]'s refusal [refused] of [purpose]'s stock is: not offered where its daemon has no such call, else

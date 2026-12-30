@@ -17,8 +17,13 @@ import '../features/support/world.dart';
 const _key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 const _certifier = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB person';
 
-StockKey _wanted(String name, {String project = 'acme'}) =>
-    StockKey(name: name, principal: 'task:$project:$name', key: _key, keyId: 'porelo task $name by person');
+StockKey _wanted(String name, {String project = 'acme', DateTime? until}) => StockKey(
+  name: name,
+  principal: 'task:$project:$name',
+  key: _key,
+  keyId: 'porelo task $name by person',
+  until: until,
+);
 
 /// A frame that knows of the projects in no organization what the test sets.
 class _Frame implements BlockFrame {
@@ -144,6 +149,18 @@ void main() {
     expect(signed.map((each) => each.$2), everyElement([_certifier]));
     expect(stock.handed.single.$1, 'planner/run-1');
     expect(stock.handed.single.$2, ['cert-ahead-0000000a', 'cert-ahead-0000000b']);
+  });
+
+  // Harm: a start whose first certificate was not made, for want of a card, can never be certified again: the machine
+  // keeps the key with its first end and refuses every later one.
+  test('a key kept from an earlier press is certified no longer than it was made for', () async {
+    final first = until.subtract(const Duration(hours: 3));
+    stock.wanted = [_wanted('ahead-0000000a', until: first), _wanted('ahead-0000000b')];
+
+    final events = await _ask(host, 'there', 'planner/run-1', 2, until).toList();
+
+    expect(signed.map((each) => each.$3), [first, until]);
+    expect((events.last as BlockCertified).validBefore, first);
   });
 
   // Harm: the same count again asks the person to certify nothing.

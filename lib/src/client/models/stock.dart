@@ -3,11 +3,20 @@ import 'package:porelo_contracts_daemon/task_certificates.dart' as contract;
 /// One key of a plan's stock that lacks its certificate, as `KeyStock` names it.
 class StockKey {
   /// Constructor taking every field.
-  const StockKey({required this.name, required this.principal, required this.key, required this.keyId});
+  const StockKey({required this.name, required this.principal, required this.key, required this.keyId, this.until});
 
   /// Reads one, or null where a field is missing: a key read short would be certified for nothing anybody asked.
-  factory StockKey.from(contract.StockKey said) =>
-      StockKey(name: said.name, principal: said.principal, key: said.key, keyId: said.key_id);
+  factory StockKey.from(contract.StockKey said) => StockKey(
+    name: said.name,
+    principal: said.principal,
+    key: said.key,
+    keyId: said.key_id,
+    // An end that does not read is one long past: no certificate is asked for then.
+    until: switch (said.until) {
+      final until? => DateTime.tryParse(until)?.toUtc() ?? DateTime.utc(1970),
+      null => null,
+    },
+  );
 
   /// The task name the key will give.
   final String name;
@@ -20,6 +29,10 @@ class StockKey {
 
   /// The public key.
   final String key;
+
+  /// The latest end its certificate may have: the one it was made with, which a later call does not move;
+  /// null where the machine does not say.
+  final DateTime? until;
 }
 
 /// What a press releases, as `KeyStock` takes it to count the keys that fit: what is started, the repositories its

@@ -1087,7 +1087,8 @@ interfaces, plain types and stand-ins;
   asks the machine's stock (`KeyStock`, with the release's work, repositories and whole-project mark) for the keys of
   that release the purpose lacks up to the count, checks each it names (a name `ahead-<8 hex>`, each once, its principal
   exactly `task:<project>:<name>`, no more than the release's tasks), has the person's agent here certify each by the
-  first of the project's certifiers it holds, until the order's end, with that value as the extension `release@porelo`
+  first of the project's certifiers it holds, until the order's end or that of a key kept from an earlier order,
+  whichever is earlier, with that value as the extension `release@porelo`
   (`ssh-keygen -O extension:release@porelo=<value>`; nothing of the stock's answer goes into it), and hands them back
   (`CertifyStock`), saying how many of how many; one filling per machine at a time. Where the machine names no
   certifier, the refusal names the person's identity card only if the project surely is in no organization: it lies on

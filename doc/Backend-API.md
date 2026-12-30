@@ -225,8 +225,9 @@ The OpenAPI documents carry the detail, a comment per call and per field. The sh
 ### Keys certified ahead for a plan
 
 - `KeyStock(project, purpose, count, until, release: {work, repositories, wholeProject})` counts only the unused keys
-  whose own release covers this one, and answers `wanted: []{name, principal, key, key_id}`, `left` and `certifiers`;
-  the window checks each key, has the local agent sign it with `-I <key_id>` and
+  whose own release covers this one, and answers `wanted: []{name, principal, key, key_id, until}`, `left` and
+  `certifiers`; the window checks each key, has the local agent sign it until the earlier of the order's end and the
+  key's `until`, since a key kept from an earlier call keeps that call's end, with `-I <key_id>` and
   `-O extension:release@porelo=<value>`, the value it made from the press alone, and hands the lines to
   `CertifyStock(project, purpose, certificates)`, which answers `left` or `StockCertificateRefused(name, reason)`. The
   answer carries no release, and nothing of it goes into the value.

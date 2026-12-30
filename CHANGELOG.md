@@ -275,6 +275,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- *Certify again* works for a start that waited, such as for your identity card: its key is certified until the end it was made with. Before, a later end was asked for, and the machine refused it each time.
 - *Earlier output* takes the whole place of a task's terminal instead of dividing the page with it, with *Back to the terminal* to return, and only its button opens it: a turn of the wheel no longer does. It shows the lines as the terminal drew them, each once, where words had lost their spaces and lines were broken. Under an agent that keeps its older output itself, such as Claude Code, it says so and that the wheel in the terminal scrolls to it.
 - On Windows, *Add a machine…* says where Porelo is installed in the WSL distribution chosen but not set up in the account WSL starts with, and offers to use another account of it, also beside a distribution that is this computer already. It set up a second, empty Porelo without a word, or for `root` said only to make an account.
 - On Windows, a stopped WSL distribution beside the one with Porelo in another account no longer hides that Porelo: the page of this computer offers to use that account.

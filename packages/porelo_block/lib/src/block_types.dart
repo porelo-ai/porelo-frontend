@@ -292,8 +292,9 @@ class BlockCertified extends BlockCertifyEvent {
   /// The unused keys the plan's stock holds now: the count asked for, or more where it held more already.
   final int count;
 
-  /// When the keys made by this certify end: the end asked for, which is never shortened. Where none was made, the end
-  /// the keys were to have, never that of the keys held already.
+  /// When the first of the keys certified by this certify ends: the end asked for, or an earlier one where a key was kept
+  /// from an earlier order, whose end it has. Where none was certified, the end the keys were to have, never that of the
+  /// keys held already.
   final DateTime validBefore;
 }
 
