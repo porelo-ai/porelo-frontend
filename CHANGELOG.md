@@ -266,6 +266,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The board's search and a story's filter of its issues open with the cursor in the field, so that typing goes into it right after the click.
 - The *Start work* dialog keeps showing what was chosen until it is gone. Before, it said for a moment while closing that no project was selected, after a start and after *Cancel* alike.
 - After a task's start the window asks the machine for its protections again, so a warning about a missing one goes once the machine has it, and appears once it has lost it. Before, a warning the start had settled stayed beside the running task.
 - A project says it is reading its repositories until the read ends, then shows any refusal with Try again.
