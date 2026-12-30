@@ -1386,7 +1386,8 @@ distribution.
   (through ConPTY, `lib/src/app/conpty.dart`), attaching, a sign-in, and the connection trial's checks.
 - **Whether this computer has a Porelo is one question, `Machines.poreloIsInstalledHere`,** which pages ask instead of
   the system: on Linux whether `porelod` is found, on Windows whether a distribution with `porelo` in it was
-  (`Wsl.withPorelo`: a container program's own passed over, a stopped one not asked and taken to have one), on macOS
+  (`Wsl.lookForPorelo`: a container program's own passed over, a stopped one not asked and taken to have one,
+  but not beside one found with a Porelo in another account), on macOS
   whether a Lima VM is kept as this computer.
   This computer without one stays listed, says that work runs on the machines added, and is not silent, not counted
   and offered no work (`Machines.lacksPorelo`). There the window reads the account's settings from

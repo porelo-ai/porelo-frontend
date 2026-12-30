@@ -171,8 +171,9 @@ For the ZIP, write `.zip` in place of `.msix`. When all is well it prints `✓ V
   `porelo-client` it carries for the organization and your identity. *This computer* then says that it has no Porelo
   and that work runs on the machines you add.
 - With WSL work can run here too. *This computer* is then the WSL distribution with a Porelo in it, reached through
-  `wsl.exe`: the default one, or else the first that has one. A stopped one is not looked into and counts as having one;
-  the distributions of Docker Desktop, Podman and Rancher Desktop never do. The local vault is that distribution's.
+  `wsl.exe`: the default one, or else the first that has one. A stopped one is not looked into and counts as having one,
+  but not once a running one was found whose Porelo is not set up in the account WSL starts with. The distributions of
+  Docker Desktop, Podman and Rancher Desktop never do. The local vault is that distribution's.
 - Setting up a server, giving it its token and taking Porelo off it need no WSL: `porelo-host` beside the app does it
   over Windows' own ssh and ssh agent. The forge's host key comes from the `known_hosts` of your Windows account.
 - *Set it up in WSL…* on this computer's page puts a Porelo into a distribution.

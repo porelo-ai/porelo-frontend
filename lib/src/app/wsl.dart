@@ -116,6 +116,7 @@ class Wsl {
   ///
   /// One of a container program's own holds no person's Porelo and is passed over. One that is stopped is not asked,
   /// since asking would start it, and counts as set up: its page says that it is stopped. So does one that did not say.
+  /// Beside one found with a Porelo installed a stopped one no longer counts.
   Future<({String? setUp, List<PoreloElsewhere> elsewhere})> lookForPorelo() async {
     final all = [
       for (final each in await distributions())
@@ -125,6 +126,7 @@ class Wsl {
     for (final each in [...all.where((each) => each.isDefault), ...all.where((each) => !each.isDefault)]) {
       final has = await poreloIn(each.name);
       if (has == PoreloInVm.none) continue;
+      if (has == null && elsewhere.isNotEmpty && !each.running) continue;
       final user = has == PoreloInVm.installed ? await ownUser(each.name) : null;
       if (user == null) return (setUp: each.name, elsewhere: const <PoreloElsewhere>[]);
       elsewhere.add((vm: each.name, account: user));

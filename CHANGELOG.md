@@ -269,6 +269,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- On Windows, a stopped WSL distribution beside the one with Porelo in another account no longer hides that Porelo: the page of this computer offers to use that account.
 - On Windows, a Porelo set up in another account of a WSL distribution than the one WSL starts with, often `root` after an import, is no longer shown as a machine that does not answer: the page names the distribution and the account, and the window uses the account you choose from then on.
 - On a Mac, a Porelo set up in another account of a Lima VM than the one Lima signs in with is no longer passed over as *No Porelo*: the page of this computer names the VM and the account, and the window signs in as the account you choose, or sets up a new Porelo.
 - The board's search and a story's filter of its issues open with the cursor in the field, so that typing goes into it right after the click.

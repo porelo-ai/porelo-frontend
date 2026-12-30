@@ -13,6 +13,7 @@ import 'package:porelo_frontend/src/app/run_porelo.dart';
 import 'package:porelo_frontend/src/app/session.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/task_view.dart';
+import 'package:porelo_frontend/src/app/wsl.dart';
 
 import '../features/support/world.dart';
 import '../support/wsl.dart';
@@ -78,6 +79,38 @@ void main() {
   });
 
   group('the look for this computer', () {
+    // Harm: a person with a second, stopped distribution never learns that their Porelo is in another account.
+    test('a stopped one beside it does not hide a Porelo in another account, and is not asked', () async {
+      windows.distributions = {'Ubuntu': true, 'Old': false};
+      final look = await windows.wsl.lookForPorelo();
+      expect(look.setUp, isNull);
+      expect(look.elsewhere, [(vm: 'Ubuntu', account: 'root')]);
+      expect(windows.inside.map((each) => each.distribution).toSet(), {'Ubuntu'});
+      expect(windows.distributions['Old'], isFalse, reason: 'a question would start it');
+    });
+
+    // Harm: a running distribution that is busy is taken for a stopped one, and its Porelo is gone from the window.
+    test('a running one that gives no answer is this computer, also where WSL then does not say what runs', () async {
+      windows.distributions = {'Ubuntu': true, 'Busy': true};
+      var silent = false;
+      final wsl = Wsl(
+        run: (arguments) async {
+          final inBusy = arguments.contains('Busy');
+          if (inBusy) silent = true;
+          return inBusy || silent ? (code: 1, printed: const <int>[]) : await windows.run(arguments);
+        },
+      );
+      expect((await wsl.lookForPorelo()).setUp, 'Busy');
+    });
+
+    // Harm: a person who stopped their distribution is asked for an account in one they never use.
+    test('a stopped default one is this computer all the same', () async {
+      windows.distributions = {'Mine': false, 'Ubuntu': true};
+      final look = await windows.wsl.lookForPorelo();
+      expect(look.setUp, 'Mine');
+      expect(look.elsewhere, isEmpty);
+    });
+
     test('names a Porelo not set up for the account WSL starts with, and looks into no other', () async {
       final machines = listOf(const []).machines;
       await machines.load();
