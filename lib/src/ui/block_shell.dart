@@ -14,6 +14,7 @@ import '../app/settings.dart';
 import '../app/shell_model.dart';
 import '../app/window_blocks.dart';
 import 'block_element.dart';
+import 'block_sign_in.dart';
 import 'page_explanation.dart';
 import 'shell_rail.dart';
 import 'start_parts.dart' show onLightFields;
@@ -352,6 +353,7 @@ Future<bool> showBlockWizard(
                   (_) => BlockElement(blocks: blocks, block: block, what: step.title, builder: step.panel),
                 ),
                 check: () => blocks.ask(block, 'check', 'This step could not be checked.', step.check),
+                saysAlready: AgentSignInForBlock.boxSays,
                 summary: () => blocks.ask(block, 'summary', const ['This step could not be read.'], step.summary),
                 shown: () => blocks.ask(block, 'shown', true, step.shown),
               ),

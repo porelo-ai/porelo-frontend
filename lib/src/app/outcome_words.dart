@@ -101,6 +101,7 @@ const startReasonSentences = <String, String>{
   'command_failed': 'A command the start ran failed.',
   'setup_failed': 'A file or helper the task needs could not be set up.',
   'start_failed': 'The start failed for a reason no other word names.',
+  'start_stopped': 'The start was stopped before its task was up.',
   'no_prompt': 'The task was started without a prompt, so its agent has nothing to run.',
   'binary_refused': "The agent's binary in the task cannot be trusted or checked.",
   'run_not_begun': 'The run could not begin.',

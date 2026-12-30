@@ -23,6 +23,7 @@ class WizardStep {
     this.next,
     this.mayBeLast = false,
     this.saysWhyItself = false,
+    this.saysAlready,
     this.foot,
   });
 
@@ -32,6 +33,9 @@ class WizardStep {
 
   /// Whether its fields say themselves what is still missing, so the reason is not said once more under *Next*.
   final bool saysWhyItself;
+
+  /// Whether its fields say this reason themselves now, for a step that does so only at times; null for never.
+  final bool Function(String reason)? saysAlready;
 
   /// Whether the review can be gone to from here at once, passing over the questions still to come.
   final bool mayBeLast;
@@ -604,7 +608,9 @@ class _WizardState extends State<Wizard> {
             ? 'Check and start'
             : 'Next');
     final said =
-        (question?.saysWhyItself ?? false ? null : reason) ??
+        ((question?.saysWhyItself ?? false) || reason != null && (question?.saysAlready?.call(reason) ?? false)
+            ? null
+            : reason) ??
         (review ? _failed : null) ??
         (toReview ? _problemBefore(widget.steps.length) : null);
     final shownIndex = _index;

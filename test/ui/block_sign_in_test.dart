@@ -42,11 +42,15 @@ void main() {
     final it = signIn()..follow(agent, label: 'The Agent');
     await tester.pump();
     expect(it.holds, 'Sign in to The Agent first.');
+    expect(AgentSignInForBlock.boxSays(it.holds!), isFalse, reason: 'no box says it yet');
     await show(tester, it);
+    expect(AgentSignInForBlock.boxSays(it.holds!), isTrue);
+    expect(AgentSignInForBlock.boxSays('Choose an agent.'), isFalse);
     await tester.tap(find.byKey(const Key('sign-in-button block')));
     await tester.pump();
     expect(backend.signInStarts.single.agent, agent);
     expect(it.holds, 'Wait until the sign-in has ended.');
+    expect(AgentSignInForBlock.boxSays(it.holds!), isFalse, reason: 'the box asks for no sign-in now');
     backend.signInWait!.add(const SignInWaited(stored: true));
     unawaited(backend.signInWait!.close());
     await tester.pump();
@@ -120,6 +124,52 @@ void main() {
     expect(it.holds, 'Wait until the sign-in has ended.');
     it.dispose();
     expect(left.single, contains('goes on by itself on box'));
+  });
+
+  // Harm: a sign-in's terminal closed before its end blocks the form for up to 30 minutes, though the agent is signed
+  // in by then.
+  testWidgets('a sign-in left running holds nothing once the agent is signed in', (tester) async {
+    final agent = agentOf();
+    says(agent, 'NOT_SIGNED_IN');
+    final it = signIn()..follow(agent);
+    await tester.pump();
+    await show(tester, it);
+    // Its terminal is closed at once, and the login on the machine goes on.
+    await tester.tap(find.byKey(const Key('sign-in-button block')));
+    await tester.pump();
+    expect(it.holds, 'Wait until the sign-in has ended.');
+    backend.signInOf[agent] = AgentSignIn(agent: agent, state: 'SIGNED_IN', running: 'login-1');
+    await tester.tap(find.text('Ask again'));
+    await tester.pump();
+    expect(it.holds, isNull);
+    it.dispose();
+    final anew = signIn()..follow(agent);
+    await tester.pump();
+    expect(anew.holds, isNull, reason: 'a form opened anew meets the same login');
+    anew.dispose();
+  });
+
+  // Harm: once its terminal is closed, nobody can sign in again in the same form.
+  testWidgets('a sign-in the machine ended with its terminal can be begun again', (tester) async {
+    says(agentOf(), 'NOT_SIGNED_IN');
+    final it = signIn()..follow(agentOf(), label: 'The Agent');
+    await tester.pump();
+    await show(tester, it);
+    await tester.tap(find.byKey(const Key('sign-in-button block')));
+    await tester.pump();
+    // The login is gone from the machine, as it is once its terminal closed.
+    says(agentOf(), 'NOT_SIGNED_IN');
+    backend.signInWait!.add(const SignInWaited(stored: false, reason: 'CANCELLED'));
+    unawaited(backend.signInWait!.close());
+    await tester.pump();
+    await tester.pump();
+    expect(it.holds, 'Sign in to The Agent first.');
+    expect(find.textContaining('ended without signing in'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('sign-in-button block')));
+    await tester.pump();
+    expect(backend.signInStarts, hasLength(2));
+    expect(find.textContaining('was running'), findsNothing, reason: 'a new login, not the ended one');
+    it.dispose();
   });
 
   // Harm: a sign-in made at the machine itself never lets the wizard go on, and every answer in it is lost.

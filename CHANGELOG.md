@@ -24,6 +24,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A start from the *Planning* board that is refused says in plain words what is wrong and what puts it right. Where an agent must sign in first, the button for it stands beside the words.
 - *Tasks* and *Work* show every start from its first second, whoever began it: the step it is at, how many of the repositories are there, a bar of how much is done, about how long it still takes, and *Stop*. One that waits says for what, and one that failed or was refused says why, with *Sign in* or *Unlock the vault* where that puts it right.
 - No terminal opens by itself after a start any more. Work that came up is *Ready* in the list until you open it, and every running task you work in by hand has *Open the terminal* on its row.
 - *Start assistant* on the *Planning* board takes the place of *Discuss an idea*: you say what you want done, or an idea to talk over, choose the agent and the model, and it opens in a terminal. It reads the board and writes to it at once, and asks you before it closes, moves or comments on an issue. Where the project's file does not allow it yet, the first step shows the lines it lacks, to copy.

@@ -41,6 +41,13 @@ class AgentSignInForBlock extends ChangeNotifier implements BlockSignIn {
 
   static const _startMeetsIt = {'CANNOT_SAY', 'NO_PROVIDER', 'VAULT_LOCKED'};
 
+  /// The sign-ins whose box is on screen.
+  static final _onScreen = <AgentSignInForBlock>[];
+
+  /// Whether a box on screen asks for the very sign-in that [reason] names, so that it need not be said once more.
+  static bool boxSays(String reason) =>
+      _onScreen.any((it) => !it._signingIn.asking && !it._signingIn.out && it.holds == reason);
+
   @override
   void follow(String? agent, {String? label}) {
     if (_disposed || agent == _followed?.$1) return;
@@ -70,17 +77,25 @@ class AgentSignInForBlock extends ChangeNotifier implements BlockSignIn {
     if (!_disposed) notifyListeners();
   }
 
+  /// Whether the machine says the agent is signed in, also while a login left open still runs there.
+  bool get _signedInAlready => _signingIn.state == 'SIGNED_IN' && !_calling;
+
+  /// Whether the machine is being asked something now, which waiting for a login's end is not.
+  bool get _calling => _signingIn.asking || _signingIn.starting || _signingIn.importing;
+
   @override
   String? get holds {
     if (_signingIn.asking) return '${_signingIn.machine} is still asked whether ${_signingIn.who} is signed in.';
-    if (!_needed) return null;
+    if (!_needed || _signedInAlready) return null;
     if (_signingIn.out) return 'Wait until the sign-in has ended.';
-    if (_signingIn.signedIn || _startMeetsIt.contains(_signingIn.state)) return null;
+    if (_startMeetsIt.contains(_signingIn.state)) return null;
     return 'Sign in to ${_signingIn.who} first.';
   }
 
   @override
-  Widget panel() => ListenableBuilder(
+  Widget panel() => _Box(this);
+
+  Widget _box() => ListenableBuilder(
     listenable: this,
     builder: (context, _) => _needed
         ? Column(
@@ -88,11 +103,12 @@ class AgentSignInForBlock extends ChangeNotifier implements BlockSignIn {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
               SignInPanel(signingIn: _signingIn, keyed: 'block'),
-              // A sign-in made at the machine itself is seen only once it is asked again.
+              // A sign-in made at the machine itself is seen only once it is asked again, also while a login whose
+              // terminal was closed runs on.
               if (!_signingIn.signedIn)
                 TextButton.icon(
                   key: const Key('block-sign-in-ask-again'),
-                  onPressed: _signingIn.out ? null : _ask,
+                  onPressed: _calling || _signingIn.attaching ? null : _ask,
                   icon: const Icon(Icons.refresh, size: Sizes.rowIcon),
                   label: const Text('Ask again'),
                 ),
@@ -112,4 +128,39 @@ class AgentSignInForBlock extends ChangeNotifier implements BlockSignIn {
     super.dispose();
     if (words != null) left(words);
   }
+}
+
+/// The box of [signIn], which counts as on screen while this is.
+class _Box extends StatefulWidget {
+  const _Box(this.signIn);
+
+  final AgentSignInForBlock signIn;
+
+  @override
+  State<_Box> createState() => _BoxState();
+}
+
+class _BoxState extends State<_Box> {
+  @override
+  void initState() {
+    super.initState();
+    AgentSignInForBlock._onScreen.add(widget.signIn);
+  }
+
+  @override
+  void didUpdateWidget(_Box old) {
+    super.didUpdateWidget(old);
+    AgentSignInForBlock._onScreen
+      ..remove(old.signIn)
+      ..add(widget.signIn);
+  }
+
+  @override
+  void dispose() {
+    AgentSignInForBlock._onScreen.remove(widget.signIn);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.signIn._box();
 }

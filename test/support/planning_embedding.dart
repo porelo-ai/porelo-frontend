@@ -53,6 +53,9 @@ class _MachinesAgents implements PlanningAgents {
 
   @override
   AssistantMachine assistantOn(PlannerSource source, String project) => blockAgents().assistantOn(source, project);
+
+  @override
+  BlockSignIn? signIn(PlannerSource source) => blockAgents().signIn(source);
 }
 
 /// The agents the machine of a source offers, as the block asks the window for them.

@@ -107,8 +107,8 @@ class StartTerminals {
     ..attachHere = (attach) => _attachToTheSignIn(attach, machine, signIn);
 
   /// Runs [attach], as the machine named it, on [machine] in a terminal, while [signIn] says its login runs there:
-  /// the person follows the link and pastes the code there, never into this program. **Closing it leaves the
-  /// terminal only**; what waits on the sign-in goes on waiting.
+  /// the person follows the link and pastes the code there, never into this program. **Closing it
+  /// ends no wait here**: the machine ends a login nobody is attached to any more, and its answer ends the wait.
   Future<void> _attachToTheSignIn(List<String> attach, Machine machine, SigningIn signIn) async {
     if (!open() || !machines.all.contains(machine) || !signIn.running) return;
     final command = onTheMachine(machine, attach, terminal: true);

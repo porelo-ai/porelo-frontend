@@ -9,12 +9,14 @@ Feature: Start an assistant from the planning board
         And the work rules offer the agents {'an-agent'} and {'other-agent'}
 
     # Harm: an assistant is ordered with an agent the person never chose, or its terminal is nowhere to be found.
-    Scenario: The person says what to do and picks the agent, and the assistant's terminal opens
+    Scenario: The person says what to do and picks the agent, and opens the assistant's terminal once it is ready
         When I tell the assistant {'Put the three stories about the login together'}
         And I start the assistant with the agent {'other-agent'}
         Then the planner was asked for the assistant with the agent {'other-agent'}
         And the window asked its machine to start no ordered task
-        And the session of the assistant is on screen
+        And the session is not on screen
+        When I open the assistant's terminal from the board
+        Then the session of the assistant is on screen
 
     # Harm: an assistant the person turned away is started all the same, and may write to the board.
     Scenario: Turning the assistant away starts nothing
@@ -31,11 +33,11 @@ Feature: Start an assistant from the planning board
         And no assistant is started
 
     # Harm: an assistant Porelo refused to start is shown as started, or its refusal is said nowhere the person reads.
-    Scenario: An assistant Porelo refuses to start is said in the wizard in the planner's words and opens no session
+    Scenario: An assistant Porelo refuses to start is said on the board in the planner's words and opens no session
         Given the planner's assistant start is refused as {'NoCertifiedKey'} saying {'Porelo has no certified key left for this start.'}
         When I tell the assistant {'Put the three stories about the login together'}
         And I start the assistant with the agent {'other-agent'}
-        Then the wizard says the refusal {'Porelo has no certified key left for this start.'}
+        Then the planning board says once {'Porelo has no certified key left for this start.'}
         And the session is not on screen
 
     # Harm: an assistant held for a locked vault seems to do nothing, and the person never learns what lifts the hold.

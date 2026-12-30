@@ -524,7 +524,7 @@ class SigningIn extends ChangeNotifier with QuietAfterDispose {
         '$machine has no provider to store the sign-in of $who under. Work starts only where $machine says it can.',
       'NONE_RUNNING' => 'No sign-in of $who runs on $machine, and its vault holds nothing for it.$again',
       'TIMED_OUT' => 'The sign-in to $who on $machine was not finished within 30 minutes.$again',
-      'NOT_SIGNED_IN' || '' => 'The sign-in to $who on $machine ended without signing in.$again',
+      'NOT_SIGNED_IN' || 'CANCELLED' || '' => 'The sign-in to $who on $machine ended without signing in.$again',
       final other => 'The sign-in to $who on $machine ended: $other.$again',
     };
     // Whether work can start is asked again, which alone decides for one the machine cannot say.
