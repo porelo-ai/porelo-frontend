@@ -133,7 +133,7 @@ void main() {
       machines: machines,
       shell: ShellModel(),
       settings: settings,
-      wslWay: (distribution) => WslServiceWay(
+      wslWay: (distribution, _) => WslServiceWay(
         distribution,
         budget: budget,
         wsl: Wsl(run: wsl),

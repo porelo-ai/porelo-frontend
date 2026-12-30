@@ -127,7 +127,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     required this._shell,
     required Settings settings,
     @visibleForTesting LocalServiceWay? serviceWay,
-    @visibleForTesting this._wslWay = WslServiceWay.new,
+    @visibleForTesting this._wslWay = _wslWayInto,
     @visibleForTesting this._startSsh = Process.start,
     @visibleForTesting CarrierBudget? budget,
   }) : _budget = budget ?? CarrierBudget.window,
@@ -148,7 +148,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   final Settings _settings;
   final LocalServiceWay _way;
   final _connections = <LocalConnection>{};
-  final WslServiceWay Function(String distribution) _wslWay;
+  final WslServiceWay Function(String distribution, String user) _wslWay;
   final StartRelay _startSsh;
   final CarrierBudget _budget;
   // The ways over relays, into the distribution and on Windows to a host, until their last relay ended.
@@ -156,8 +156,11 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   WslServiceWay? _wsl;
 
   // The way into [machine]'s distribution, kept while it stays the one this computer is.
-  WslServiceWay _into(Machine machine) =>
-      _wsl?.distribution == machine.distribution ? _wsl! : _wsl = _wslWay(machine.distribution);
+  WslServiceWay _into(Machine machine) => _wsl?.distribution == machine.distribution && _wsl?.user == machine.account
+      ? _wsl!
+      : _wsl = _wslWay(machine.distribution, machine.account);
+
+  static WslServiceWay _wslWayInto(String distribution, String user) => WslServiceWay(distribution, user: user);
 
   /// The frame on screen, or null while there is none.
   BlockFrame? frame;

@@ -18,12 +18,15 @@ typedef StartWslRelay = Future<Process> Function(String program, List<String> ar
 /// is given, so this proof is the only one.
 class WslServiceWay extends RelayWay {
   /// Takes the distribution, and the budget that says how many relays wait ready.
-  WslServiceWay(this.distribution, {Wsl? wsl, this._start = Process.start, CarrierBudget? budget})
+  WslServiceWay(this.distribution, {this.user = '', Wsl? wsl, this._start = Process.start, CarrierBudget? budget})
     : _wsl = wsl ?? Wsl(),
       _budget = budget ?? CarrierBudget.window;
 
   /// The distribution's name, or empty where Windows has none.
   final String distribution;
+
+  /// The account a person chose there, or empty for the distribution's own user.
+  final String user;
 
   final Wsl _wsl;
   final StartWslRelay _start;
@@ -44,7 +47,7 @@ class WslServiceWay extends RelayWay {
       if (await _wsl.whyNotNow(distribution) case final why?) throw unreachableService(why);
     }
     if (_uid case final known?) return known;
-    final said = await _wsl.inside(distribution, const ['id', '-u']);
+    final said = await _wsl.inside(distribution, const ['id', '-u'], account: user);
     final first = const LineSplitter().convert(said.printed).firstOrNull?.trim() ?? '';
     final uid = said.code == 0 && RegExp(r'^\d+$').hasMatch(first) ? int.tryParse(first) : null;
     if (uid == null) {
@@ -59,7 +62,7 @@ class WslServiceWay extends RelayWay {
     if (argv.first.isEmpty || argv.first.startsWith('-') || argv.first.contains('=')) {
       throw BlockRefusal('NoProgram', '"${argv.first}" names no program, so none was run.');
     }
-    return Wsl.runIn(distribution, ['env', 'XDG_RUNTIME_DIR=/run/user/${await account()}', ...argv]);
+    return Wsl.runIn(distribution, ['env', 'XDG_RUNTIME_DIR=/run/user/${await account()}', ...argv], account: user);
   }
 
   @override
@@ -69,7 +72,7 @@ class WslServiceWay extends RelayWay {
     for (final segment in service.socket.split('/')) {
       steps.add('${steps.last}/$segment');
     }
-    final said = await _wsl.inside(distribution, ['stat', '-c', '%f %u %n', '--', ...steps]);
+    final said = await _wsl.inside(distribution, ['stat', '-c', '%f %u %n', '--', ...steps], account: user);
     return provenSocket(said.printed, service, uid: uid, on: distribution, at: 'in $distribution');
   }
 
@@ -80,7 +83,7 @@ class WslServiceWay extends RelayWay {
 
   @override
   Future<PlacedRelay> start(String path, Future<void> abandoned) async {
-    final command = Wsl.relayTo(distribution, socket: path);
+    final command = Wsl.relayTo(distribution, socket: path, account: user);
     try {
       return (relay: WatchedRelay(await _start(command.first, command.sublist(1))), place: null);
     } on ProcessException catch (failed) {

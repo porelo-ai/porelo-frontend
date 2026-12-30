@@ -15,7 +15,6 @@ import 'machines.dart';
 import 'modified_keys.dart';
 import 'pty.dart';
 import 'quiet_after_dispose.dart';
-import 'wsl.dart';
 
 /// Puts text on this computer's clipboard. Injectable, so a test records what a program copied.
 typedef CopyToClipboard = Future<void> Function(String text);
@@ -300,7 +299,7 @@ class Session extends ChangeNotifier with QuietAfterDispose {
       ? throw const PtyRefused('A machine’s ssh address must not start with a dash.')
       : run ??
             (machine.relay?.kind == 'wsl'
-                ? Wsl.runIn(machine.distribution, <String>['porelo', 'task', 'attach', task])
+                ? machine.inWsl(<String>['porelo', 'task', 'attach', task])
                 : machine.needsATunnel
                 ? <String>[
                     openSsh('ssh'),

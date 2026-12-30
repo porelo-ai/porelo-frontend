@@ -1370,6 +1370,15 @@ distribution.
 - **The distributions** come from `wsl.exe -l -q`, those running from `-l --running -q`, the WSL
   version from the last column of `-l -v`, whose state column is in Windows' language. Each call into
   a distribution is preceded by that reading.
+- **This computer is the distribution whose own account Porelo was set up in**, the default one first; one that is
+  stopped, or did not say, counts as such, since asking would start it. Where Porelo is installed and set up in none, the
+  page of this computer names the distribution and that account, often `root` after `wsl --import`, and offers the same
+  choice as for a Lima VM (`Machines.useAccount`): the ordinary accounts, read from the distribution's list alone, and
+  only the one chosen is asked, after the yes, whether Porelo is set up in it. `wsl.exe` runs programs as any account, so
+  no key is needed and nothing is written there. The choice is kept with the entry, which stays this computer whatever
+  else is found; starting, stopping and setting up go on in the distribution's own account.
+- **A relay that ends without an answer is followed by one question** (`Wsl.whyNoPorelo`), only while the distribution
+  runs: where Porelo is not set up in the account called as, the page says that in place of *Not answering*.
 - **What runs on a machine over ssh on Linux runs through `wsl.exe` on Windows:** a task's terminal
   (through ConPTY, `lib/src/app/conpty.dart`), attaching, a sign-in, and the connection trial's checks.
 - **Whether this computer has a Porelo is one question, `Machines.poreloIsInstalledHere`,** which pages ask instead of
@@ -1462,7 +1471,8 @@ edit `frontend.json`.
 - **Without `kind`:** a plain `socket`, or a machine behind ssh when `host` and `remoteSocket` are set.
 - **A WSL entry:** `{"name": "<label>", "kind": "wsl", "distribution": "<WSL distribution name>"}`,
   with no `socket`: the socket inside the distribution is found on each connection, from the
-  distribution's user id. An older plugin drops an entry without `socket`, so it never opens a Linux
+  distribution's user id. An `account` names another account of the distribution than the one WSL starts with, and every
+  call into it names that one (`wsl.exe -u`). An older plugin drops an entry without `socket`, so it never opens a Linux
   path on Windows.
 - **A Lima entry:** `{"name": "<label>", "kind": "lima", "vm": "<VM name>", "hostKey": "ssh-ed25519 …"}`, with no
   `socket`: only the window's own connection makes one. An `account` names another account of the VM than the one Lima

@@ -12,7 +12,6 @@ import 'installation_commands.dart';
 import 'machines.dart';
 import 'step_times.dart';
 import 'tunnel/ssh_command.dart' show limaRootCommand;
-import 'wsl.dart';
 
 /// One line the installation entry prints, as `doc/lines.md` and `doc/installation.md` of porelo-host define them.
 sealed class EntryLine {
@@ -326,7 +325,7 @@ class EntryWay {
   List<String>? _asTheAccount(List<String> command) => switch (_kind) {
     _Kind.local => command,
     _Kind.host || _Kind.lima => onTheMachine(machine, command, terminal: false),
-    _Kind.wsl => Wsl.runIn(machine.distribution, command),
+    _Kind.wsl => machine.inWsl(command),
   };
 }
 

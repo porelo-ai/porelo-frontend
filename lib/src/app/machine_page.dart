@@ -14,6 +14,7 @@ import 'machines.dart';
 import 'protections.dart';
 import 'shell_model.dart';
 import 'vault.dart';
+import 'wsl.dart';
 
 /// How a machine stands, the worst first: a page says the first of these that is so, with what to do about it.
 enum MachineStanding {
@@ -309,9 +310,14 @@ class MachinePageActs {
     this.lookAtItsKey,
     this.setUpInLima,
     this.useAnotherAccount,
+    this.setUpAnew,
   });
 
-  /// Asks in which other account of the Lima VM the machine is a person set Porelo up; null where nothing here can.
+  /// Sets a new Porelo up in the WSL distribution the machine is; null where nothing here can.
+  final VoidCallback? setUpAnew;
+
+  /// Asks in which other account of the Lima VM or the WSL distribution the machine is a person set Porelo up; null where
+  /// nothing here can.
   final VoidCallback? useAnotherAccount;
 
   /// Sets Porelo up in the Lima VM the machine is; null where nothing here can.
@@ -786,6 +792,7 @@ MachineSignal _notAnswering(Command again, NotNow? notNow, MachinePageActs acts)
   title: switch (notNow) {
     NotNow(stopped: true) => 'Stopped',
     NotNow(anotherKey: true) => 'Another host key',
+    NotNow(neverSetUp: true, otherAccount: true) => _notSetUpTitle,
     NotNow(otherAccount: true) => 'Another account is needed',
     _ => 'Not answering',
   },
@@ -800,7 +807,15 @@ MachineSignal _notAnswering(Command again, NotNow? notNow, MachinePageActs acts)
   },
   // Trying again is no way on while the key is another one.
   filled: notNow?.anotherKey != true || acts.lookAtItsKey != null,
+  more: [
+    if ((notNow, acts.setUpAnew) case (NotNow(neverSetUp: true, otherAccount: true), final setUp?))
+      _setUpANewOne('wsl', setUp),
+  ],
 );
+
+const _notSetUpTitle = 'Porelo is not set up in this account';
+
+Command _setUpANewOne(String id, VoidCallback run) => _signalCommand(id, 'Set up a new one…', run);
 
 /// The page of a machine whose setup [run] goes on or stopped, offering the run's own [commands].
 ///
@@ -903,29 +918,30 @@ List<MachineStep> preparationSteps(HostSession session) {
 }
 
 /// The page of this computer where it has no Porelo of its own: what it is, and with [setUpInWsl] on Windows or
-/// [setUpInLima] on a Mac the way to one. With [elsewhere] a Lima VM has a Porelo that is not set up in the account Lima
-/// signs in with: [useAnotherAccount] leads to the account it is set up in.
+/// [setUpInLima] on a Mac the way to one. With [elsewhere] a Lima VM or a WSL distribution has a Porelo that is not set
+/// up in the account Lima signs in with or WSL starts with: [useAnotherAccount] leads to the account it is set up in.
 MachinePageModel pageWithoutPorelo(
   String name, {
   void Function()? setUpInWsl,
   void Function()? setUpInLima,
   PoreloElsewhere? elsewhere,
   void Function()? useAnotherAccount,
-}) => elsewhere != null && useAnotherAccount != null && setUpInLima != null
+}) => elsewhere != null && useAnotherAccount != null && (setUpInLima ?? setUpInWsl) != null
     ? MachinePageModel(
         name: name,
         kind: 'This computer',
         signal: MachineSignal(
           MachineStanding.noPorelo,
-          title: 'Porelo is not set up in this account',
-          words:
-              'Porelo is installed in the Lima VM ${elsewhere.vm}, but not set up in the account ${elsewhere.account}, '
-              'which Lima signs in with.\n'
-              'Did you set it up there in another account? Then use that one. Or set up a new one in '
-              '${elsewhere.account}: it starts empty, and the other one stays as it is.',
+          title: _notSetUpTitle,
+          words: setUpInWsl != null
+              ? Wsl.notSetUpWords(elsewhere)
+              : 'Porelo is installed in the Lima VM ${elsewhere.vm}, but not set up in the account ${elsewhere.account}, '
+                    'which Lima signs in with.\n'
+                    'Did you set it up there in another account? Then use that one. Or set up a new one in '
+                    '${elsewhere.account}: it starts empty, and the other one stays as it is.',
           action: _useAnotherAccount(useAnotherAccount),
           filled: true,
-          more: [_signalCommand('lima', 'Set up a new one…', setUpInLima)],
+          more: [setUpInWsl != null ? _setUpANewOne('wsl', setUpInWsl) : _setUpANewOne('lima', setUpInLima!)],
         ),
       )
     : MachinePageModel(

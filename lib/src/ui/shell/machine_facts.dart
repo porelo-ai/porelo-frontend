@@ -243,6 +243,7 @@ class _MachineFactsState extends State<MachineFacts> {
       );
     }
     final tunnel = services.machines.tunnels.of(machine);
+    final inWsl = desk.isWindows && machine.kind == 'wsl';
     final projects = projectsOnMachine(services.machines, machine).map((project) => project.name).toSet();
     final page = machinePage(
       machine: machine,
@@ -261,7 +262,8 @@ class _MachineFactsState extends State<MachineFacts> {
         openMachines: widget.onMyMachines,
         lookAtItsKey: machine.isLima ? () => widget.onLookAtItsKey(machine) : null,
         setUpInLima: machine.isLima ? () => widget.onSetUpInLima(machine) : null,
-        useAnotherAccount: machine.isLima ? () => widget.onUseAnotherAccount(machine) : null,
+        useAnotherAccount: machine.isLima || inWsl ? () => widget.onUseAnotherAccount(machine) : null,
+        setUpAnew: inWsl ? () => widget.onSetUpInLima(machine) : null,
       ),
       listed: services.machines.all.contains(machine),
       stoppedVm: services.machines.stoppedVm(machine),
@@ -275,7 +277,7 @@ class _MachineFactsState extends State<MachineFacts> {
               : machine.needsATunnel
               ? 'ssh'
               : machine.kind == 'wsl'
-              ? 'WSL on this computer'
+              ? 'WSL on this computer${machine.account.isEmpty ? '' : ', as ${machine.account}'}'
               : 'its socket on this computer'}'
           '${machineKind(services.machines, machine)}',
       tunnel: tunnel == null || services.machines.takingOff(machine)

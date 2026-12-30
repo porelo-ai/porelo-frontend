@@ -58,6 +58,16 @@ fingerprint is only as trustworthy as the file the app came in, which is why tha
 
 Now go on with the [first steps](index.md#first-steps).
 
+### Porelo is set up in another account of the distribution
+
+A WSL distribution can have several accounts. The app uses the one WSL starts with. If Porelo is installed in the
+distribution, but not set up in that account, the app says so on the page of *this computer* and names both.
+
+- **You set it up in another account:** press *Use another account…*, choose the account and press *Yes, use this
+  account*. The app does the rest. The distribution keeps running, and WSL goes on starting with the same account.
+- **You want a new one:** press *Set up a new one…*. It starts empty, and the other one stays as it is. Porelo is never
+  set up for `root`; if WSL starts with that account, the app says what to do first.
+
 ## Git, when you choose an organization
 
 The app reads your Porelo organization with Git, which Windows does not have by itself. Install

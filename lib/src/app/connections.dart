@@ -9,7 +9,6 @@ import 'lost_contact.dart';
 import 'machines.dart';
 import 'new_connection.dart';
 import 'vault.dart' show StoreAnswers;
-import 'wsl.dart';
 
 export 'package:porelo_host/porelo_host.dart' show inTheLoginShell, quoteForAShell;
 
@@ -346,7 +345,7 @@ class Connections extends ChangeNotifier {
 /// one, which a command that prompts needs and one fed on standard input must not have.
 List<String>? onTheMachine(Machine machine, List<String> command, {required bool terminal}) {
   if (command.isEmpty || machine.host.startsWith('-')) return null;
-  if (machine.relay?.kind == 'wsl') return Wsl.runIn(machine.distribution, command);
+  if (machine.relay?.kind == 'wsl') return machine.inWsl(command);
   if (machine.needsATunnel) {
     // ssh joins what follows the host into one line for the far shell, so each word is quoted.
     return <String>[
@@ -385,7 +384,7 @@ String? notAPrivateKey(String value) {
 /// write is not one it may take apart. Null where nothing here reaches that machine.
 List<String>? onTheMachineAsWritten(Machine machine, String line) {
   if (line.trim().isEmpty || machine.host.startsWith('-')) return null;
-  if (machine.relay?.kind == 'wsl') return Wsl.runIn(machine.distribution, <String>['sh', '-c', line]);
+  if (machine.relay?.kind == 'wsl') return machine.inWsl(<String>['sh', '-c', line]);
   if (machine.needsATunnel) {
     return <String>[openSsh('ssh'), ...machine.loginSshOptions, '-t', machine.host, inTheLoginShell(line)];
   }

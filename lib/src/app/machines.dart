@@ -230,6 +230,7 @@ class Machine {
         socketPath: '',
         kind: 'wsl',
         distribution: distribution,
+        account: thisComputersAccount,
       );
     }
     final socket = (environment ?? Platform.environment)['PORELO_SOCKET'];
@@ -242,6 +243,9 @@ class Machine {
 
   /// On Windows, the WSL distribution that is this computer once it was found; null before, and on Linux.
   static String? thisComputersDistribution;
+
+  /// The account of [thisComputersDistribution] a person chose; empty for the one WSL starts with.
+  static String thisComputersAccount = '';
 
   /// On macOS, the listed entry of the Lima VM that is this computer once one was found; null before, and elsewhere.
   static Machine? thisComputersVm;
@@ -285,11 +289,7 @@ class Machine {
         name: name,
         vm: _text(stored['vm']),
         // One that is there and does not read is never taken for none, which would sign in as another account.
-        account: switch (stored['account']) {
-          null => '',
-          final String named when named.isNotEmpty => named,
-          _ => '?',
-        },
+        account: _accountIn(stored),
         hostKey: _text(stored['hostKey']),
         disconnected: stored['disconnected'] == true,
         environment: environment,
@@ -298,6 +298,7 @@ class Machine {
       );
     }
     final kind = card != null && _text(stored['kind']).isEmpty ? 'host' : _text(stored['kind']);
+    final inWsl = kind == 'wsl';
     final host = _text(stored['host']);
     // A server prepared with no project names a host and no daemon at all; it keeps none, so it stays that.
     final serverOnly = kind == 'host' && card == null && _text(stored['remoteSocket']).isEmpty;
@@ -318,17 +319,24 @@ class Machine {
       // A card host is stored without its kind, so the plugin, which reads this file, takes it as a machine.
       kind: kind,
       distribution: _text(stored['distribution']),
+      account: inWsl ? _accountIn(stored) : '',
       identity: _text(stored['identity']),
       hostProject: _text(stored['hostProject']),
       hostCard: card,
       sshConfig: _text(stored['sshConfig']),
       rootLogin: _text(stored['rootLogin']),
       disconnected: stored['disconnected'] == true,
-      unknownFields: _unknownIn(stored),
+      unknownFields: {..._unknownIn(stored)}..removeWhere((field, _) => inWsl && field == 'account'),
     );
   }
 
-  // The VM and its key are a Lima entry's alone; any other kind keeps what it holds under those names as it stands.
+  static String _accountIn(Map<String, Object?> stored) => switch (stored['account']) {
+    null => '',
+    final String named when named.isNotEmpty => named,
+    _ => '?',
+  };
+
+  // The VM and its key are a Lima entry's alone, and the account that and a WSL entry's; any other kind keeps what it holds under those names as it stands.
   static Map<String, Object?> _unknownIn(Map<String, Object?> stored) => <String, Object?>{
     for (final entry in stored.entries)
       if (!_knownFields.contains(entry.key)) entry.key: entry.value,
@@ -382,7 +390,8 @@ class Machine {
   /// The Lima VM, for a machine of the kind `lima`, as `limactl` names it.
   final String vm;
 
-  /// The account of [vm] this window signs in as, chosen by a person; empty for the one Lima signs in with.
+  /// The account of [vm] this window signs in as, or of [distribution] it runs programs as, chosen by a person; empty
+  /// for the one Lima signs in with or WSL starts with.
   final String account;
 
   /// The one ed25519 host key [vm] is accepted with, type and key.
@@ -489,6 +498,8 @@ class Machine {
     'lima' when socketPath.isEmpty => 'This window found no folder of yours for its connection to $vm.',
     'lima' => null,
     'wsl' when windows && distribution.isEmpty => noPoreloHere,
+    'wsl' when windows && account.isNotEmpty && !isLinuxAccount(account) =>
+      '${name.isEmpty ? 'This entry' : name} names no account of $distribution this window can use in frontend.json.',
     'wsl' when windows => null,
     'wsl' =>
       'The WSL distribution ${distribution.isEmpty ? '' : '$distribution '}is reached from '
@@ -497,6 +508,9 @@ class Machine {
       'This version of the interface does not know machines of the kind "$kind", so it '
           'leaves this one as it is.',
   };
+
+  /// What runs [command] in the WSL distribution of this machine, as the account this window uses there.
+  List<String> inWsl(List<String> command) => Wsl.runIn(distribution, command, account: account);
 
   /// The process carrying the daemon's bytes on Windows, or null for a socket.
   ({String kind, List<String> command})? get relay => relayOn(windows: desk.isWindows, environment: desk.environment);
@@ -509,7 +523,9 @@ class Machine {
     String? marker,
   }) {
     if (!windows) return null;
-    if (kind == 'wsl') return distribution.isEmpty ? null : (kind: 'wsl', command: Wsl.relayTo(distribution));
+    if (kind == 'wsl') {
+      return distribution.isEmpty ? null : (kind: 'wsl', command: Wsl.relayTo(distribution, account: account));
+    }
     if ((kind.isNotEmpty && kind != 'host') || !needsATunnel) return null;
     if (kind == 'host' && whyNotReachableOn(windows: windows) != null) return null;
     if (host.startsWith('-') || !_plainRemoteSocket) return null;
@@ -777,7 +793,7 @@ class Machines extends ChangeNotifier {
     Future<String?> Function()? thisComputersDistribution,
     Lima? lima,
     Wsl? wsl,
-  }) : _findThisComputer = thisComputersDistribution ?? _defaultDistribution,
+  }) : _named = thisComputersDistribution,
        lima = lima ?? Lima(),
        wsl = wsl ?? Wsl(),
        _reach = reach ?? overSocket,
@@ -794,7 +810,10 @@ class Machines extends ChangeNotifier {
              unlocker: hostUnlockerHere(poreloHere: poreloIsInstalledHere ?? _hasAPorelo),
            ) {
     // On Windows the distribution is found again by [load], for this list, whatever an earlier one found.
-    if (desk.isWindows) Machine.thisComputersDistribution = null;
+    if (desk.isWindows) {
+      Machine.thisComputersDistribution = null;
+      Machine.thisComputersAccount = '';
+    }
     Machine.thisComputersVm = null;
     final local = Machine.local();
     _machines.add(local);
@@ -948,9 +967,14 @@ class Machines extends ChangeNotifier {
   }
 
   /// Which WSL distribution is this computer, on Windows.
-  final Future<String?> Function() _findThisComputer;
+  final Future<String?> Function()? _named;
 
-  static Future<String?> _defaultDistribution() => Wsl().withPorelo();
+  Future<String?> _findThisComputer() async {
+    if (_named case final named?) return named();
+    final look = await wsl.lookForPorelo();
+    _elsewhere = look.elsewhere;
+    return look.setUp;
+  }
 
   /// The persisted interface choices shared with host preparation.
   Settings get settings => _settings;
@@ -986,8 +1010,13 @@ class Machines extends ChangeNotifier {
   Future<void> lookForThisComputer() => _change(() async {
     if (desk.isMac && _read) return _findThisComputersVm();
     if (!desk.isWindows || !_read || Machine.thisComputersDistribution != null) return;
+    final before = _elsewhere;
     final found = await _theDistribution();
-    if (found == null || _disposed) return;
+    if (_disposed) return;
+    if (found == null) {
+      if (!listEquals(before, _elsewhere)) _notify();
+      return;
+    }
     _listThisComputer(found);
     _notify();
   });
@@ -1076,14 +1105,17 @@ class Machines extends ChangeNotifier {
     required Map<String, String> environment,
     required CarrierBudget budget,
     StartRelay startRelay = Process.start,
+    Wsl? wsl,
   }) {
     final relay = machine.relayOn(windows: windows, environment: environment);
+    final inWsl = machine.kind == 'wsl' && windows;
     return Backend(
       socketPath: machine.socketPath,
       label: machine.name,
       notReachable: machine.whyNotReachableOn(windows: windows),
       relay: relay?.command,
-      whyNotNow: machine.kind == 'wsl' && windows ? () => Wsl().notNow(machine.distribution) : null,
+      whyNotNow: inWsl ? () => (wsl ?? Wsl()).notNow(machine.distribution) : null,
+      whyEnded: inWsl ? () => (wsl ?? Wsl()).whyNoPorelo(machine.distribution, account: machine.account) : null,
       admission: relay?.kind == 'ssh' ? budget.daemonOf(machine.name) : null,
       startRelay: startRelay,
       openRelay: relay?.kind == 'ssh'
@@ -1318,10 +1350,17 @@ class Machines extends ChangeNotifier {
   }
 
   /// On Windows this computer is listed whatever was stored, as on Linux the local daemon is from the start: the
-  /// distribution [found], else one stored, else the entry naming none, and each opened once.
+  /// distribution of the first stored entry where a person chose its account, else the one [found], else one stored,
+  /// else the entry naming none, and each opened once.
   void _listThisComputer(String? found) {
     final stored = _machines.where((each) => each.kind == 'wsl' && each.distribution.isNotEmpty);
-    Machine.thisComputersDistribution = found ?? (stored.isEmpty ? null : stored.first.distribution);
+    // Where an account was chosen, this computer stands first, so one chosen for another distribution changes nothing.
+    final first = stored.firstOrNull;
+    Machine.thisComputersDistribution = first != null && first.account.isNotEmpty
+        ? first.distribution
+        : found ?? first?.distribution;
+    Machine.thisComputersAccount =
+        stored.where((each) => each.distribution == Machine.thisComputersDistribution).firstOrNull?.account ?? '';
     _dropTheStandIn();
     final listed = _machines.where((each) => each.isAlwaysListed).firstOrNull;
     if (listed != null) {
@@ -1394,14 +1433,14 @@ class Machines extends ChangeNotifier {
 
   /// What the VM [vm] is listed as. Another machine may carry the VM's name, and the next one too; names tell machines
   /// apart.
-  String _nameFor(String vm) {
+  String _nameFor(String vm, {String kind = 'Lima'}) {
     final taken = {
       for (final each in _machines)
         if (!_isTheMacItself(each)) each.name,
     };
     var name = vm;
     for (var next = 1; taken.contains(name); next++) {
-      name = next == 1 ? 'Lima $vm' : 'Lima $vm $next';
+      name = next == 1 ? '$kind $vm' : '$kind $vm $next';
     }
     return name;
   }
@@ -1468,7 +1507,7 @@ class Machines extends ChangeNotifier {
     await _replaceVm(old, next);
   });
 
-  /// Has [next] stand in the place of [old], both entries of one Lima VM: every connection to it ends, the list is
+  /// Has [next] stand in the place of [old], both entries of one Lima VM or WSL distribution: every connection to it ends, the list is
   /// saved, and only then it is connected to anew. Throws, with [old] back, where it could not be saved, also where
   /// that was only seen by reading it back, for one that must be [held].
   Future<void> _replaceVm(Machine old, Machine next, {bool held = false}) async {
@@ -1479,7 +1518,10 @@ class Machines extends ChangeNotifier {
     final at = _machines.indexOf(old);
     void put(Machine machine) {
       _machines[at] = machine;
-      if (Machine.thisComputersVm?.vm == machine.vm) Machine.thisComputersVm = machine;
+      if (machine.isLima && Machine.thisComputersVm?.vm == machine.vm) Machine.thisComputersVm = machine;
+      if (machine.kind == 'wsl' && Machine.thisComputersDistribution == machine.distribution) {
+        Machine.thisComputersAccount = machine.account;
+      }
     }
 
     put(next);
@@ -1512,13 +1554,16 @@ class Machines extends ChangeNotifier {
 
   static const _notSaved = 'The list of machines could not be saved.';
 
-  /// The Lima VMs with a Porelo that is not set up in the account Lima signs in with, that account beside each, as the
-  /// last look for this computer's VM found them. Empty where a VM is this computer.
+  /// The Lima VMs, on Windows the WSL distributions, with a Porelo that is not set up in the account Lima signs in with
+  /// or WSL starts with, that account beside each, as the last look for this computer's found them. Empty where one is
+  /// this computer.
   List<PoreloElsewhere> get porelosElsewhere => List.unmodifiable(_elsewhere);
   List<PoreloElsewhere> _elsewhere = const [];
 
   /// The accounts of [vm] a person may choose from. For [instead] they are read over a connection held to its key.
-  Future<List<String>> otherAccountsOf(String vm, {Machine? instead}) async => instead == null
+  Future<List<String>> otherAccountsOf(String vm, {Machine? instead}) async => desk.isWindows
+      ? await wsl.otherAccounts(vm)
+      : instead == null
       ? await lima.otherAccounts(vm)
       : await OtherAccount(
           tunnels,
@@ -1534,6 +1579,7 @@ class Machines extends ChangeNotifier {
   /// the machine is kept once the sign-in worked. Otherwise the key is taken out again. Throws a [WorkspaceRefused]
   /// that says why, and whether anything stays changed.
   Future<Machine> useAccount({required String vm, required String account, Machine? instead}) async {
+    if (desk.isWindows) return _useAccountInWsl(vm, account, instead);
     late Machine kept;
     await _change(() async {
       void refuseWhereChanged() {
@@ -1573,6 +1619,93 @@ class Machines extends ChangeNotifier {
       );
     });
     return kept;
+  }
+
+  // As [useAccount], for the WSL distribution [name]: `wsl.exe` runs programs as any account, so no key is needed and
+  // nothing is written into the account.
+  Future<Machine> _useAccountInWsl(String name, String account, Machine? instead) async {
+    late Machine kept;
+    await _change(() async {
+      void refuseWhereChanged() {
+        final still = instead == null
+            ? Machine.thisComputersDistribution == null &&
+                  !_machines.any((each) => each.kind == 'wsl' && each.distribution == name)
+            : instead.kind == 'wsl' && instead.distribution == name && _machines.contains(instead);
+        if (_disposed || !still) {
+          throw const WorkspaceRefused('The list of machines changed meanwhile, so no account was taken.');
+        }
+      }
+
+      refuseWhereChanged();
+      if (!(await wsl.otherAccounts(name)).contains(account)) {
+        throw WorkspaceRefused('$account is no account of $name that this window may sign in as. Nothing was changed.');
+      }
+      switch (await wsl.poreloIn(name, account: account)) {
+        case PoreloInVm.setUp:
+          break;
+        case PoreloInVm.none || PoreloInVm.installed:
+          throw WorkspaceRefused('Porelo is not set up in the account $account of $name. Nothing was changed.');
+        case null:
+          throw WorkspaceRefused('$account of $name did not answer. Nothing was changed.');
+      }
+      final next = Machine(
+        name: instead?.name ?? _nameFor(name, kind: 'WSL'),
+        socketPath: '',
+        kind: 'wsl',
+        distribution: name,
+        account: account,
+        unknownFields: instead?.unknownFields ?? const {},
+      );
+      final trial = await tryMachine(next);
+      // Set up there, so it is the right account also while its daemon does not run.
+      if (!trial.reached && !trial.nothingServing) throw WorkspaceRefused('${trial.words} Nothing was changed.');
+      refuseWhereChanged();
+      if (instead != null) {
+        _putThisComputersDistributionFirst();
+        await _replaceVm(instead, next, held: true);
+      } else {
+        await _listThisComputersDistribution(next);
+      }
+      kept = next;
+    });
+    return kept;
+  }
+
+  // WSL's default may have changed since the list was made; from the next start on the order tells which one is this
+  // computer.
+  void _putThisComputersDistributionFirst() {
+    final first = _machines.indexWhere((each) => each.kind == 'wsl');
+    final here = _machines.indexWhere(
+      (each) => each.kind == 'wsl' && each.distribution == Machine.thisComputersDistribution,
+    );
+    if (here > first) _machines.insert(first, _machines.removeAt(here));
+  }
+
+  /// Has the WSL distribution of [machine] be this computer, in place of the entry naming none. Throws, with that one
+  /// back, where it could not be saved.
+  Future<void> _listThisComputersDistribution(Machine machine) async {
+    Machine.thisComputersDistribution = machine.distribution;
+    Machine.thisComputersAccount = machine.account;
+    _machines.insert(0, machine);
+    _dropTheStandIn();
+    try {
+      await _remember();
+      if (!await _settings.holdsMachine(machine)) throw const WorkspaceRefused(_notSaved);
+    } on Object {
+      _machines.remove(machine);
+      Machine.thisComputersDistribution = null;
+      Machine.thisComputersAccount = '';
+      final local = Machine.local();
+      _machines.insert(0, local);
+      if (_selected == machine.name) _selected = local.name;
+      await _rememberAgain();
+      if (!_disposed) _open(local);
+      _notify();
+      rethrow;
+    }
+    if (_disposed) return;
+    _open(machine);
+    _notify();
   }
 
   /// Takes out the entry naming no distribution, once one is known, and what watched it.
@@ -1623,7 +1756,13 @@ class Machines extends ChangeNotifier {
     // A new Porelo in Lima's own account, set up for an entry of another account that let nobody in any more.
     final ofAnother = _machines.where((each) => each.isLima && machine.isLima && each.vm == machine.vm).firstOrNull;
     if (ofAnother != null && ofAnother.account.isNotEmpty && machine.account.isEmpty) {
-      return _replaceVm(ofAnother, machine);
+      return _replaceVm(ofAnother, machine, held: true);
+    }
+    final ofAnotherInWsl = _machines
+        .where((each) => each.kind == 'wsl' && machine.kind == 'wsl' && each.distribution == machine.distribution)
+        .firstOrNull;
+    if (ofAnotherInWsl != null && ofAnotherInWsl.account.isNotEmpty && machine.account.isEmpty) {
+      return _replaceVm(ofAnotherInWsl, machine, held: true);
     }
     final at = _machines.indexWhere((each) => each.name == machine.name);
     if (at >= 0) {
@@ -1652,6 +1791,7 @@ class Machines extends ChangeNotifier {
       // With none found, the first one added is this computer, in place of the entry naming none.
       if (Machine.thisComputersDistribution == null) {
         Machine.thisComputersDistribution = machine.distribution;
+        Machine.thisComputersAccount = machine.account;
         final selectedTheStandIn = _machines.any(
           (each) => each.name == _selected && each.kind == 'wsl' && each.distribution.isEmpty,
         );

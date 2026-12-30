@@ -13,7 +13,6 @@ import 'machines.dart';
 import 'owned_process.dart';
 import 'ready_relays.dart';
 import 'viewer_systems.dart';
-import 'wsl.dart';
 
 /// The command that carries the screen of [task] on [machine] over its input and output, or null where nothing here
 /// reaches that machine: one run here would show a task of the same name on this computer. Over ssh it writes [marker]
@@ -21,7 +20,7 @@ import 'wsl.dart';
 List<String>? viewCommand(Machine machine, String task, String marker) {
   if (machine.host.startsWith('-')) return null;
   final command = ['porelo', 'task', 'view', task, '--stdio'];
-  if (machine.relay?.kind == 'wsl') return Wsl.runIn(machine.distribution, command);
+  if (machine.relay?.kind == 'wsl') return machine.inWsl(command);
   if (machine.needsATunnel) {
     // A machine of a host card and a Lima VM are reached over the connection the window keeps for them, never another.
     final kept = machine.isLima || (machine.hostCard != null && !desk.isWindows);

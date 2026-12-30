@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../app/desk.dart';
 import '../app/machines.dart';
 import '../app/run_here.dart';
 import '../wire/backend.dart' show NotNow;
@@ -10,7 +11,7 @@ import 'dialog_scroll.dart';
 import 'setup_parts.dart';
 import 'tokens.dart';
 
-/// Asks in which account of a VM a person set Porelo up, and has this window sign in as that one: of the VMs the last
+/// Asks in which account of a Lima VM or, on Windows, a WSL distribution a person set Porelo up, and has this window sign in as that one: of the VMs the last
 /// look found, or for [instead] of that entry's VM. Whether they chose to set up a new Porelo instead is answered.
 Future<bool> openOtherAccountDialog(BuildContext context, {required Machines machines, Machine? instead}) async =>
     await showDialog<bool>(
@@ -36,8 +37,11 @@ class OtherAccountDialog extends StatefulWidget {
 }
 
 class _OtherAccountDialogState extends State<OtherAccountDialog> {
+  // The window reaches a distribution as any account by itself, and a VM only with a key that account accepts.
+  final bool _inWsl = desk.isWindows;
+  late final String _what = _inWsl ? 'WSL distribution' : 'VM';
   late final List<String> _vms = switch (widget.instead) {
-    final kept? => [kept.vm],
+    final kept? => [_inWsl ? kept.distribution : kept.vm],
     null => [for (final each in widget.machines.porelosElsewhere) each.vm],
   };
   late String _vm = _vms.first;
@@ -113,7 +117,7 @@ class _OtherAccountDialogState extends State<OtherAccountDialog> {
               if (_vms.length > 1)
                 ChoiceField<String>(
                   id: const Key('account-vm'),
-                  label: 'VM',
+                  label: _what,
                   choices: [for (final each in _vms) Choice(each, each)],
                   value: _vm,
                   onChanged: (chosen) {
@@ -132,12 +136,12 @@ class _OtherAccountDialogState extends State<OtherAccountDialog> {
                 ShortWait('Reading the accounts of $_vm…')
               else if (none)
                 Text(
-                  'The VM $_vm has no other account of a person. You can set up a new Porelo in the account Lima signs '
-                  'in with.',
+                  'The $_what $_vm has no other account of a person. '
+                  '${_inWsl ? 'You can set up a new Porelo there; the next page says what it needs.' : 'You can set up a new Porelo in the account Lima signs in with.'}',
                   key: const Key('no-other-account'),
                 )
               else ...[
-                Text('In which account of the VM $_vm did you set Porelo up?'),
+                Text('In which account of the $_what $_vm did you set Porelo up?'),
                 ChoiceField<String>(
                   id: const Key('account-name'),
                   label: 'Account in $_vm',
@@ -161,12 +165,17 @@ class _OtherAccountDialogState extends State<OtherAccountDialog> {
                     });
                   },
                 ),
-                const Text(
+                Text(
                   'If you say yes, this window looks whether Porelo is set up in that account, and in no other. Then it '
-                  'adds the key Lima signs in with to the keys that account accepts, and signs in as that account from '
-                  'now on.',
+                  '${_inWsl ? 'works as that account in $_vm from now on.' : 'adds the key Lima signs in with to the keys '
+                            'that account accepts, and signs in as that account from now on.'}',
                 ),
-                const Text('The VM keeps running, and so do its tasks. Lima goes on signing in as before.'),
+                Text(
+                  _inWsl
+                      ? 'The WSL distribution keeps running, and so do its tasks. WSL goes on starting with the same '
+                            'account as before.'
+                      : 'The VM keeps running, and so do its tasks. Lima goes on signing in as before.',
+                ),
                 if (_trying) ShortWait('Signing in as $account…'),
               ],
             ],

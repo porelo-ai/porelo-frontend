@@ -110,7 +110,7 @@ class RootWay {
   /// The way to run a program on [machine] as the account this window is logged in as there, not as root.
   factory RootWay.asItsLogin(Machine machine) => RootWay._(
     (program, {required withPassword, required folder}) => machine.kind == 'wsl'
-        ? ['wsl.exe', '-d', machine.distribution, '--exec', ...program]
+        ? machine.inWsl(program)
         : machine.needsATunnel
         ? [
             openSsh('ssh'),

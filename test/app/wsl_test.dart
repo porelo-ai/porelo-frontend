@@ -85,7 +85,7 @@ void main() {
             final name = names.firstWhere(arguments.contains);
             asked.add(name);
             if (failing.contains(name)) return (code: 1, printed: _utf16('Wsl/Service/E_UNEXPECTED'));
-            return (code: 0, printed: utf8.encode(having.contains(name) ? 'yes\n' : 'no\n'));
+            return (code: 0, printed: utf8.encode(having.contains(name) ? 'set up\n' : 'none\n'));
           },
         ),
         asked,
@@ -95,17 +95,19 @@ void main() {
     // Harm: a Windows whose only distribution holds no Porelo waits forever for one to answer there.
     test('one without it is not, and none is said where no distribution has it', () async {
       final (none, asked) = windows(['Ubuntu', 'Debian']);
-      expect(await none.withPorelo(), isNull);
+      final look = await none.lookForPorelo();
+      expect(look.setUp, isNull);
+      expect(look.elsewhere, isEmpty);
       expect(asked, ['Ubuntu', 'Debian']);
 
       final (second, _) = windows(['Ubuntu', 'Debian'], having: ['Debian']);
-      expect(await second.withPorelo(), 'Debian');
+      expect((await second.lookForPorelo()).setUp, 'Debian');
     });
 
     // Harm: looking for a Porelo starts a distribution the person stopped, or calls it one without a Porelo.
     test('a stopped one counts as having it and is never asked', () async {
       final (wsl, asked) = windows(['Ubuntu'], stopped: ['Ubuntu']);
-      expect(await wsl.withPorelo(), 'Ubuntu');
+      expect((await wsl.lookForPorelo()).setUp, 'Ubuntu');
       expect(asked, isEmpty);
     });
 
@@ -115,14 +117,14 @@ void main() {
         ['docker-desktop', 'podman-machine-default', 'rancher-desktop-data'],
         stopped: ['docker-desktop'],
       );
-      expect(await wsl.withPorelo(), isNull);
+      expect((await wsl.lookForPorelo()).setUp, isNull);
       expect(asked, isEmpty);
     });
 
     // Harm: one call that ends without an answer hides a Porelo that is there.
     test('one that gives no answer counts as having it', () async {
       final (wsl, _) = windows(['Ubuntu'], failing: ['Ubuntu']);
-      expect(await wsl.withPorelo(), 'Ubuntu');
+      expect((await wsl.lookForPorelo()).setUp, 'Ubuntu');
     });
   });
 

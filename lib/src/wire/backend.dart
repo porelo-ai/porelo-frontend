@@ -113,6 +113,10 @@ class Backend {
   /// reaches, and this is where a WSL distribution that is stopped stays stopped.
   final Future<NotNow?> Function()? whyNotNow;
 
+  /// Asked once a process of [relay] ended with an exit code other than 0: why nothing can answer there, where that can
+  /// be told, or null, which leaves the relay's own words.
+  final Future<NotNow?> Function()? whyEnded;
+
   /// Admits each process of [relay] to a place, or null where they are not bounded here.
   final RelayAdmission? admission;
 
@@ -129,6 +133,7 @@ class Backend {
     this.notReachable,
     this.relay,
     this.whyNotNow,
+    this.whyEnded,
     this.admission,
     this.startRelay = Process.start,
     this.openRelay,
@@ -208,13 +213,22 @@ class Backend {
       lastBytes.addAll(bytes);
       if (lastBytes.length > 8192) lastBytes.removeRange(0, lastBytes.length - 8192);
     });
-    Future<RelayDisconnected>? ending;
-    Future<RelayDisconnected> ended() => ending ??= () async {
-      final status = process.exitCode.timeout(const Duration(seconds: 1), onTimeout: () => -1);
+    Future<Disconnected>? ending;
+    Future<Disconnected> ended() => ending ??= () async {
+      final status = process.exitCode
+          .then<int?>((code) => code)
+          .timeout(const Duration(seconds: 1), onTimeout: () => null);
       await diagnostics.timeout(const Duration(seconds: 1), onTimeout: () {});
       final code = await status;
+      if (code != null && code != 0 && whyEnded != null) {
+        try {
+          if (await whyEnded!() case final told?) return told;
+        } on Object {
+          // Not told, so the relay's own words stand.
+        }
+      }
       final words = utf8.decode(lastBytes, allowMalformed: true).trim();
-      return RelayDisconnected(words.isEmpty ? 'The relay closed the connection.' : words, code == -1 ? null : code);
+      return RelayDisconnected(words.isEmpty ? 'The relay closed the connection.' : words, code);
     }();
     Stream<List<int>> incoming() async* {
       yield* process.stdout;

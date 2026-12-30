@@ -4,6 +4,7 @@ import 'dart:io';
 
 import '../wire/backend.dart' show NotNow;
 import '../wire/limit_factors.dart';
+import 'lima.dart' show Lima, PoreloElsewhere, PoreloInVm;
 
 /// Runs `wsl.exe` with arguments and answers its exit code and the bytes it printed. Injectable,
 /// so the distributions of a test are whatever it says.
@@ -109,24 +110,98 @@ class Wsl {
     );
   }
 
-  /// The distribution with a Porelo in it, the default one first; null where there is none.
+  /// The distribution whose own user set Porelo up, the default one first; null where there is none. Where none was set
+  /// up, those with a Porelo installed are answered, each with that user, since Porelo may be set up in another account;
+  /// no other account is looked at for that.
   ///
   /// One of a container program's own holds no person's Porelo and is passed over. One that is stopped is not asked,
-  /// since asking would start it, and counts as having one: its page says that it is stopped.
-  Future<String?> withPorelo() async {
+  /// since asking would start it, and counts as set up: its page says that it is stopped. So does one that did not say.
+  Future<({String? setUp, List<PoreloElsewhere> elsewhere})> lookForPorelo() async {
     final all = [
       for (final each in await distributions())
         if (!_ofAContainerProgram.hasMatch(each.name)) each,
     ];
+    final elsewhere = <PoreloElsewhere>[];
     for (final each in [...all.where((each) => each.isDefault), ...all.where((each) => !each.isDefault)]) {
-      if (!each.running) return each.name;
-      // Asked without a login shell, as every call into it runs. Only its own `no` is one: a call that failed, or a
-      // wsl.exe that ended with an error of its own, says nothing.
-      final found = await inside(each.name, const ['sh', '-c', 'command -v porelo >/dev/null && echo yes || echo no']);
-      if (found.code != 0 || found.printed.trim() != 'no') return each.name;
+      final has = await poreloIn(each.name);
+      if (has == PoreloInVm.none) continue;
+      final user = has == PoreloInVm.installed ? await ownUser(each.name) : null;
+      if (user == null) return (setUp: each.name, elsewhere: const <PoreloElsewhere>[]);
+      elsewhere.add((vm: each.name, account: user));
     }
-    return null;
+    return (setUp: null, elsewhere: elsewhere);
   }
+
+  /// How far Porelo is in the distribution [name] for its own user or [account]; null where it did not say or does not
+  /// run, looked at right before, so one just stopped stays stopped. Asked without a login shell, as every call into it
+  /// runs.
+  Future<PoreloInVm?> poreloIn(String name, {String account = ''}) async {
+    if (!await runs(name)) return null;
+    final asked = await inside(name, const ['sh', '-c', Lima.whetherSetUp], account: account);
+    if (asked.code != 0) return null;
+    return switch (_lastLine(asked.printed)) {
+      'none' => PoreloInVm.none,
+      'installed' => PoreloInVm.installed,
+      'set up' => PoreloInVm.setUp,
+      _ => null,
+    };
+  }
+
+  /// Why no Porelo answers a call into the distribution [name] as its own user or [account], where that is because none
+  /// is set up there; null for any other reason, and where the distribution does not run, which a question would start.
+  Future<NotNow?> whyNoPorelo(String name, {String account = ''}) async {
+    if (await notNow(name) != null) return null;
+    final has = await poreloIn(name, account: account);
+    if (account.isEmpty) {
+      final user = has == PoreloInVm.installed ? await ownUser(name) : null;
+      return user == null
+          ? null
+          : NotNow(notSetUpWords((vm: name, account: user)), neverSetUp: true, otherAccount: true);
+    }
+    if (has == PoreloInVm.setUp) return null;
+    // It did not say: only an account the distribution names no more is told.
+    if (has == null && !await _lacksAccount(name, account)) return null;
+    return NotNow('Porelo is not set up in the account $account of $name any more.', otherAccount: true);
+  }
+
+  // Whether the distribution [name] named its accounts, and [account] is none of them.
+  Future<bool> _lacksAccount(String name, String account) async {
+    if (!await runs(name)) return false;
+    final said = await inside(name, Lima.accountsQuestion);
+    final lines = const LineSplitter().convert(said.printed);
+    return said.code == 0 &&
+        lines.any((line) => line.startsWith('root:')) &&
+        !lines.any((line) => line.startsWith('$account:'));
+  }
+
+  /// What is said where Porelo is installed in a distribution and not set up for its own user, as [found].
+  static String notSetUpWords(PoreloElsewhere found) =>
+      'Porelo is installed in the WSL distribution ${found.vm}, but not set up in the account ${found.account}, which '
+      'WSL starts with.\n'
+      'Did you set it up there in another account? Then use that one.'
+      // Porelo is never set up for root.
+      '${found.account == 'root' ? '' : ' Or set up a new one in ${found.account}: it starts empty, and the other one '
+                'stays as it is.'}';
+
+  /// The user the distribution [name] runs programs as by itself, or null where it did not say or does not run.
+  Future<String?> ownUser(String name) async {
+    if (!await runs(name)) return null;
+    final said = await inside(name, const ['id', '-un']);
+    final user = _lastLine(said.printed);
+    return said.code == 0 && user.isNotEmpty ? user : null;
+  }
+
+  /// The ordinary accounts of the distribution [name], which runs, but for its own user: those of a person, never root
+  /// nor a system account. Read from its list of accounts alone; nothing in any of them is looked at.
+  Future<List<String>> otherAccounts(String name) async {
+    if (await notNow(name) case final why?) throw why;
+    final said = await inside(name, Lima.accountsQuestion);
+    return Lima.accountsSaid(name, (code: said.code, out: said.printed, err: ''));
+  }
+
+  static String _lastLine(String printed) =>
+      const LineSplitter().convert(printed).map((line) => line.trim()).where((line) => line.isNotEmpty).lastOrNull ??
+      '';
 
   static final _ofAContainerProgram = RegExp(r'^(?:docker-desktop|rancher-desktop|podman-)');
 
@@ -135,9 +210,9 @@ class Wsl {
 
   /// What [command] printed in the distribution [name], and its exit code; -1 where `wsl.exe` did not start. For a
   /// distribution that runs alone: any other is started by it.
-  Future<({int code, String printed})> inside(String name, List<String> command) async {
+  Future<({int code, String printed})> inside(String name, List<String> command, {String account = ''}) async {
     try {
-      final answer = await _run(runIn(name, command).sublist(1));
+      final answer = await _run(runIn(name, command, account: account).sublist(1));
       return (code: answer.code, printed: decodeWsl(answer.printed));
     } on ProcessException catch (failed) {
       return (code: -1, printed: failed.message);
@@ -186,22 +261,22 @@ class Wsl {
   /// of a call must arrive as it was sent.
   ///
   /// With [socket] it is joined to that socket of another service in the distribution.
-  static List<String> relayTo(String name, {String? socket}) => runIn(name, <String>[
+  static List<String> relayTo(String name, {String? socket, String account = ''}) => runIn(name, <String>[
     'porelo',
     'daemon',
     'connect',
     if (socket != null) ...<String>['--socket', socket],
-  ]);
+  ], account: account);
 
   /// What runs [command] in the distribution [name]. **`--exec`, not `--`**: after `--`, `wsl.exe`
   /// hands the words to the distribution's shell, which splits them again, so a task's name with a
   /// space or a quote in it would arrive as something else. `--exec` runs the program with exactly
-  /// these arguments. It runs as the distribution's own user, or [asRoot].
-  static List<String> runIn(String name, List<String> command, {bool asRoot = false}) => <String>[
+  /// these arguments. It runs as [account], for none as the distribution's own user, or [asRoot].
+  static List<String> runIn(String name, List<String> command, {bool asRoot = false, String account = ''}) => <String>[
     'wsl.exe',
     '-d',
     name,
-    if (asRoot) ...<String>['-u', 'root'],
+    if (asRoot) ...<String>['-u', 'root'] else if (account.isNotEmpty) ...<String>['-u', account],
     '--exec',
     ...command,
   ];

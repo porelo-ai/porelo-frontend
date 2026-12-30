@@ -89,7 +89,12 @@ Future<Trial> tryAMachine(
       );
     }
     if (machine.relay?.kind == 'wsl') {
-      return Trial(reached: false, words: 'Could not reach ${machine.where}: ${ex.message}');
+      return Trial(
+        reached: false,
+        words: 'Could not reach ${machine.where}: ${ex.message}',
+        // What `porelo daemon connect` ends with where the daemon's socket is not there or refuses.
+        nothingServing: ex is RelayDisconnected && ex.exitCode == 69,
+      );
     }
     if (machine.relay != null && (ex is! RelayDisconnected || ex.exitCode == 255 || ex.exitCode == null)) {
       final explained = await tunnels.explainRefusal(ex.message, machine.host, options: machine.loginSshOptions);

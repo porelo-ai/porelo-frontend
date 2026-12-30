@@ -4799,6 +4799,9 @@ class World {
   /// The WSL of a scenario's Windows computer; null for one in which every listed distribution runs.
   static Wsl? wsl;
 
+  /// Whether [wsl] itself says which distribution is this computer, in place of [distribution].
+  static bool looksInWsl = false;
+
   /// A WSL that lists the distributions of [machines] as running, all of WSL 2, and answers inside none.
   static Wsl _everyDistributionRuns() => Wsl(
     run: (arguments) async {
@@ -5352,7 +5355,7 @@ class World {
       hostKeys: hostKeys,
       setup: setup,
       poreloIsInstalledHere: () => World.poreloIsInstalledHere,
-      thisComputersDistribution: () async => World.distribution,
+      thisComputersDistribution: World.looksInWsl ? null : () async => World.distribution,
       lima: World.lima ?? Lima(isThere: (_) => false),
       wsl: World.wsl ?? _everyDistributionRuns(),
     );
@@ -5454,7 +5457,7 @@ class World {
       tunnels: FakeTunnels(lima: World.lima),
       hostKeys: hostKeys,
       poreloIsInstalledHere: () => World.poreloIsInstalledHere,
-      thisComputersDistribution: () async => World.distribution,
+      thisComputersDistribution: World.looksInWsl ? null : () async => World.distribution,
       lima: World.lima ?? Lima(isThere: (_) => false),
       wsl: World.wsl ?? _everyDistributionRuns(),
     );

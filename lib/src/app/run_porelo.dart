@@ -226,7 +226,10 @@ Future<List<String>> _inTheDistribution(
   }
   // `wsl.exe -d` starts a distribution that is stopped, and the window never does; `wslpath` below is such a call too.
   if (await (whyNotNow ?? Wsl().whyNotNow)(name) case final why?) throw PoreloNotStarted(why);
-  return Wsl.runIn(name, <String>[for (final each in command) await _named(run, name, each)]);
+  final account = distribution == null ? Machine.thisComputersAccount : '';
+  return Wsl.runIn(name, <String>[
+    for (final each in command) await _named(run, name, account, each),
+  ], account: account);
 }
 
 /// Porelo's command line was not started, so nothing was done: no distribution or VM to run it in, one that is
@@ -241,9 +244,9 @@ class PoreloNotStarted extends WorkspaceRefused {
 ///
 /// A path is what Windows' own file dialogs answer: a drive and a backslash, or a share. A forge address such as
 /// `g:/owner/repository.git` has a forward slash and stays as it is.
-Future<String> _named(RunIn run, String distribution, String argument) async {
+Future<String> _named(RunIn run, String distribution, String account, String argument) async {
   if (!RegExp(r'^([A-Za-z]:\\|\\\\)').hasMatch(argument)) return argument;
-  final command = Wsl.runIn(distribution, <String>['wslpath', '-a', argument]);
+  final command = Wsl.runIn(distribution, <String>['wslpath', '-a', argument], account: account);
   final ran = await run(command.first, command.skip(1).toList(), encoding: utf8);
   final named = ran.out.trim();
   if (ran.code != 0 || named.isEmpty) {
