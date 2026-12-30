@@ -156,6 +156,26 @@ void main() {
     expect(() => host.tasks('x'), throwsA(isA<BlockRefusal>().having((each) => each.name, 'name', 'NoMachine')));
   });
 
+  // Harm: a machine that cannot list its starts reads as one with none, or a stop nobody made as one done.
+  test(
+    'starts nobody told of are unknown, their stop is not offered, and the held back stay with their machine',
+    () async {
+      final here = machines.current.name;
+      expect(host.starts(here).value, isNull);
+      await expectLater(
+        host.stopStart(here, 's1'),
+        throwsA(isA<BlockRefusal>().having((each) => each.notOffered, 'notOffered', isTrue)),
+      );
+      const waits = BlockHeldStart(project: 'billing', title: 'billing #21', waitsFor: 'waits for a free place');
+      host.holdStarts(here, [waits]);
+      expect(host.heldStarts(here), [waits]);
+      host.holdStarts(here, const []);
+      expect(host.heldStarts(here), isEmpty);
+      expect(() => host.starts('x'), throwsA(isA<BlockRefusal>()));
+      expect(() => host.holdStarts('x', const []), throwsA(isA<BlockRefusal>()));
+    },
+  );
+
   // Harm: a block believes a value kept that a full disk refused, or one refused comes back with the next write.
   test('a refused value is not kept by a later write, and the file says when it was refused', () async {
     disk.holding = Completer<void>();

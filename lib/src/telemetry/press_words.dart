@@ -1384,6 +1384,8 @@ abstract final class PressWords {
     'sign-in-anyway',
     'sign-in-at-the-host',
     'sign-in-button',
+    'sign-in-dialog',
+    'sign-in-dialog-close',
     'sign-in-import',
     'sign-in-look-further',
     'sign-in-needed',

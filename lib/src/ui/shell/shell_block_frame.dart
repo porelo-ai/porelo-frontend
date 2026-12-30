@@ -21,6 +21,7 @@ import '../block_sign_in.dart';
 import '../organization_access_dialogs.dart';
 import '../pick_a_file.dart' show fileDialogStands, oneFileDialog;
 import '../shell_services.dart';
+import '../sign_in_dialog.dart';
 import '../unlock_terminal.dart';
 import '../tokens.dart' show Sizes;
 import '../work_page.dart';
@@ -201,6 +202,23 @@ class ShellBlockFrame implements BlockFrame {
       if (mounted()) sayOn(words, on: machine);
     },
   );
+
+  @override
+  Future<bool> openSignIn(Machine machine, String agent, String? label) async {
+    final backend = services().machines.watching(machine)?.backend;
+    if (backend == null) {
+      throw BlockRefusal('NotWatchedYet', '${machine.name} is not answering yet: it is being opened.');
+    }
+    if (!mounted()) return false;
+    final signingIn = signInOn(SigningIn(), machine);
+    try {
+      return await showSignInDialog(context(), signingIn, backend, agent: agent, label: label ?? '');
+    } finally {
+      final goesOn = signingIn.leave();
+      signingIn.dispose();
+      if (goesOn != null && mounted()) sayOn(goesOn, on: machine);
+    }
+  }
 
   @override
   Future<bool> unlockVaultHere() async =>

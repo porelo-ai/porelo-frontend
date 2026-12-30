@@ -5,5 +5,6 @@ library;
 
 export 'src/block.dart';
 export 'src/block_host.dart';
+export 'src/block_starts.dart';
 export 'src/block_types.dart';
 export 'src/file_names.dart' show mostFileNameBytes, whyNotFileName;

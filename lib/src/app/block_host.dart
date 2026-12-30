@@ -68,6 +68,9 @@ abstract interface class BlockFrame {
   /// The sign-in on [machine] for the agent a block's page chooses.
   BlockSignIn signIn(Machine machine);
 
+  /// Opens the sign-in of [agent] on [machine] over the page; answers whether it is signed in once that is closed.
+  Future<bool> openSignIn(Machine machine, String agent, String? label);
+
   /// Opens the unlock of this computer's vault; answers whether it stands open now.
   Future<bool> unlockVaultHere();
 
@@ -295,6 +298,32 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     return _tasks.putIfAbsent(machine, () => _TaskList()..take(machine, _fleetOf(machine)));
   }
 
+  final _starts = <String, ValueNotifier<List<BlockStart>?>>{};
+
+  // No machine this window speaks to lists its starts, so none has said.
+  @override
+  ValueListenable<List<BlockStart>?> starts(String machine) {
+    _machine(machine);
+    return _starts.putIfAbsent(machine, () => ValueNotifier(null));
+  }
+
+  @override
+  Future<void> stopStart(String machine, String id) async {
+    _machine(machine);
+    _notOffered('stopping a start on $machine');
+  }
+
+  final _held = <String, List<BlockHeldStart>>{};
+
+  /// The starts the block holds back on [machine], as it gave them last.
+  List<BlockHeldStart> heldStarts(String machine) => _held[machine] ?? const [];
+
+  @override
+  void holdStarts(String machine, List<BlockHeldStart> starts) {
+    _machine(machine);
+    _held[machine] = List.unmodifiable(starts);
+  }
+
   FleetModel? _fleetOf(String name) => switch (_machines.all.where((each) => each.name == name).firstOrNull) {
     final machine? => _machines.watching(machine),
     null => null,
@@ -475,6 +504,10 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
 
   @override
   BlockSignIn signIn(String machine) => _frame('sign an agent in').signIn(_machine(machine));
+
+  @override
+  Future<bool> openSignIn(String machine, String agent, {String? label}) =>
+      _frame('sign an agent in').openSignIn(_machine(machine), agent, label);
 
   @override
   String refusedStartWords(

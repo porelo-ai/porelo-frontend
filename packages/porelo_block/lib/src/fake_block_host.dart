@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 
 import 'block_host.dart';
+import 'block_starts.dart';
 import 'block_types.dart';
 import 'file_names.dart';
 
@@ -23,6 +24,31 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
   @override
   Future<List<BlockTaskRow>> readTasks(String machine) async =>
       tasks(machine).value ?? (throw BlockRefusal('NotRead', 'The tasks of $machine could not be read.'));
+
+  final _starts = <String, ValueNotifier<List<BlockStart>?>>{};
+
+  /// The starts of [machine], changed by the test; null until it does.
+  @override
+  ValueNotifier<List<BlockStart>?> starts(String machine) => _starts.putIfAbsent(machine, () => ValueNotifier(null));
+
+  /// The starts stopped, each by its machine and id.
+  final stoppedStarts = <(String machine, String id)>[];
+
+  /// Refuses a stop, where given, by throwing; else the start leaves its machine's list.
+  Future<void> Function(String machine, String id)? stopping;
+
+  @override
+  Future<void> stopStart(String machine, String id) async {
+    stoppedStarts.add((machine, id));
+    if (stopping case final asked?) return asked(machine, id);
+    starts(machine).value = starts(machine).value?.where((each) => each.id != id).toList();
+  }
+
+  /// The starts the block holds back, by machine, as it gave them last.
+  final heldStarts = <String, List<BlockHeldStart>>{};
+
+  @override
+  void holdStarts(String machine, List<BlockHeldStart> starts) => heldStarts[machine] = List.unmodifiable(starts);
 
   /// Why a machine cannot start.
   Future<String?> Function(String machine, bool discussion) whyNot = (machine, discussion) async => null;
@@ -210,6 +236,18 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
     final last = signIns[machine];
     if (last != null && !last.disposed) return last;
     return signIns[machine] = FakeBlockSignIn()..notSignedIn.addAll(last?.notSignedIn ?? const {});
+  }
+
+  /// The sign-ins opened over the page.
+  final openedSignIns = <(String machine, String agent, String? label)>[];
+
+  /// Answers an opened sign-in; without it the agent is signed in then.
+  Future<bool> Function(String machine, String agent)? signingIn;
+
+  @override
+  Future<bool> openSignIn(String machine, String agent, {String? label}) async {
+    openedSignIns.add((machine, agent, label));
+    return await signingIn?.call(machine, agent) ?? true;
   }
 
   /// The words of a refused start.

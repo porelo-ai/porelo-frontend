@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'block_starts.dart';
 import 'block_types.dart';
 
 /// What the window does for a block. It notifies its listeners when [place] changes.
@@ -18,6 +19,18 @@ abstract interface class BlockHost implements Listenable {
 
   /// The tasks [machine] lists, read afresh.
   Future<List<BlockTaskRow>> readTasks(String machine);
+
+  /// The starts [machine] lists, whoever began them, null while it has not said: never an empty list in their place, for
+  /// a machine that cannot say neither. A start leaves the list once its task is among [tasks].
+  ValueListenable<List<BlockStart>?> starts(String machine);
+
+  /// Stops the start [id] of [machine], and never another one; one that is over already is no error. Throws a
+  /// [BlockRefusal] where the machine refused, whose [BlockRefusal.notOffered] is true where it cannot stop one.
+  Future<void> stopStart(String machine, String id);
+
+  /// Gives the window every start of [machine] this block holds back or had refused, in all its projects, for the page
+  /// *Tasks*; each call replaces the one before.
+  void holdStarts(String machine, List<BlockHeldStart> starts);
 
   /// The name of the project chosen in the window on the machine it shows, or null where none is.
   ValueListenable<String?> get chosenProject;
@@ -69,6 +82,10 @@ abstract interface class BlockHost implements Listenable {
   /// The window's sign-in on [machine] for the agent a page there chooses, shown in that page; the page follows its
   /// choice with [BlockSignIn.follow] and disposes it once it closes.
   BlockSignIn signIn(String machine);
+
+  /// Opens the window's sign-in of [agent] on [machine] over the page, called [label] for the person; ends once it is
+  /// closed, and answers whether the agent is signed in then.
+  Future<bool> openSignIn(String machine, String agent, {String? label});
 
   /// What a start [machine] refused says to the person: what is wrong and what they can do. [name] and [parameters] are
   /// the machine's own, [detail] its words where it gave any, and [agentLabel] the refused agent's name in words where
