@@ -225,7 +225,7 @@ jobs:
 
             - name: Analyze
               if: env.PUBLISH_ONLY != 'true'
-              run: dart analyze --fatal-infos
+              run: dart tool/analyze.dart
 
             # A test marked `linux` needs what only Linux has, and says why; the repository's own checks are the
             # Linux job's. Each test has a minute, so one that would wait for ever ends the run and names itself; a

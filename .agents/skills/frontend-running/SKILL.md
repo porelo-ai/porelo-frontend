@@ -10,7 +10,7 @@ description: porelo-frontend: running the interface. Use when starting or debugg
     dart tool/mock_daemon.dart                  # prints a socket and a situation to choose
     PORELO_SOCKET=<that socket> flutter run -d linux
     dart run build_runner build && dart format test/features integration_test   # after editing a feature
-    dart analyze                                # stays at "No issues found!"
+    dart tool/analyze.dart                      # stays at "No issues found"
     flutter test --exclude-tags 'repo || tool || live'   # the app's tests
     flutter test --tags repo test/repo          # the repository's own checks, alone for a change to documents
     flutter test --tags tool test/tool          # the build's and the packaging's scripts
@@ -20,7 +20,7 @@ description: porelo-frontend: running the interface. Use when starting or debugg
     tool/walk_each_machine.sh run …             # each of three test machines planning its own projects, the window on one
     flutter build linux --release && tool/package.sh
 
-- **`dart analyze`, never `flutter analyze`**, which rewrites `analysis_options.yaml` with an exclude
+- **`dart tool/analyze.dart`, never `flutter analyze`**, which rewrites `analysis_options.yaml` with an exclude
   block that silences findings.
 - **Dart is formatted with plain `dart format lib test integration_test tool`**, by the repository's own
   settings: never with `-l`, and never `packages/` (`packages/xterm` is not kept formatted). After

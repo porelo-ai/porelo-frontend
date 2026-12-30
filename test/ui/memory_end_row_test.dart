@@ -7,10 +7,10 @@ import '../features/support/world.dart';
 import '../support/real_letters.dart';
 
 void main() {
+  setUpAll(loadRealLetters);
   for (final width in const <double>[1280, 390]) {
     // Harm: the row ends before the limit's figure or the machine, and the person raises the limit of another one.
     testWidgets('the row of an end by memory is drawn to its last word: $width', (tester) async {
-      await loadRealLetters();
       await World.startBackend(const <Task>[
         Task(
           name: 'porelo-checkout-big',

@@ -8,10 +8,10 @@ import '../features/support/world.dart';
 import '../support/real_letters.dart';
 
 void main() {
+  setUpAll(loadRealLetters);
   for (final width in const <double>[1280, 390]) {
     // Harm: the work runs on without its gate, and its row, which is what a person looks at, says nothing of it.
     testWidgets('the row of a task whose helpers ended for memory names them whole: $width', (tester) async {
-      await loadRealLetters();
       await World.startBackend(const <Task>[
         Task(
           name: 'porelo-checkout-big',

@@ -6,7 +6,7 @@ without one gets re-argued every time somebody new reads it.
 
 ## Flutter
 
-- **Language:** Dart 3.13, Flutter 3.47 stable, pinned in `pubspec.yaml`.
+- **Language:** Dart 3.14, Flutter 3.50 stable, pinned in `pubspec.yaml`.
 - **UI:** Flutter, one codebase for desktop and tablet. **Linux and Windows desktop are the targets
   that work today**, and macOS is built and tested (below) — the backend is a unix socket, so a client
   has to be able to open one or relay to it (Windows reaches it through WSL and ssh, below), and a
@@ -37,8 +37,9 @@ without one gets re-argued every time somebody new reads it.
   published artifact like any other dependency. The split that matters — that the interface
   releases on its own schedule, against a published contract rather than a checkout of the
   backend — is unchanged. What changed is the tool that runs the build, not who owns it.
-- **Test:** `flutter test`, and **`dart analyze` at "No issues found!"**, failing the build on any
-  finding. It is `dart analyze`, not `flutter analyze`, which rewrites `analysis_options.yaml` with
+- **Test:** `flutter test`, and **`dart tool/analyze.dart` at "No issues found"**, failing the build on any
+  finding but one: the import of Flutter's own material library, which is deprecated and is left by the window and the
+  planning screen together. It runs `dart analyze`, not `flutter analyze`, which rewrites `analysis_options.yaml` with
   an exclude block that silences findings instead of fixing them.
 
 ## The terminal, and its dependency

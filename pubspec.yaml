@@ -22,7 +22,7 @@ environment:
     sdk: ^3.13.0
     # Pinned so the build machine and a laptop agree. A test holds tool/pins/flutter-linux, the archive
     # CI takes, and porelo.yml to it.
-    flutter: 3.47.0
+    flutter: 3.50.4
 
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
@@ -72,7 +72,7 @@ dependencies:
     porelo_planning:
         git:
             url: https://github.com/porelo-ai/porelo-planner.git
-            ref: bd69785b3237f9a6a16e5914165a03ece6ac3221
+            ref: d2de0e7fab654b74acfd79988475d922f908cddc
             path: screen
     cryptography: ^2.9.0
     path: ^1.9.1

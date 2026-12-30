@@ -21,12 +21,12 @@ podman and no JDK: it runs against a mock.
 ```bash
 flutter pub get
 dart run build_runner build     # regenerates the tests from test/features/*.feature
-dart analyze                    # must stay at "No issues found!"
+dart tool/analyze.dart          # must stay at "No issues found"
 flutter test
 flutter build linux --release   # the bundle is in build/linux/x64/release/bundle
 ```
 
-`dart analyze`, never `flutter analyze`: the latter can rewrite `analysis_options.yaml`. Run
+`dart tool/analyze.dart` or `dart analyze`, never `flutter analyze`: the last can rewrite `analysis_options.yaml`. Run
 `build_runner` after editing a `.feature` file; the generated test beside it is committed, and CI
 fails on a difference.
 

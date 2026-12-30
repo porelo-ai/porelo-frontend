@@ -544,6 +544,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "6.1.0"
+  listen:
+    dependency: transitive
+    description:
+      name: listen
+      sha256: "47501a08016a43fcad79252439d723f50f14f88fa7bfd8a177e0a417e5c9e1f2"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.1"
   logging:
     dependency: transitive
     description:
@@ -756,8 +764,8 @@ packages:
     dependency: "direct main"
     description:
       path: screen
-      ref: bd69785b3237f9a6a16e5914165a03ece6ac3221
-      resolved-ref: bd69785b3237f9a6a16e5914165a03ece6ac3221
+      ref: d2de0e7fab654b74acfd79988475d922f908cddc
+      resolved-ref: d2de0e7fab654b74acfd79988475d922f908cddc
       url: "https://github.com/porelo-ai/porelo-planner.git"
     source: git
     version: "0.1.0-SNAPSHOT"
@@ -882,10 +890,10 @@ packages:
     dependency: transitive
     description:
       name: test_api
-      sha256: "2a122cbe059f8b610d3a5415f42e255b6c17b1f21eee1d960f31080237fb4f11"
+      sha256: "0a10344e901e5b2e63819567951cb6a06673ed6b84f40462188ff5a0c41f371f"
       url: "https://pub.dev"
     source: hosted
-    version: "0.7.12"
+    version: "0.7.14"
   typed_data:
     dependency: transitive
     description:
@@ -1031,4 +1039,4 @@ packages:
     version: "0.0.6"
 sdks:
   dart: ">=3.13.0 <4.0.0"
-  flutter: "3.47.0"
+  flutter: "3.50.4"

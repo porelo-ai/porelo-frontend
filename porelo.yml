@@ -24,11 +24,11 @@ image:
          && mkdir /opt/graalvm && tar -xzf /tmp/graalvm.tar.gz -C /opt/graalvm --strip-components=1 \
          && rm /tmp/graalvm.tar.gz \
          && ln -s /opt/graalvm/bin/java /usr/local/bin/java
-        # Flutter 3.47.0, the version pubspec.yaml pins, checked against its release's digest; its
+        # Flutter 3.50.4, the version pubspec.yaml pins, checked against its release's digest; its
         # Linux engine fetched now, so a task needs no download for it.
         RUN curl -fsSL -o /tmp/flutter.tar.xz \
-              https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.47.0-stable.tar.xz \
-         && echo '26cd99d3d94b1367e6b50535a18aeef0282c10a535bbe3ec493534dcdab75296  /tmp/flutter.tar.xz' | sha256sum -c - \
+              https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_3.50.4-stable.tar.xz \
+         && echo '42e2c5ae1fb14b1653570b17d5f7b30d11cc3fb412d03e695ef8150bb8abf468  /tmp/flutter.tar.xz' | sha256sum -c - \
          && tar -xJf /tmp/flutter.tar.xz -C /opt && rm /tmp/flutter.tar.xz \
          && git config --system --add safe.directory /opt/flutter \
          && ln -s /opt/flutter/bin/flutter /usr/local/bin/flutter \

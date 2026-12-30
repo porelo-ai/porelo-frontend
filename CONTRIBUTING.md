@@ -7,7 +7,7 @@ a change is proposed, reviewed and taken in; this file says only what is particu
 ## In this repository
 
 - **Building and testing:** [build.md](build.md) - the Flutter SDK and the Linux desktop toolchain,
-  `dart run build_runner build` after a `.feature` file changes, `dart analyze` and `flutter test`.
+  `dart run build_runner build` after a `.feature` file changes, `dart tool/analyze.dart` and `flutter test`.
   The suite runs against a mock and needs no daemon.
 - **The integration leg** drives the built interface against a real Porelo machine over ssh, headless
   (`tool/e2e.sh`, also in [build.md](build.md)); it needs a machine with Porelo set up and its ssh key.
