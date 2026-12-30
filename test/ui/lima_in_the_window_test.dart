@@ -6,11 +6,16 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:porelo_frontend/client.dart' show Disconnected, NotNow;
+import 'package:porelo_frontend/client.dart' show Backend, Disconnected, NotNow;
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/fleet_model.dart' show Reachability;
 import 'package:porelo_frontend/src/app/lima.dart' show Lima;
+import 'package:porelo_frontend/src/app/machines.dart';
+import 'package:porelo_frontend/src/app/other_account.dart';
+import 'package:porelo_frontend/src/app/run_here.dart' show WorkspaceRefused;
+import 'package:porelo_frontend/src/ui/add_machine_wizard.dart' show AddMachineWizard;
 
+import '../features/support/explanations.dart';
 import '../features/support/world.dart';
 import '../support/lima.dart';
 import '../support/lima_stand_in.dart';
@@ -168,5 +173,151 @@ void main() {
     expect(World.machines.all.first.hostKey, FakeLima.key);
     await answer('host-key-accept');
     expect(World.machines.all.first.hostKey, FakeLima.otherKey);
+  });
+
+  /// This Mac with Porelo in [vms], set up in none of them in Lima's own account, and in `journey` of each where
+  /// [there]; answers what was asked of another account.
+  Future<List<String>> elsewhere(WidgetTester tester, {Set<String> vms = const {'work'}, bool there = true}) async {
+    mac
+      ..vms = {for (final each in vms) each: 'Running'}
+      ..withPorelo = vms
+      ..neverSetUp = vms;
+    final asked = <String>[];
+    World.inOtherAccount = (account, command) {
+      asked.add(account);
+      if (command.last == Lima.whetherSetUp) return there ? 'set up' : 'installed';
+      return command.contains(OtherAccount.letInScript) ? 'added' : 'out';
+    };
+    addTearDown(() => World.inOtherAccount = (_, _) => '');
+    await World.startBackend([]);
+    final runtime = Backend.runtimeDirectory;
+    Backend.runtimeDirectory = null;
+    addTearDown(() => Backend.runtimeDirectory = runtime);
+    World.backend.absent = const Disconnected('Nothing answers here.');
+    await World.startApp(tester, poreloInstalled: false);
+    await World.settle(tester);
+    await closeTheExplanations(tester);
+    World.shell.openMachine(World.machines.all.first);
+    await World.settle(tester);
+    return asked;
+  }
+
+  // Harm: a second, empty Porelo is set up beside the person's own, whose tasks and sign-ins seem lost.
+  testWidgets('a Porelo in another account is named, and used after the yes, which alone has it looked at', (
+    tester,
+  ) async {
+    final asked = await elsewhere(tester);
+    expect(pageWords(tester), allOf(contains('the Lima VM work'), contains('the account alice')));
+    expect(find.byTooltip('Not set up'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('signal.account')));
+    await World.settle(tester);
+    expect(find.text('journey'), findsOneWidget, reason: 'one alone is chosen');
+    expect(asked, isEmpty);
+    World.backend.absent = null;
+    await tester.tap(find.byKey(const Key('account-yes')));
+    await World.settle(tester);
+    expect(find.byKey(const Key('other-account-dialog')), findsNothing);
+    final kept = World.machines.all.single;
+    expect((kept.vm, kept.account, kept.isHere), ('work', 'journey', true));
+    expect(asked.toSet(), {'journey'});
+    expect((await World.settings.machines()).single.account, 'journey');
+  });
+
+  testWidgets('an account without a Porelo is refused, and the dialog stays for another one', (tester) async {
+    mac.accounts = [...mac.accounts, 'bob:x:1001:1001::/home/bob:/bin/sh'];
+    await elsewhere(tester, there: false);
+    await tester.tap(find.byKey(const Key('signal.account')));
+    await World.settle(tester);
+    expect(tester.widget<FilledButton>(find.byKey(const Key('account-yes'))).onPressed, isNull, reason: 'none chosen');
+    await tester.tap(find.byKey(const Key('account-name')));
+    await World.settle(tester);
+    await tester.tap(find.text('bob').last);
+    await World.settle(tester);
+    World.backend.absent = null;
+    await tester.tap(find.byKey(const Key('account-yes')));
+    await World.settle(tester);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('account-refused'))).data,
+      'Porelo is not set up in the account bob of work. Nothing was changed.',
+    );
+    expect(World.machines.porelosElsewhere, isNotEmpty);
+  });
+
+  testWidgets('without another account only a new Porelo is offered', (tester) async {
+    mac.accounts = [];
+    await elsewhere(tester);
+    await tester.tap(find.byKey(const Key('signal.account')));
+    await World.settle(tester);
+    expect(find.byKey(const Key('no-other-account')), findsOneWidget);
+    expect(find.byKey(const Key('account-yes')), findsNothing);
+    await tester.tap(find.byKey(const Key('account-new')));
+    await World.settle(tester);
+    expect(find.byType(AddMachineWizard), findsOneWidget);
+  });
+
+  testWidgets('of several such VMs the one is chosen whose account is used', (tester) async {
+    await elsewhere(tester, vms: {'one', 'two'});
+    await tester.tap(find.byKey(const Key('signal.account')));
+    await World.settle(tester);
+    await tester.tap(find.byKey(const Key('account-vm')));
+    await World.settle(tester);
+    await tester.tap(find.text('two').last);
+    await World.settle(tester);
+    World.backend.absent = null;
+    await tester.tap(find.byKey(const Key('account-yes')));
+    await World.settle(tester);
+    expect(World.machines.all.single.vm, 'two');
+  });
+
+  // Harm: this computer's entry cannot be forgotten, so a person whose account is gone never gets to their Porelo.
+  testWidgets('an account that lets nobody in any more gives way to another one, on the same entry', (tester) async {
+    mac.accounts = [...mac.accounts, 'bob:x:1001:1001::/home/bob:/bin/sh'];
+    await elsewhere(tester);
+    World.backend.absent = null;
+    final first = await World.machines.useAccount(vm: 'work', account: 'journey');
+    World.backend.absent = const NotNow('It does not let this window in.', otherAccount: true);
+    await World.machines.watching(first)!.connect(onItsOwn: true);
+    World.shell.openMachine(first);
+    await World.settle(tester);
+    await tester.tap(find.byKey(const Key('signal.account')));
+    await World.settle(tester);
+    World.backend.absent = null;
+    await tester.tap(find.byKey(const Key('account-name')));
+    await World.settle(tester);
+    await tester.tap(find.text('bob').last);
+    await World.settle(tester);
+    World.backend.absent = null;
+    await tester.tap(find.byKey(const Key('account-yes')));
+    await World.settle(tester);
+    expect((World.machines.all.single.name, World.machines.all.single.account), (first.name, 'bob'));
+    // An entry that changed meanwhile is never replaced.
+    await expectLater(
+      World.machines.useAccount(vm: 'work', account: 'journey', instead: first),
+      throwsA(isA<WorkspaceRefused>()),
+    );
+  });
+
+  // Harm: a new Porelo is set up, and this window goes on asking for the account that is gone.
+  testWidgets('a new Porelo set up for such an entry takes its place', (tester) async {
+    await elsewhere(tester);
+    World.backend.absent = null;
+    final first = await World.machines.useAccount(vm: 'work', account: 'journey');
+    mac.accounts = [];
+    World.backend.absent = const NotNow('It does not let this window in.', otherAccount: true);
+    await World.machines.watching(first)!.connect(onItsOwn: true);
+    World.shell.openMachine(first);
+    await World.settle(tester);
+    await tester.tap(find.byKey(const Key('signal.account')));
+    await World.settle(tester);
+    // Harm: what runs there runs in another VM that took the place of the one whose key is kept.
+    expect((World.machines.tunnels as FakeTunnels).ranOverLima, contains(Lima.accountsQuestion.join(' ')));
+    await tester.tap(find.byKey(const Key('account-new')));
+    await World.settle(tester);
+    final wizard = tester.element(find.byType(AddMachineWizard));
+    World.backend.absent = null;
+    Navigator.of(wizard).pop(Machine.lima(name: 'work', vm: 'work', hostKey: FakeLima.key));
+    await World.settle(tester);
+    expect((World.machines.all.single.name, World.machines.all.single.account), ('work', ''));
+    expect(World.machines.watching(World.machines.all.single)!.reachability, Reachability.connected);
   });
 }

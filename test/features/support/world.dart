@@ -4793,6 +4793,9 @@ class World {
   /// The Lima VMs of a scenario's Mac; null for a computer without Lima, whatever stands on this one.
   static Lima? lima;
 
+  /// What the last line of a command says that is run in another account of a Lima VM, by that account.
+  static String Function(String account, List<String> command) inOtherAccount = (_, _) => '';
+
   /// The WSL of a scenario's Windows computer; null for one in which every listed distribution runs.
   static Wsl? wsl;
 
@@ -6026,6 +6029,9 @@ class FakeTunnels extends Tunnels {
   /// Constructor taking the Lima of the scenario's Mac.
   FakeTunnels({super.lima});
 
+  /// What ran in a VM over the connection held to its key.
+  final ranOverLima = <String>[];
+
   final Map<String, Tunnel> _mine = <String, Tunnel>{};
 
   String _sshConfigFor(String host) {
@@ -6095,6 +6101,17 @@ class FakeTunnels extends Tunnels {
   @override
   Future<bool> daemonIsMissing(Machine machine, {required Tunnel over, String? socket}) async =>
       over is _TrialTunnel ? World.backend.absent != null : World.daemonIsMissing;
+
+  @override
+  Future<T> overLima<T>(Machine machine, Future<T> Function(Future<Ran> Function(List<String>)) work) => work(
+    // Lima's own account answers as the stand-in for `limactl` does.
+    (command) async {
+      ranOverLima.add(command.join(' '));
+      return command.first == 'sudo'
+          ? (code: 0, out: '${World.inOtherAccount(command[6], command.sublist(7))}\n', err: '')
+          : await World.lima!.asked(machine.vm, command);
+    },
+  );
 
   @override
   Future<Tunnel> trial(Machine machine) async {

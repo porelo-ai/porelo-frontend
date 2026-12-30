@@ -40,6 +40,7 @@ class ChoiceField<T> extends StatelessWidget {
     this.hint = 'Choose one',
     this.helper,
     this.labelled = true,
+    this.refused,
     super.key,
   });
 
@@ -70,6 +71,9 @@ class ChoiceField<T> extends StatelessWidget {
   /// Whether the field carries [label] itself; not where a heading above it says the same.
   final bool labelled;
 
+  /// Why what is chosen was refused, whole under the field, which is marked as refused; null for nothing.
+  final Widget? refused;
+
   @override
   Widget build(BuildContext context) {
     final chosen = choices.where((each) => each.value == value).firstOrNull;
@@ -93,7 +97,7 @@ class ChoiceField<T> extends StatelessWidget {
     key: id,
     initialValue: chosen?.value,
     isExpanded: true,
-    decoration: InputDecoration(labelText: labelled ? label : null, helperText: helper),
+    decoration: InputDecoration(labelText: labelled ? label : null, helperText: helper, error: refused),
     hint: Text(hint),
     items: <DropdownMenuItem<T>>[
       for (final each in choices)
@@ -121,6 +125,7 @@ class ChoiceField<T> extends StatelessWidget {
         labelText: labelled ? label : null,
         hintText: hint,
         helperText: helper,
+        error: refused,
         suffixIcon: const Icon(Icons.arrow_drop_down),
       ),
       child: Text(chosen?.label ?? '', overflow: TextOverflow.ellipsis),

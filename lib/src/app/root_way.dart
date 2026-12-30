@@ -10,6 +10,7 @@ import 'desk.dart';
 import 'installation_run.dart' show StartEntry;
 import 'machine_setup.dart' show HostPin;
 import 'machines.dart';
+import 'tunnel/ssh_command.dart' show limaRootCommand;
 import 'owned_process.dart';
 import 'settings.dart';
 import 'ssh_console.dart' show ownConnection;
@@ -87,6 +88,12 @@ class RootWay {
             ...program,
           ],
         ),
+        why: null,
+      );
+    }
+    if (machine.isLima && machine.account.isNotEmpty) {
+      return (
+        way: RootWay._((program, {required withPassword, required folder}) => limaRootCommand(machine, program)),
         why: null,
       );
     }

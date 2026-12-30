@@ -43,6 +43,7 @@ class MachineFacts extends StatefulWidget {
     required this.onSetUpInWsl,
     required this.onLookAtItsKey,
     required this.onSetUpInLima,
+    required this.onUseAnotherAccount,
     required this.onOpen,
     required this.onOpenTask,
     required this.onStartWork,
@@ -103,6 +104,10 @@ class MachineFacts extends StatefulWidget {
 
   /// Sets Porelo up in a Lima VM of this Mac.
   final void Function(Machine? kept) onSetUpInLima;
+
+  /// Asks in which other account of a VM a person set Porelo up: of the machine on the list, or for null of the VMs found
+  /// while none is this computer.
+  final void Function(Machine? kept) onUseAnotherAccount;
 
   /// Opens one of the machine's sections.
   final void Function(Machine machine, MachineSection section) onOpen;
@@ -229,6 +234,8 @@ class _MachineFactsState extends State<MachineFacts> {
           machine.name,
           setUpInWsl: desk.isWindows ? widget.onSetUpInWsl : null,
           setUpInLima: desk.isMac ? () => widget.onSetUpInLima(null) : null,
+          elsewhere: services.machines.porelosElsewhere.firstOrNull,
+          useAnotherAccount: () => widget.onUseAnotherAccount(null),
         ),
         path: path,
         settings: services.settings,
@@ -254,6 +261,7 @@ class _MachineFactsState extends State<MachineFacts> {
         openMachines: widget.onMyMachines,
         lookAtItsKey: machine.isLima ? () => widget.onLookAtItsKey(machine) : null,
         setUpInLima: machine.isLima ? () => widget.onSetUpInLima(machine) : null,
+        useAnotherAccount: machine.isLima ? () => widget.onUseAnotherAccount(machine) : null,
       ),
       listed: services.machines.all.contains(machine),
       stoppedVm: services.machines.stoppedVm(machine),
@@ -263,6 +271,7 @@ class _MachineFactsState extends State<MachineFacts> {
       reached:
           '${machine.isLima
               ? "this window's own ssh connection into the Lima VM ${machine.vm}"
+                    '${machine.account.isEmpty ? '' : ', as ${machine.account}'}'
               : machine.needsATunnel
               ? 'ssh'
               : machine.kind == 'wsl'

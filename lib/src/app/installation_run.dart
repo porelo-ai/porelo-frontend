@@ -11,6 +11,7 @@ import 'connections.dart' show onTheMachine, quoteForAShell;
 import 'installation_commands.dart';
 import 'machines.dart';
 import 'step_times.dart';
+import 'tunnel/ssh_command.dart' show limaRootCommand;
 import 'wsl.dart';
 
 /// One line the installation entry prints, as `doc/lines.md` and `doc/installation.md` of porelo-host define them.
@@ -304,7 +305,7 @@ class EntryWay {
         if (!machine.rootLoginIsRoot) ...['sudo', '-S', '-p', ''],
         ...entry,
       ], terminal: false),
-      _Kind.lima => onTheMachine(machine, ['sudo', '-n', ...entry], terminal: false),
+      _Kind.lima => _asLimasRoot(entry),
       _Kind.wsl => ['wsl.exe', '-d', machine.distribution, '-u', 'root', '--exec', ...entry],
     };
   }
@@ -312,10 +313,15 @@ class EntryWay {
   /// The command that runs [command] as root with nothing asked, in a Lima VM and in a WSL distribution; null on any
   /// other machine, where `sudo` may ask for a password and a person has to be at a terminal.
   List<String>? asRootUnasked(List<String> command) => switch (_kind) {
-    _Kind.lima => onTheMachine(machine, ['sudo', '-n', ...command], terminal: false),
+    _Kind.lima => _asLimasRoot(command),
     _Kind.wsl => ['wsl.exe', '-d', machine.distribution, '-u', 'root', '--exec', ...command],
     _Kind.local || _Kind.host => null,
   };
+
+  // Lima's own account becomes root without a password; another one signed in as may have no sudo at all.
+  List<String>? _asLimasRoot(List<String> command) => machine.account.isEmpty
+      ? onTheMachine(machine, ['sudo', '-n', ...command], terminal: false)
+      : limaRootCommand(machine, command);
 
   List<String>? _asTheAccount(List<String> command) => switch (_kind) {
     _Kind.local => command,

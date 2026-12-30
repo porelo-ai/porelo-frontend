@@ -68,6 +68,9 @@ class FakeLima {
   /// Of [withPorelo], the VMs where Porelo is installed and was never set up.
   Set<String> neverSetUp = {};
 
+  /// The accounts `getent passwd` lists in every VM beside Lima's `alice`, whole lines.
+  List<String> accounts = ['journey:x:1000:1000::/home/journey:/bin/bash'];
+
   /// The VMs that do not answer a question.
   Set<String> silent = {};
 
@@ -111,7 +114,11 @@ class FakeLima {
   ];
 
   /// The Lima over this `limactl`.
-  late final Lima lima = Lima(run: _run, isThere: (path) => path == '/opt/homebrew/bin/limactl', read: (_) => config);
+  late final Lima lima = Lima(
+    run: _run,
+    isThere: (path) => path == '/opt/homebrew/bin/limactl',
+    read: (path) => path.endsWith('.pub') ? '$key lima\n' : config,
+  );
 
   Future<Ran> _run(
     String program,
@@ -148,6 +155,22 @@ class FakeLima {
           return ranWith(0, 'ID=ubuntu\nVERSION_ID="26.04"\nPRETTY_NAME="Ubuntu 26.04 LTS"\n', '');
         }
         if (line.contains('porelo --version')) return has ? ranWith(0, 'porelo 0.5.2\n', '') : ranWith(44, '', '');
+        if (line == 'id -un') return ranWith(0, 'alice\n', '');
+        if (line.contains('getent passwd')) {
+          return ranWith(
+            0,
+            [
+              '502',
+              'root:x:0:0:root:/root:/bin/bash',
+              'daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin',
+              'alice:x:502:1000::/home/alice.guest:/bin/bash',
+              'nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin',
+              ...accounts,
+              '',
+            ].join('\n'),
+            '',
+          );
+        }
         if (command.last == Lima.whetherSetUp) {
           return ranWith(
             0,

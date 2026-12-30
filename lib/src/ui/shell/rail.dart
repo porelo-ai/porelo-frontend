@@ -85,7 +85,9 @@ class RailPanel extends StatelessWidget {
 
   String? _machineState(Machine machine) {
     if (!services.machines.all.contains(machine)) return 'Not connected yet';
-    if (services.machines.lacksPorelo(machine)) return 'No Porelo';
+    if (services.machines.lacksPorelo(machine)) {
+      return services.machines.porelosElsewhere.isEmpty ? 'No Porelo' : 'Not set up';
+    }
     if (machine.serverOnly) return noProjectYet;
     if (services.machines.takingOff(machine)) return 'Being taken off';
     if (services.machines.stoppedVm(machine)) return 'Stopped';

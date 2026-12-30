@@ -5,6 +5,7 @@ import 'package:porelo_host/porelo_host.dart' show HostCardSsh;
 import '../connections.dart';
 import '../loopback_carrier.dart';
 import '../machines.dart';
+import '../other_account.dart';
 import '../person_only_relay.dart';
 import '../host_keys.dart' show hostKeyPinRefusal;
 import '../../wire/limit_factors.dart';
@@ -38,11 +39,12 @@ List<String> sshCommand(Machine machine, {String? messengerSocket, int? matrixHe
 ///
 /// ssh takes the first value it meets, so each stands before that file's own: the port is Lima's, the trust this
 /// window's. An older Lima switches the check off, `NoHostAuthenticationForLocalhost` among it; a newer one pins the
-/// key in a file of its own.
-List<String> limaTrust(Machine machine, String config) => <String>[
+/// key in a file of its own. The account a person chose stands before Lima's own, unless it is signed in [asLima].
+List<String> limaTrust(Machine machine, String config, {bool asLima = false}) => <String>[
   '-F',
   config,
   for (final option in [
+    if (!asLima && machine.account.isNotEmpty) 'User=${machine.account}',
     'StrictHostKeyChecking=yes',
     sshPath('UserKnownHostsFile', machine.limaKnownHosts),
     'GlobalKnownHostsFile=/dev/null',
@@ -76,6 +78,22 @@ List<String> limaCommand(Machine machine, String config) => <String>[
     'StreamLocalBindUnlink=no',
   ]) ...['-o', option],
   machine.host,
+];
+
+/// The command that runs [program] as root in the Lima VM of [machine], which is signed in to as another account than
+/// Lima's: that one may have no `sudo`, Lima's needs no password. A connection of its own, as Lima's account and held to
+/// the very host key [machine] is; what runs is told of the person's account as if that one had called `sudo`.
+List<String> limaRootCommand(Machine machine, List<String> program) => <String>[
+  openSsh('ssh'),
+  ...limaTrust(machine, machine.limaConfig, asLima: true),
+  for (final option in [
+    'ControlMaster=no',
+    'ControlPath=none',
+    'ConnectTimeout=${machineSeconds(10, machine: machine.name)}',
+  ]) ...['-o', option],
+  '-T',
+  machine.host,
+  OtherAccount.asRootFor(machine.account, program).map(quoteForAShell).join(' '),
 ];
 
 /// Whether [arguments], a running process's, are those of the ssh this window keeps the connection to [machine] with:

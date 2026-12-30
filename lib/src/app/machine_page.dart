@@ -8,6 +8,7 @@ import 'fleet_model.dart';
 import 'host_readiness.dart';
 import 'host_runs.dart';
 import 'host_session.dart';
+import 'lima.dart' show PoreloElsewhere;
 import 'machine_functions.dart';
 import 'machines.dart';
 import 'protections.dart';
@@ -307,7 +308,11 @@ class MachinePageActs {
     required this.openMachines,
     this.lookAtItsKey,
     this.setUpInLima,
+    this.useAnotherAccount,
   });
+
+  /// Asks in which other account of the Lima VM the machine is a person set Porelo up; null where nothing here can.
+  final VoidCallback? useAnotherAccount;
 
   /// Sets Porelo up in the Lima VM the machine is; null where nothing here can.
   final VoidCallback? setUpInLima;
@@ -329,6 +334,8 @@ class MachinePageActs {
 }
 
 Command _setUpInLima(VoidCallback run) => _signalCommand('lima', 'Set it up in a Lima VM…', run);
+
+Command _useAnotherAccount(VoidCallback run) => _signalCommand('account', 'Use another account…', run);
 
 Command _signalCommand(String id, String label, VoidCallback run) =>
     Command(id: 'signal.$id', label: label, group: 'Machine', run: run);
@@ -779,10 +786,14 @@ MachineSignal _notAnswering(Command again, NotNow? notNow, MachinePageActs acts)
   title: switch (notNow) {
     NotNow(stopped: true) => 'Stopped',
     NotNow(anotherKey: true) => 'Another host key',
+    NotNow(otherAccount: true) => 'Another account is needed',
     _ => 'Not answering',
   },
   words: notNow?.message ?? 'This window cannot reach it. Whether its work goes on is not known.',
   action: switch ((notNow, acts.lookAtItsKey, acts.setUpInLima)) {
+    (NotNow(otherAccount: true), _, _) when acts.useAnotherAccount != null => _useAnotherAccount(
+      acts.useAnotherAccount!,
+    ),
     (NotNow(anotherKey: true), final look?, _) => _signalCommand('key', 'Look at the new key…', look),
     (NotNow(neverSetUp: true), _, final setUp?) => _setUpInLima(setUp),
     _ => again,
@@ -892,25 +903,48 @@ List<MachineStep> preparationSteps(HostSession session) {
 }
 
 /// The page of this computer where it has no Porelo of its own: what it is, and with [setUpInWsl] on Windows or
-/// [setUpInLima] on a Mac the way to one.
-MachinePageModel pageWithoutPorelo(String name, {void Function()? setUpInWsl, void Function()? setUpInLima}) =>
-    MachinePageModel(
-      name: name,
-      kind: 'This computer',
-      signal: MachineSignal(
-        MachineStanding.noPorelo,
-        title: 'This computer has no Porelo',
-        words:
-            'Work runs on the machines you add.'
-            '${setUpInWsl != null
-                ? '\nPorelo can run here in WSL.'
-                : setUpInLima != null
-                ? '\nPorelo can run here in a Lima VM.'
-                : ''}',
-        action: setUpInWsl != null
-            ? Command(id: 'signal.wsl', label: 'Set it up in WSL…', group: 'Machine', run: setUpInWsl)
-            : setUpInLima != null
-            ? _setUpInLima(setUpInLima)
-            : null,
-      ),
-    );
+/// [setUpInLima] on a Mac the way to one. With [elsewhere] a Lima VM has a Porelo that is not set up in the account Lima
+/// signs in with: [useAnotherAccount] leads to the account it is set up in.
+MachinePageModel pageWithoutPorelo(
+  String name, {
+  void Function()? setUpInWsl,
+  void Function()? setUpInLima,
+  PoreloElsewhere? elsewhere,
+  void Function()? useAnotherAccount,
+}) => elsewhere != null && useAnotherAccount != null && setUpInLima != null
+    ? MachinePageModel(
+        name: name,
+        kind: 'This computer',
+        signal: MachineSignal(
+          MachineStanding.noPorelo,
+          title: 'Porelo is not set up in this account',
+          words:
+              'Porelo is installed in the Lima VM ${elsewhere.vm}, but not set up in the account ${elsewhere.account}, '
+              'which Lima signs in with.\n'
+              'Did you set it up there in another account? Then use that one. Or set up a new one in '
+              '${elsewhere.account}: it starts empty, and the other one stays as it is.',
+          action: _useAnotherAccount(useAnotherAccount),
+          filled: true,
+          more: [_signalCommand('lima', 'Set up a new one…', setUpInLima)],
+        ),
+      )
+    : MachinePageModel(
+        name: name,
+        kind: 'This computer',
+        signal: MachineSignal(
+          MachineStanding.noPorelo,
+          title: 'This computer has no Porelo',
+          words:
+              'Work runs on the machines you add.'
+              '${setUpInWsl != null
+                  ? '\nPorelo can run here in WSL.'
+                  : setUpInLima != null
+                  ? '\nPorelo can run here in a Lima VM.'
+                  : ''}',
+          action: setUpInWsl != null
+              ? Command(id: 'signal.wsl', label: 'Set it up in WSL…', group: 'Machine', run: setUpInWsl)
+              : setUpInLima != null
+              ? _setUpInLima(setUpInLima)
+              : null,
+        ),
+      );

@@ -267,6 +267,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- On a Mac, a Porelo set up in another account of a Lima VM than the one Lima signs in with is no longer passed over as *No Porelo*: the page of this computer names the VM and the account, and the window signs in as the account you choose, or sets up a new Porelo.
 - The board's search and a story's filter of its issues open with the cursor in the field, so that typing goes into it right after the click.
 - The *Start work* dialog keeps showing what was chosen until it is gone. Before, it said for a moment while closing that no project was selected, after a start and after *Cancel* alike.
 - After a task's start the window asks the machine for its protections again, so a warning about a missing one goes once the machine has it, and appears once it has lost it. Before, a warning the start had settled stayed beside the running task.

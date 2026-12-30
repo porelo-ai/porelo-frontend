@@ -105,6 +105,15 @@ free. The VM, its files and its settings stay.
 
 Now go on with the [first steps](index.md#first-steps): your machine is there already.
 
+### Porelo is set up in another account of the VM
+
+A VM can have several accounts. The app uses the one Lima signs in with. If Porelo is installed in the VM, but not set
+up in that account, the app says so on the page of *this computer* and names both.
+
+- **You set it up in another account:** press *Use another account…*, choose the account and press *Yes, use this
+  account*. The app does the rest. The VM keeps running.
+- **You want a new one:** press *Set up a new one…*. It starts empty, and the other one stays as it is.
+
 ### How much memory the VM needs
 
 It depends on how many agents work at the same time. The table counts agents that each run a Maven build, with IntelliJ

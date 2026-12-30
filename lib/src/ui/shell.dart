@@ -130,6 +130,7 @@ import 'grant_view.dart';
 import 'project_forge_view.dart';
 import 'organization_dialogs.dart' show putProjectOnAMachine;
 import 'organization_page.dart';
+import 'other_account_dialog.dart';
 import 'page_explanation.dart';
 import 'page_words.dart';
 import 'forges_page.dart';
@@ -1723,9 +1724,21 @@ class _ShellState extends State<Shell> {
 
   /// Has Porelo set up in the Lima VM of [machine], which is on the list already, and connects to it again.
   Future<void> _setUpTheVmOf(Machine machine) async {
-    await _addMachine.open(context, kept: machine);
+    final set = await _addMachine.open(context, kept: machine);
+    // One in Lima's own account takes the place of an entry that signs in as another one.
+    if (set != null && machine.account.isNotEmpty) return _watchWhatIsAdded(() async => set);
     // Also after a wizard left: what ran in it may have set Porelo up.
     await _checkAgain(machine);
+  }
+
+  void _setUpInLima(Machine? kept) => unawaited(kept == null ? _addAMachine(here: true) : _setUpTheVmOf(kept));
+
+  /// Asks which other account of the VM has the person's Porelo, of [kept] or, for null, of those found on this Mac.
+  Future<void> _useAnotherAccount(Machine? kept) async {
+    final machines = widget.services.machines;
+    if (kept == null ? machines.porelosElsewhere.isEmpty : !machines.all.contains(kept)) return;
+    final anew = await openOtherAccountDialog(context, machines: machines, instead: kept);
+    if (mounted && anew) _setUpInLima(kept);
   }
 
   /// The machines listed when the list was last heard of.
@@ -2357,7 +2370,8 @@ class _ShellState extends State<Shell> {
     onMyMachines: () => _treePlace.choose(const ShellPlace(Section.machines), true),
     onSetUpInWsl: () => unawaited(_addAMachine(here: true)),
     onLookAtItsKey: (machine) => unawaited(_lookAtItsKey(machine)),
-    onSetUpInLima: (kept) => unawaited(kept == null ? _addAMachine(here: true) : _setUpTheVmOf(kept)),
+    onSetUpInLima: _setUpInLima,
+    onUseAnotherAccount: (kept) => unawaited(_useAnotherAccount(kept)),
     onOpen: (machine, section) => _treePlace.goToMachineSection(section, on: machine),
     onOpenTask: _openTaskOf,
     onStartWork: (machine) => unawaited(_newWork(on: machine)),

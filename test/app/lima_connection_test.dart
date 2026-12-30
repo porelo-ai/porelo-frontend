@@ -10,6 +10,7 @@ import 'package:porelo_block/porelo_block.dart';
 import 'package:porelo_frontend/src/app/block_host.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/lima_setup.dart' show limaWayIn;
+import 'package:porelo_frontend/src/app/lima.dart' show LimaRefused;
 import 'package:porelo_frontend/src/app/login_forward.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/run_here.dart' show WorkspaceRefused;
@@ -18,6 +19,7 @@ import 'package:porelo_frontend/src/app/own_sockets.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/app/tunnel.dart';
+import 'package:porelo_frontend/src/app/tunnel/ssh_command.dart' show limaKeyAlias, limaRootCommand;
 import 'package:porelo_frontend/src/wire/backend.dart' show NotNow;
 
 import '../support/lima.dart';
@@ -139,6 +141,53 @@ void main() {
   });
 
   // Harm: the page says the connection broke, and nobody learns that the VM was stopped and how to start it.
+  // Harm: a key is put into, or root is used in, another program's VM that took the port.
+  test('what runs in the VM beside the kept connection is held to the same key', () async {
+    final made = window();
+    final (host, other) = (vm('host'), vm('other'));
+    expect((await made.overLima(host, (run) => run(const ['sh', '-c', 'echo "a b"']))).out, 'a b\n');
+    await expectLater(made.overLima(other, (run) => run(const ['true'])), throwsA(isA<LimaRefused>()));
+    expect(socketsLeft(), isEmpty);
+    Future<ProcessResult> root(Machine machine) {
+      File(machine.limaKnownHosts).writeAsStringSync('${limaKeyAlias(machine)} ${machine.hostKey}\n');
+      final line = [
+        ...limaRootCommand(machine, const ['true']),
+      ]..last = 'echo reached';
+      final at = line.indexOf('-F') + 1;
+      line[at] = '${where.path}/vm/work/ssh.config';
+      return Process.run(line.first, line.sublist(1));
+    }
+
+    Machine named(String key) =>
+        Machine.lima(name: 'build', vm: 'work', hostKey: keyAt(key), account: 'nobody-of-this-name');
+    expect('${(await root(named('host'))).stdout}'.trim(), 'reached', reason: "as Lima's own account");
+    expect((await root(named('other'))).exitCode, 255);
+  });
+
+  // Harm: the name kept is root's by now, and this window works as root in the VM.
+  test('an account that is no longer one of a person is not used', () async {
+    server?.kill();
+    await server?.exitCode;
+    server = await serve('host', more: 'ForceCommand echo 0\n');
+    final made = window();
+    final machine = Machine.lima(
+      name: 'build',
+      vm: 'work',
+      hostKey: keyAt('host'),
+      account: Platform.environment['USER'] ?? _me(),
+    );
+    expect(await made.raiseFor(machine), isFalse);
+    expect(made.of(machine)!.problem, contains('no account of a person'));
+    expect(made.of(machine)!.notNow?.otherAccount, isTrue);
+  });
+
+  test('an account that is not let in is said so, with the way to another one', () async {
+    final made = window();
+    final machine = Machine.lima(name: 'build', vm: 'work', hostKey: keyAt('host'), account: 'nobody-of-this-name');
+    expect(await made.raiseFor(machine), isFalse);
+    expect(made.of(machine)!.notNow?.otherAccount, isTrue, reason: made.of(machine)!.problem);
+  });
+
   test('a VM stopped under it is said so, and reached again at its new port with the same key', () async {
     final machine = vm('host');
     final made = window();

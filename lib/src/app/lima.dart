@@ -2,10 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
-
 import '../wire/backend.dart' show NotNow;
 import '../wire/limit_factors.dart';
+import 'desk.dart';
 import 'mac_sockets.dart' show macAccountUid;
 import 'owned_process.dart';
 import 'run_here.dart';
@@ -58,6 +57,13 @@ class LimaRefused extends WorkspaceRefused {
   /// Keeps a sentence that is safe to show.
   const LimaRefused(super.words);
 }
+
+/// A Lima VM whose Porelo is not set up in `account`, the one Lima signs in with.
+typedef PoreloElsewhere = ({String vm, String account});
+
+/// Whether [name] is written as an account of a Linux system is, so that no program takes it for an option, a number or
+/// more than one word.
+bool isLinuxAccount(String name) => RegExp(r'^[A-Za-z_][A-Za-z0-9._-]{0,63}$').hasMatch(name);
 
 /// The Lima VMs of this account on a Mac, read through `limactl` without starting any of them.
 class Lima {
@@ -184,23 +190,84 @@ class Lima {
       'Porelo is installed, and its daemon does not answer. Setting it up as its user starts it.';
 
   /// Of the VMs that run and in whose account Porelo was set up, the one named `default`, else the first Lima lists;
-  /// null where it was in none. One whose Porelo is installed and no more is passed by: its daemon was never meant to
-  /// run, and kept as this computer it would be a machine that cannot answer. Throws where a VM before it did not say,
-  /// since the choice is kept.
-  Future<LimaVm?> withPorelo() async {
+  /// null where it was in none. One whose Porelo is installed and no more is passed by: kept as this computer it would
+  /// be a machine that cannot answer. Where none was set up those are answered, each with the account Lima signs in
+  /// with, since Porelo may be set up in another one; no other account is looked at for that. Throws where a VM before
+  /// the one found did not say, since the choice is kept.
+  Future<({LimaVm? setUp, List<PoreloElsewhere> elsewhere})> lookForPorelo() async {
+    final installed = <LimaVm>[];
     final running = (await list()).where((each) => each.running).toList();
     for (final each in [
       ...running.where((each) => each.name == 'default'),
       ...running.where((each) => each.name != 'default'),
     ]) {
-      if (await poreloIn(each.name) == PoreloInVm.setUp) return each;
+      switch (await poreloIn(each.name)) {
+        case PoreloInVm.setUp:
+          return (setUp: each, elsewhere: const <PoreloElsewhere>[]);
+        case PoreloInVm.installed:
+          installed.add(each);
+        case PoreloInVm.none:
+      }
     }
-    return null;
+    return (
+      setUp: null,
+      elsewhere: [for (final each in installed) (vm: each.name, account: await _itsAccount(each.name))],
+    );
+  }
+
+  Future<String> _itsAccount(String vm) async {
+    final ran = await asked(vm, const ['id', '-un']);
+    final name = ran.out.trim().split('\n').last;
+    if (ran.code != 0 || name.isEmpty) throw LimaRefused('$vm did not say which account Lima signs in with.');
+    return name;
+  }
+
+  /// The ordinary accounts of the VM [vm] by name, but for the one Lima signs in with: those of a person, never root
+  /// nor a system account. Read from the VM's list of accounts alone; nothing in any of them is looked at.
+  Future<List<String>> otherAccounts(String vm) async {
+    await running(vm);
+    return accountsSaid(vm, await asked(vm, accountsQuestion));
+  }
+
+  /// The question whose answer [accountsSaid] reads.
+  static const accountsQuestion = ['sh', '-c', 'id -u && getent passwd'];
+
+  /// The accounts [ran], the answer of [vm] to [accountsQuestion], names. Throws where it names none.
+  static List<String> accountsSaid(String vm, Ran ran) {
+    final lines = const LineSplitter().convert(ran.out);
+    final own = lines.indexWhere((line) => RegExp(r'^\d+$').hasMatch(line.trim()));
+    if (ran.code != 0 || own < 0) throw LimaRefused('$vm did not name its accounts: ${_said(ran)}');
+    final names = <String>{};
+    for (final line in lines.skip(own + 1)) {
+      final fields = line.split(':');
+      final uid = fields.length == 7 ? int.tryParse(fields[2]) : null;
+      if (uid == null || uid < 1000 || uid >= 60000 || uid == int.parse(lines[own].trim())) continue;
+      if (RegExp(r'/(nologin|false)$').hasMatch(fields[6].trim()) || !isLinuxAccount(fields[0])) continue;
+      names.add(fields[0]);
+    }
+    return names.toList()..sort();
+  }
+
+  /// The public half of the key Lima signs in to [vm] with, type and key.
+  String publicKey(LimaVm vm) {
+    try {
+      var file = _valueIn(_read(vm.sshConfig), 'IdentityFile') ?? '';
+      if (file.startsWith('~/')) file = '${desk.home}${file.substring(1)}';
+      final key = RegExp(r'^(ssh|ecdsa)-[a-z0-9-]+ [A-Za-z0-9+/]+={0,2}(?=\s|$)')
+          .stringMatch(_read('$file.pub').trim());
+      if (key != null) return key;
+    } on FileSystemException {
+      // Said below: a key that cannot be read is as good as none.
+    }
+    throw LimaRefused('The key Lima signs in to ${vm.name} with could not be read.');
   }
 
   /// How far Porelo is in the VM [name], which runs. Throws where it did not say.
-  Future<PoreloInVm> poreloIn(String name) async {
-    final asked = await this.asked(name, const ['sh', '-c', whetherSetUp]);
+  Future<PoreloInVm> poreloIn(String name) async =>
+      poreloSaid(name, await asked(name, const ['sh', '-c', whetherSetUp]));
+
+  /// What [asked], the answer of the VM [name] to [whetherSetUp], says. Throws where it says nothing of it.
+  static PoreloInVm poreloSaid(String name, Ran asked) {
     return switch (asked.out.trim().split('\n').last) {
       'none' when asked.code == 0 => PoreloInVm.none,
       'installed' when asked.code == 0 => PoreloInVm.installed,
@@ -214,7 +281,6 @@ class Lima {
   ///
   /// `porelo setup` leaves the vault and the account's own start of the daemon, in that account's folders; either tells,
   /// also while the daemon does not run. An install leaves neither.
-  @visibleForTesting
   static const whetherSetUp = r'''
 command -v porelo >/dev/null || { echo none; exit 0; }
 there() {

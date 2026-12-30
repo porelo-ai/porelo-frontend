@@ -75,11 +75,11 @@ void main() {
       () async {
         mac.vms = {'a': 'Stopped', 'b': 'Running', 'default': 'Running', 'c': 'Running'};
         mac.withPorelo = {'a', 'b', 'c', 'default'};
-        expect((await mac.lima.withPorelo())?.name, 'default');
+        expect((await mac.lima.lookForPorelo()).setUp?.name, 'default');
         mac.withPorelo = {'a', 'b', 'c'};
-        expect((await mac.lima.withPorelo())?.name, 'b');
+        expect((await mac.lima.lookForPorelo()).setUp?.name, 'b');
         mac.withPorelo = {'a'};
-        expect(await mac.lima.withPorelo(), isNull);
+        expect((await mac.lima.lookForPorelo()).setUp, isNull);
         expect(mac.insideOf('a'), isEmpty, reason: 'limactl shell starts nothing, and a stopped VM is not asked');
       },
     );
@@ -89,7 +89,7 @@ void main() {
       mac.vms = {'default': 'Running', 'b': 'Running'};
       mac.withPorelo = {'b'};
       mac.silent = {'default'};
-      await expectLater(mac.lima.withPorelo(), throwsA(isA<LimaRefused>()));
+      await expectLater(mac.lima.lookForPorelo(), throwsA(isA<LimaRefused>()));
     });
 
     // Harm: a setup broken off after the install leaves a machine that never answers, is told to start a daemon nobody

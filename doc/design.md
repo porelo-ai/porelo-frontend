@@ -1286,6 +1286,15 @@ is there and names no socket.
   neither a VM nor a daemon by itself; a stopped VM, one without a running Porelo and one with another host key are each
   said so, with what helps. The Mac itself has no daemon, so whatever asks this computer's Porelo asks the
   VM's, while `porelo-client` runs on the Mac.
+- **A Porelo in another account of the VM is used once the person names that account** (`OtherAccount`,
+  `Machines.useAccount`). Where Porelo is installed in a running VM and set up in none, the page of this computer names
+  the VM and the account Lima signs in with. The choice lists the VM's ordinary accounts, read from its list of
+  accounts; whether Porelo is set up in one is asked after the yes and in that one alone. The window then adds the
+  public half of Lima's key to that account's `authorized_keys`, working as that account and never as root, and keeps
+  the machine once the sign-in worked and the list is seen saved; otherwise its line is taken out again, or the person
+  is told which line it is. The VM itself judges at each step that the account is an ordinary one and not Lima's.
+  Every step goes over a connection held to the VM's host key. What needs root there runs over one more such connection
+  as Lima's account, whose `sudo` asks nothing, since the other account may have none.
 - **This computer's VM or WSL distribution is stopped and started by a press alone** (`VmLife`, `Machines.changeVm`),
   never another one. Its state is read on the host before the window connects, so asking never starts it. For the time
   of a stop or a start the window lets its connection go, admits no second one for that machine, and connects afresh
@@ -1456,7 +1465,8 @@ edit `frontend.json`.
   distribution's user id. An older plugin drops an entry without `socket`, so it never opens a Linux
   path on Windows.
 - **A Lima entry:** `{"name": "<label>", "kind": "lima", "vm": "<VM name>", "hostKey": "ssh-ed25519 …"}`, with no
-  `socket`: only the window's own connection makes one. The first in the list is this computer.
+  `socket`: only the window's own connection makes one. An `account` names another account of the VM than the one Lima
+  signs in with. The first in the list is this computer.
 - **A host entry:** `kind: "host"` with `host: "<account>@<address>"`, `remoteSocket` and
   `identity`, the private key path given to `porelo-host up`. On Linux `socket` is the local tunnel
   endpoint; on Windows the daemon uses an SSH relay. Every SSH to this machine uses only

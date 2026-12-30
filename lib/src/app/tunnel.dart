@@ -12,6 +12,8 @@ import 'host_keys.dart' show cardKeyRefusal;
 import 'lima.dart';
 import 'service_forward.dart' show daemonAnswersIn;
 import 'machines.dart';
+import 'connections.dart' show onTheMachine;
+import 'run_here.dart' show Ran;
 import 'login_forward.dart' show ForwardRefused, PortInUse;
 import 'settings.dart';
 import 'own_sockets.dart';
@@ -514,6 +516,16 @@ class Tunnel {
         if (!goesOn()) return;
         final uid = asked.exitCode == 0 ? int.tryParse('${asked.stdout}'.trim()) : null;
         if (uid == null) return down('${machine.vm} did not say which account this window logs in as.');
+        // The name kept may be a service's or root's by now, whom nobody chose.
+        if (machine.account.isNotEmpty && (uid < 1000 || uid >= 60000)) {
+          return down(
+            '${machine.account} of ${machine.vm} is no account of a person any more.',
+            notNow: NotNow(
+              '${machine.account} of ${machine.vm} is no account of a person any more.',
+              otherAccount: true,
+            ),
+          );
+        }
         _limaUid = uid;
         final told = await _tighten(limaForwardCommand(machine, limaDaemonSocket(uid))).timeout(_untilExplained);
         if (!goesOn()) return;
@@ -1223,6 +1235,12 @@ class Tunnel {
               'That is usual when you made the VM anew.',
               anotherKey: true,
             )
+          : machine.account.isNotEmpty && words.contains('Permission denied')
+          ? NotNow(
+              '${machine.vm} does not let this window sign in as ${machine.account}. That account may be gone, or its '
+              'keys were changed.',
+              otherAccount: true,
+            )
           : null;
       problem = _notNow?.message ?? (said.isEmpty ? 'The connection to ${machine.vm} ended (exit $code).' : said.last);
       onChanged?.call();
@@ -1621,6 +1639,27 @@ class Tunnels extends ChangeNotifier {
     return tunnel;
   }
 
+  /// Has [work] run commands in the Lima VM of [machine], each as the account it signs in with, over one connection of
+  /// their own that ends with it.
+  Future<T> overLima<T>(
+    Machine machine,
+    Future<T> Function(Future<Ran> Function(List<String> command) run) work,
+  ) async {
+    final tunnel = await trial(machine);
+    try {
+      if (tunnel.state != TunnelState.up) throw LimaRefused(tunnel.problem ?? '${machine.vm} was not reached.');
+      return await work((command) => _ranOver(machine, command));
+    } finally {
+      await tunnel.drop();
+    }
+  }
+
+  Future<Ran> _ranOver(Machine machine, List<String> command) async {
+    final ended = await _run(onTheMachine(machine, command, terminal: false)!)
+        .timeout(machineWait(const Duration(seconds: 30), machine: machine.name));
+    return (code: ended.exitCode, out: '${ended.stdout}', err: '${ended.stderr}');
+  }
+
   /// Raises it again after it dropped.
   ///
   /// Without being asked, because a forward that goes away is not a decision anybody made — but
@@ -1756,9 +1795,18 @@ class Tunnels extends ChangeNotifier {
     if (over == null || !await daemonIsMissing(machine, over: over, socket: socket)) return;
     PoreloInVm? has;
     try {
-      has = await lima.poreloIn(machine.vm);
-    } on LimaRefused {
+      // Asked as the account signed in with, which is not Lima's where a person chose another one.
+      has = machine.account.isEmpty
+          ? await lima.poreloIn(machine.vm)
+          : Lima.poreloSaid(machine.vm, await _ranOver(machine, const ['sh', '-c', Lima.whetherSetUp]));
+    } on Exception {
       // Not known, so nothing is said of a setup, which would run over the Porelo that may be there.
+    }
+    if (machine.account.isNotEmpty && (has == PoreloInVm.none || has == PoreloInVm.installed)) {
+      throw NotNow(
+        'Porelo is not set up in the account ${machine.account} of ${machine.vm} any more.',
+        otherAccount: true,
+      );
     }
     throw switch (has) {
       PoreloInVm.none => const NotNow(Lima.notInstalledWords, neverSetUp: true),

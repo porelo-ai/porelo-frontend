@@ -27,6 +27,7 @@ import 'fleet_model.dart';
 import 'host_keys.dart';
 import 'host_logins.dart';
 import 'lima.dart';
+import 'other_account.dart';
 import '../wire/daemon_connection.dart';
 import '../wire/info.dart';
 import '../wire/limit_factors.dart';
@@ -90,6 +91,7 @@ class Machine {
     this.hostCard,
     this.sshConfig = '',
     this.vm = '',
+    this.account = '',
     this.hostKey = '',
     this.rootLogin = '',
     this.unknownFields = const <String, Object?>{},
@@ -97,11 +99,13 @@ class Machine {
   });
 
   /// The Lima VM [vm] on this Mac, pinned to [hostKey], reached over one ssh connection of this window's own. Its
-  /// address, port and user are Lima's and read at each connection, so only the VM and its key are kept.
+  /// address and port are Lima's and read at each connection, so only the VM and its key are kept. The user is Lima's
+  /// too, unless a person chose another [account] of the VM.
   factory Machine.lima({
     required String name,
     required String vm,
     required String hostKey,
+    String account = '',
     bool disconnected = false,
     Map<String, Object?> unknownFields = const <String, Object?>{},
     Map<String, String>? environment,
@@ -109,24 +113,25 @@ class Machine {
     name: name,
     kind: 'lima',
     vm: vm,
+    account: account,
     hostKey: hostKey,
     host: vm.isEmpty ? '' : 'lima-$vm',
-    socketPath: name.isEmpty ? '' : _limaEndpoint(name, vm, '', environment),
+    socketPath: name.isEmpty ? '' : _limaEndpoint(name, vm, account, '', environment),
     disconnected: disconnected,
     unknownFields: unknownFields,
   );
 
   // Named by the whole of what tells the VM's entry from another: `build.1` and `build-1` are two machines, and a
   // command over the other one's connection would run in the wrong VM.
-  static String _limaEndpoint(String name, String vm, String use, [Map<String, String>? environment]) {
+  static String _limaEndpoint(String name, String vm, String account, String use, [Map<String, String>? environment]) {
     if (desk.isMac && desk.home.isEmpty) return '';
     final folder = desk.isMac ? socketFolderOnMac : File(endpointFor(name, environment: environment)).parent.path;
-    return '$folder/m-${sha256.convert(utf8.encode(jsonEncode([name, vm, use]))).toString().substring(0, 16)}';
+    return '$folder/m-${sha256.convert(utf8.encode(jsonEncode([name, vm, use, if (account.isNotEmpty) account]))).toString().substring(0, 16)}';
   }
 
   /// This machine with a local endpoint of its own for one [use] beside its watching, as a trial.
   Machine withEndpointFor(String use) =>
-      withSocketPath(isLima ? _limaEndpoint(name, vm, use) : endpointFor('$name $use'));
+      withSocketPath(isLima ? _limaEndpoint(name, vm, account, use) : endpointFor('$name $use'));
 
   /// Uses another local socket endpoint without changing the destination or its trust policy.
   Machine withSocketPath(String path) => Machine(
@@ -141,6 +146,7 @@ class Machine {
     hostCard: hostCard,
     sshConfig: sshConfig,
     vm: vm,
+    account: account,
     hostKey: hostKey,
     rootLogin: rootLogin,
     unknownFields: unknownFields,
@@ -179,6 +185,7 @@ class Machine {
     hostCard: hostCard,
     sshConfig: sshConfig,
     vm: vm,
+    account: account,
     hostKey: hostKey,
     rootLogin: rootLogin,
     unknownFields: unknownFields,
@@ -198,6 +205,7 @@ class Machine {
     hostCard: hostCard,
     sshConfig: sshConfig,
     vm: vm,
+    account: account,
     hostKey: hostKey,
     rootLogin: rootLogin,
     unknownFields: unknownFields,
@@ -276,10 +284,17 @@ class Machine {
       return Machine.lima(
         name: name,
         vm: _text(stored['vm']),
+        // One that is there and does not read is never taken for none, which would sign in as another account.
+        account: switch (stored['account']) {
+          null => '',
+          final String named when named.isNotEmpty => named,
+          _ => '?',
+        },
         hostKey: _text(stored['hostKey']),
         disconnected: stored['disconnected'] == true,
         environment: environment,
-        unknownFields: {..._unknownIn(stored)}..removeWhere((field, _) => field == 'vm' || field == 'hostKey'),
+        unknownFields: {..._unknownIn(stored)}
+          ..removeWhere((field, _) => const {'vm', 'hostKey', 'account'}.contains(field)),
       );
     }
     final kind = card != null && _text(stored['kind']).isEmpty ? 'host' : _text(stored['kind']);
@@ -367,6 +382,9 @@ class Machine {
   /// The Lima VM, for a machine of the kind `lima`, as `limactl` names it.
   final String vm;
 
+  /// The account of [vm] this window signs in as, chosen by a person; empty for the one Lima signs in with.
+  final String account;
+
   /// The one ed25519 host key [vm] is accepted with, type and key.
   final String hostKey;
 
@@ -383,6 +401,9 @@ class Machine {
       : isLima && socketPath.isNotEmpty
       ? _besideTheSocket('v')
       : null;
+
+  /// The ssh configuration Lima keeps for [vm], where it keeps every VM.
+  String get limaConfig => '${desk.environment['LIMA_HOME'] ?? '${desk.home}/.lima'}/$vm/ssh.config';
 
   /// The file naming [hostKey] alone, which a Lima VM's connection is checked against.
   String get limaKnownHosts => _besideTheSocket('k');
@@ -463,6 +484,8 @@ class Machine {
     'lima' when !RegExp(r'^ssh-ed25519 [A-Za-z0-9+/]+={0,2}$').hasMatch(hostKey) =>
       '${name.isEmpty ? 'This entry' : name} has no host key in frontend.json, so the VM cannot be told from another '
           'program. Remove it and add it again.',
+    'lima' when account.isNotEmpty && !isLinuxAccount(account) =>
+      '${name.isEmpty ? 'This entry' : name} names no account of $vm this window can sign in as in frontend.json.',
     'lima' when socketPath.isEmpty => 'This window found no folder of yours for its connection to $vm.',
     'lima' => null,
     'wsl' when windows && distribution.isEmpty => noPoreloHere,
@@ -606,6 +629,7 @@ class Machine {
     if (sshConfig.isNotEmpty) 'sshConfig': sshConfig,
     if (hostProject.isNotEmpty) 'hostProject': hostProject,
     if (vm.isNotEmpty) 'vm': vm,
+    if (account.isNotEmpty) 'account': account,
     if (hostKey.isNotEmpty) 'hostKey': hostKey,
     if (rootLogin.isNotEmpty) 'rootLogin': rootLogin,
     if (disconnected) 'disconnected': true,
@@ -676,6 +700,7 @@ class Machine {
       other.hostCard == hostCard &&
       other.sshConfig == sshConfig &&
       other.vm == vm &&
+      other.account == account &&
       other.hostKey == hostKey &&
       other.rootLogin == rootLogin &&
       mapEquals(other.unknownFields, unknownFields);
@@ -693,6 +718,7 @@ class Machine {
     hostCard,
     sshConfig,
     vm,
+    account,
     hostKey,
     rootLogin,
   );
@@ -1335,11 +1361,14 @@ class Machines extends ChangeNotifier {
     final LimaVm vm;
     final String key;
     try {
-      final found = lima.limactl == null ? null : await lima.withPorelo();
+      final look = lima.limactl == null ? null : await lima.lookForPorelo();
+      final found = look?.setUp;
       if (found == null) {
+        final before = _elsewhere;
         final failedBefore = _lookProblem != null;
         _lookProblem = null;
-        if (failedBefore) _notify();
+        _elsewhere = look?.elsewhere ?? const [];
+        if (failedBefore || !listEquals(before, _elsewhere)) _notify();
         return;
       }
       vm = found;
@@ -1360,20 +1389,43 @@ class Machines extends ChangeNotifier {
     }
     _lookProblem = null;
     if (_disposed || Machine.thisComputersVm != null) return;
-    // Another machine may carry the VM's name, and the next one too; names tell machines apart.
+    await _listThisComputersVm(Machine.lima(name: _nameFor(vm.name), vm: vm.name, hostKey: key));
+  }
+
+  /// What the VM [vm] is listed as. Another machine may carry the VM's name, and the next one too; names tell machines
+  /// apart.
+  String _nameFor(String vm) {
     final taken = {
       for (final each in _machines)
         if (!_isTheMacItself(each)) each.name,
     };
-    var name = vm.name;
+    var name = vm;
     for (var next = 1; taken.contains(name); next++) {
-      name = next == 1 ? 'Lima ${vm.name}' : 'Lima ${vm.name} $next';
+      name = next == 1 ? 'Lima $vm' : 'Lima $vm $next';
     }
-    final machine = Machine.lima(name: name, vm: vm.name, hostKey: key);
+    return name;
+  }
+
+  Future<void> _listThisComputersVm(Machine machine) async {
     _beThisComputer(machine);
     _machines.insert(0, machine);
     _open(machine);
     await _remember();
+    _notify();
+  }
+
+  // Back to a Mac without a Porelo, for a VM that was listed and could not be saved.
+  Future<void> _unlistThisComputersVm(Machine machine) async {
+    _watching.remove(machine.name)?.dispose();
+    await tunnels.dropFor(machine);
+    _machines.remove(machine);
+    Machine.thisComputersVm = null;
+    final local = Machine.local();
+    if (!_machines.any(_isTheMacItself)) _machines.insert(0, local);
+    if (_selected == machine.name) _selected = local.name;
+    await _rememberAgain();
+    if (_disposed) return;
+    _open(local);
     _notify();
   }
 
@@ -1408,10 +1460,18 @@ class Machines extends ChangeNotifier {
     final next = Machine.lima(
       name: old.name,
       vm: old.vm,
+      account: old.account,
       hostKey: seen.key,
       disconnected: old.disconnected,
       unknownFields: old.unknownFields,
     );
+    await _replaceVm(old, next);
+  });
+
+  /// Has [next] stand in the place of [old], both entries of one Lima VM: every connection to it ends, the list is
+  /// saved, and only then it is connected to anew. Throws, with [old] back, where it could not be saved, also where
+  /// that was only seen by reading it back, for one that must be [held].
+  Future<void> _replaceVm(Machine old, Machine next, {bool held = false}) async {
     _raiseHolds.remove(old.name);
     _nodes.remove(old.name);
     _watching.remove(old.name)?.dispose();
@@ -1425,16 +1485,95 @@ class Machines extends ChangeNotifier {
     put(next);
     try {
       await _remember();
+      if (held && !await _settings.holdsMachine(next)) throw const WorkspaceRefused(_notSaved);
     } on Object {
-      // Not saved, so not taken: the old key would be back at the next start.
+      // Not saved, so not taken: the old entry would be back at the next start.
       put(old);
+      await _rememberAgain();
+      if (_disposed) rethrow;
       _open(old);
       _notify();
       rethrow;
     }
+    if (_disposed) return;
+    if (_selected == old.name) _selected = next.name;
     _open(next);
     _notify();
-  });
+  }
+
+  // What could not be saved is not saved by the next change either, as that of a preference.
+  Future<void> _rememberAgain() async {
+    try {
+      await _remember();
+    } on Object {
+      // The store fails still; the list it is given at its next write is this one.
+    }
+  }
+
+  static const _notSaved = 'The list of machines could not be saved.';
+
+  /// The Lima VMs with a Porelo that is not set up in the account Lima signs in with, that account beside each, as the
+  /// last look for this computer's VM found them. Empty where a VM is this computer.
+  List<PoreloElsewhere> get porelosElsewhere => List.unmodifiable(_elsewhere);
+  List<PoreloElsewhere> _elsewhere = const [];
+
+  /// The accounts of [vm] a person may choose from. For [instead] they are read over a connection held to its key.
+  Future<List<String>> otherAccountsOf(String vm, {Machine? instead}) async => instead == null
+      ? await lima.otherAccounts(vm)
+      : await OtherAccount(
+          tunnels,
+          vm: await lima.running(vm),
+          hostKey: instead.hostKey,
+          account: instead.account,
+        ).others();
+
+  /// Has [vm] be this computer, signed in to as its [account], for a person who chose that account and said yes; or, for
+  /// [instead], has that entry sign in as it from now on.
+  ///
+  /// Only now is that account looked at, and no other. The key Lima signs in with is added to the keys it accepts, and
+  /// the machine is kept once the sign-in worked. Otherwise the key is taken out again. Throws a [WorkspaceRefused]
+  /// that says why, and whether anything stays changed.
+  Future<Machine> useAccount({required String vm, required String account, Machine? instead}) async {
+    late Machine kept;
+    await _change(() async {
+      void refuseWhereChanged() {
+        final still = instead == null
+            ? Machine.thisComputersVm == null && !_machines.any((each) => each.isLima && each.vm == vm)
+            : instead.isLima && instead.vm == vm && _machines.contains(instead);
+        if (_disposed || !still) {
+          throw const WorkspaceRefused('The list of machines changed meanwhile, so no account was taken.');
+        }
+      }
+
+      refuseWhereChanged();
+      final found = await lima.running(vm);
+      final hostKey = instead?.hostKey ?? await lima.hostKey(found);
+      kept = await OtherAccount(tunnels, vm: found, hostKey: hostKey, account: account).use(
+        trying: tryMachine,
+        keep: () async {
+          refuseWhereChanged();
+          final next = Machine.lima(
+            name: instead?.name ?? _nameFor(vm),
+            vm: vm,
+            account: account,
+            hostKey: hostKey,
+            unknownFields: instead?.unknownFields ?? const {},
+          );
+          if (instead != null) {
+            await _replaceVm(instead, next, held: true);
+          } else {
+            await _listThisComputersVm(next);
+            if (!await _settings.holdsMachine(next)) {
+              await _unlistThisComputersVm(next);
+              throw const WorkspaceRefused(_notSaved);
+            }
+          }
+          return next;
+        },
+      );
+    });
+    return kept;
+  }
 
   /// Takes out the entry naming no distribution, once one is known, and what watched it.
   void _dropTheStandIn() {
@@ -1481,6 +1620,11 @@ class Machines extends ChangeNotifier {
 
   Future<void> _add(Machine machine) async {
     _raiseHolds.remove(machine.name);
+    // A new Porelo in Lima's own account, set up for an entry of another account that let nobody in any more.
+    final ofAnother = _machines.where((each) => each.isLima && machine.isLima && each.vm == machine.vm).firstOrNull;
+    if (ofAnother != null && ofAnother.account.isNotEmpty && machine.account.isEmpty) {
+      return _replaceVm(ofAnother, machine);
+    }
     final at = _machines.indexWhere((each) => each.name == machine.name);
     if (at >= 0) {
       final old = _machines[at];
