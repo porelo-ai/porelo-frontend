@@ -66,6 +66,21 @@ abstract interface class BlockHost implements Listenable {
   /// The agents a start on [machine] may choose.
   Future<BlockAgents> agents(String machine);
 
+  /// The window's sign-in on [machine] for the agent a page there chooses, shown in that page; the page follows its
+  /// choice with [BlockSignIn.follow] and disposes it once it closes.
+  BlockSignIn signIn(String machine);
+
+  /// What a start [machine] refused says to the person: what is wrong and what they can do. [name] and [parameters] are
+  /// the machine's own, [detail] its words where it gave any, and [agentLabel] the refused agent's name in words where
+  /// the block knows it. It never throws, for a machine no longer listed neither.
+  String refusedStartWords(
+    String machine,
+    String name, {
+    Map<String, Object?> parameters = const {},
+    String? detail,
+    String? agentLabel,
+  });
+
   /// Opens the window's unlock of the vault on [machine]; answers whether the vault stands open now.
   Future<bool> unlockVault(String machine);
 

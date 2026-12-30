@@ -30,6 +30,7 @@ import 'run_here.dart' as here;
 import 'settings.dart';
 import 'ssh_console.dart';
 import 'shell_model.dart';
+import 'start_refusals.dart' show namedStartRefusalWords;
 import 'window_log.dart';
 import 'service_relays.dart';
 import 'wsl_service.dart';
@@ -63,6 +64,9 @@ abstract interface class BlockFrame {
 
   /// The agents [machine] offers a start.
   Future<BlockAgents> agents(Machine machine);
+
+  /// The sign-in on [machine] for the agent a block's page chooses.
+  BlockSignIn signIn(Machine machine);
 
   /// Opens the unlock of this computer's vault; answers whether it stands open now.
   Future<bool> unlockVaultHere();
@@ -468,6 +472,18 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
 
   @override
   Future<BlockAgents> agents(String machine) async => _frame('list agents').agents(_machine(machine));
+
+  @override
+  BlockSignIn signIn(String machine) => _frame('sign an agent in').signIn(_machine(machine));
+
+  @override
+  String refusedStartWords(
+    String machine,
+    String name, {
+    Map<String, Object?> parameters = const {},
+    String? detail,
+    String? agentLabel,
+  }) => namedStartRefusalWords(name, machine: machine, parameters: parameters, detail: detail, agentLabel: agentLabel);
 
   /// Connects to a service of this computer over its socket in the account's runtime directory, proven the account's
   /// own, on Windows over a relay into the WSL distribution that is this computer; and to one in a Lima VM or on a

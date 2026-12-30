@@ -78,6 +78,7 @@ abstract final class PressWords {
     'block-failed',
     'block-leave-anyway',
     'block-panel-box',
+    'block-sign-in-ask-again',
     'block-terminal',
     'blocked-destination',
     'bring-them-to-central',

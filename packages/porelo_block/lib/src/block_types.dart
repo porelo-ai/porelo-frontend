@@ -544,6 +544,24 @@ class BlockAgent {
   final List<String>? efforts;
 }
 
+/// The window's sign-in of the agent a page chooses, on one machine. It notifies its listeners when [holds] or what
+/// [panel] draws changes. What the machine cannot say holds nothing: its answer to the start decides then.
+abstract interface class BlockSignIn implements Listenable {
+  /// Follows [agent], by the name a start names it, called [label] for the person; null follows none. Never called
+  /// while a page builds, since it notifies at once.
+  void follow(String? agent, {String? label});
+
+  /// Why nothing starts with the agent followed yet, in words, or null where its sign-in holds nothing back.
+  String? get holds;
+
+  /// The window's box with the sign-in and the taking over of one the machine holds; draws nothing where neither is
+  /// needed.
+  Widget panel();
+
+  /// Lets go of it; a sign-in that runs goes on on the machine.
+  void dispose();
+}
+
 /// The agents of a machine, and why any could not be asked.
 class BlockAgents {
   /// Takes the agents and the failures, each named by what failed.

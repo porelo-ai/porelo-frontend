@@ -137,14 +137,50 @@ String startRefusalWords(Object error, {required String machine}) {
       text('reason'),
     ].where((each) => each.isNotEmpty).firstOrNull) {
       final words? => '$machine refused: ${sentence(words)}',
-      null =>
-        '$machine refused ($name'
-            // The keys alone: a value the machine sent may be anything, a secret among them, and is never shown.
-            '${parameters.isEmpty ? '' : ': ${parameters.keys.join(', ')}'}).',
+      null => _unworded(DaemonRefusal(name, parameters), machine),
     },
     _ => '$said',
   };
 }
+
+/// A refusal of [machine] nobody has words for. The parameters' keys alone: a value the machine sent may be anything, a
+/// secret among them, and is never shown.
+String _unworded(DaemonRefusal refused, String machine) =>
+    '$machine refused (${refused.name}'
+    '${refused.parameters.isEmpty ? '' : ': ${refused.parameters.keys.join(', ')}'}).';
+
+/// [startRefusalWords] for a refusal that reached the window by its [name], [parameters] and [detail] alone, as one a
+/// block was given for a start on [machine]; [agentLabel] is what to call the agent it names. Of the parameters only
+/// texts are read, since that is what a block is given. A name this window has no words for, which came without any,
+/// is said as that, with what the person can do.
+String namedStartRefusalWords(
+  String name, {
+  required String machine,
+  Map<String, Object?> parameters = const {},
+  String? detail,
+  String? agentLabel,
+}) {
+  final refusal = DaemonRefusal(name, {
+    if (detail != null && detail.trim().isNotEmpty) 'detail': detail,
+    for (final MapEntry(:key, :value) in parameters.entries)
+      if (value is String) key: value,
+  });
+  final said = startRefusalSaid(refusal);
+  final words = startRefusalWords(said is SignInNeeded ? said.labelled(agentLabel ?? '') : said, machine: machine);
+  bool given(String key) => (refusal.parameters[key] as String? ?? '').trim().isNotEmpty;
+  // A reason alone is a code, as unknown to the person as the name.
+  final onlyACode = !given('detail') && !given('message') && words.startsWith('$machine refused: ');
+  return refusalShown(
+    onlyACode || words == _unworded(refusal, machine)
+        ? '$machine refused the start and gave no reason in words, so nothing was started. Try again; if it is refused '
+              'again, the log of $machine says more under ${shownName(name)}.'
+        : words,
+  );
+}
+
+/// [words] of a refusal made safe to show: the machine's own may hold an address with a secret in it, or characters that
+/// are no text. Longer than one reason of a machine's, since a refusal may name several.
+String refusalShown(String words) => lineShownWithin(withoutAddressSecrets(words), 1500);
 
 /// Why the machine refused a review for the class it was to start in, in words, or null where [error] is another one:
 /// the class its task keeps, or for one that is [online] the key that certifies its task.

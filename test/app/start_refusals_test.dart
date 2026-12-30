@@ -11,6 +11,56 @@ String _words(String name, [Map<String, dynamic> parameters = const <String, dyn
     startRefusalWords(DaemonRefusal(name, parameters), machine: 'build-host');
 
 void main() {
+  // Harm: a start refused through a planner shows only Porelo's name for it, and the person cannot act on it.
+  test('a refusal known by its name alone is said as the window says its own', () {
+    expect(
+      namedStartRefusalWords(
+        'SignInNeeded',
+        machine: 'box',
+        parameters: {'agent': 'claude'},
+        agentLabel: 'Claude Code',
+      ),
+      'Claude Code is not signed in on box, so nothing was started. Sign it in there, then start again.',
+    );
+    expect(
+      namedStartRefusalWords('SignInNeeded', machine: 'box', parameters: {'agent': 'claude'}),
+      startsWith('claude is not signed in on box'),
+    );
+    expect(namedStartRefusalWords('Odd', machine: 'box', detail: 'The disk is full'), 'box refused: The disk is full.');
+    for (final bare in [
+      namedStartRefusalWords('Odd', machine: 'box'),
+      namedStartRefusalWords('Odd', machine: 'box', parameters: {'token': 'abc'}, detail: ' '),
+    ]) {
+      expect(bare, contains('Try again'));
+      expect(bare, isNot(contains('abc')));
+    }
+    expect(namedStartRefusalWords('Odd', machine: 'box', parameters: {'reason': 'NEW_CODE'}), contains('Try again'));
+    // A value that is no text may hold anything, a secret among it.
+    expect(
+      namedStartRefusalWords(
+        'SignInNeeded',
+        machine: 'box',
+        parameters: {
+          'agent': {'token': 'abc'},
+        },
+      ),
+      isNot(contains('abc')),
+    );
+  });
+
+  // Harm: a machine's words on a repository show the token its address carries.
+  test('a refusal given by name shows no secret of an address, and no control character', () {
+    final words = namedStartRefusalWords(
+      'Odd',
+      machine: 'box',
+      detail: 'cannot read https://me:s3cret@example.org/a.git?token=abc\nat all',
+    );
+    expect(words, contains('example.org/a.git'));
+    for (final hidden in ['s3cret', 'abc', '\n']) {
+      expect(words, isNot(contains(hidden)));
+    }
+  });
+
   // Harm: a person reads a type name and does not know that a sign-in is missing, or where; every other refusal of
   // Start reads as a riddle the same way.
   group("each of Start's refusals is said in words, never by the wire's type name", () {

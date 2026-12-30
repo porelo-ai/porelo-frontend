@@ -45,6 +45,7 @@ void main() {
       openWork: unused,
       openSessionOn: (_, {on}) => unused(),
       unlockMachine: (_) => unused(),
+      signInOn: (_, _) => unused(),
       openNeedsYouRow: (_) => unused(),
       sayOn: (_, {on}) => unused(),
       openChat: (_, _, _) => unused(),

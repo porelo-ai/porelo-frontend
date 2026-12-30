@@ -1,9 +1,10 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:porelo_block/porelo_block.dart' show BlockAgents, BlockRefusal, BlockTask, BlockWizardStep;
+import 'package:porelo_block/porelo_block.dart' show BlockAgents, BlockRefusal, BlockSignIn, BlockTask, BlockWizardStep;
 import 'package:porelo_frontend/client.dart';
 
+import '../../app/agent_sign_in.dart' show SigningIn;
 import '../../app/block_host.dart' show BlockFrame;
 import '../../app/block_panels.dart';
 import '../../app/chosen_path.dart';
@@ -16,6 +17,7 @@ import '../../app/shown_text.dart' show lineWhole;
 import '../../app/this_computer.dart';
 import '../../app/window_log.dart' show windowLog;
 import '../block_shell.dart';
+import '../block_sign_in.dart';
 import '../organization_access_dialogs.dart';
 import '../pick_a_file.dart' show fileDialogStands, oneFileDialog;
 import '../shell_services.dart';
@@ -38,6 +40,7 @@ class ShellBlockFrame implements BlockFrame {
     required this.openWork,
     required this.openSessionOn,
     required this.unlockMachine,
+    required this.signInOn,
     required this.openNeedsYouRow,
     required this.sayOn,
     required this.openChat,
@@ -76,6 +79,9 @@ class ShellBlockFrame implements BlockFrame {
 
   /// Unlocks the vault of a machine.
   final Future<void> Function(Machine machine) unlockMachine;
+
+  /// Puts a sign-in on a machine: its name, how it is reached and the terminal there.
+  final SigningIn Function(SigningIn signIn, Machine machine) signInOn;
 
   /// Opens Needs you at a row.
   final void Function(String? row) openNeedsYouRow;
@@ -185,6 +191,16 @@ class ShellBlockFrame implements BlockFrame {
     }
     return blockAgentsOn(fleet.backend, machine);
   }
+
+  @override
+  BlockSignIn signIn(Machine machine) => AgentSignInForBlock(
+    signInOn(SigningIn(), machine),
+    machines: services().machines,
+    on: () => services().machines.watching(machine)?.backend,
+    left: (words) {
+      if (mounted()) sayOn(words, on: machine);
+    },
+  );
 
   @override
   Future<bool> unlockVaultHere() async =>

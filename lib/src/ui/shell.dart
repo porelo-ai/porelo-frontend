@@ -306,6 +306,7 @@ class _ShellState extends State<Shell> {
     openWork: _openWork,
     openSessionOn: _openSession,
     unlockMachine: _unlockMachine,
+    signInOn: (signIn, machine) => _startTerminals.signInOn(signIn, machine),
     openNeedsYouRow: _openNeedsYou,
     sayOn: _say,
     openChat: _openChat,

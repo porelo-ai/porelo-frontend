@@ -201,6 +201,30 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
   @override
   DateTime? latestReleaseEnd() => latestEnd;
 
+  /// The sign-in handed out last for each machine, answering as its test sets it; a new one once a page disposed it,
+  /// with the same agents not signed in.
+  final signIns = <String, FakeBlockSignIn>{};
+
+  @override
+  FakeBlockSignIn signIn(String machine) {
+    final last = signIns[machine];
+    if (last != null && !last.disposed) return last;
+    return signIns[machine] = FakeBlockSignIn()..notSignedIn.addAll(last?.notSignedIn ?? const {});
+  }
+
+  /// The words of a refused start.
+  String Function(String machine, String name, Map<String, Object?> parameters, String? detail, String? agentLabel)
+  refusedStart = (machine, name, parameters, detail, agentLabel) => 'The window\'s words for $name on $machine.';
+
+  @override
+  String refusedStartWords(
+    String machine,
+    String name, {
+    Map<String, Object?> parameters = const {},
+    String? detail,
+    String? agentLabel,
+  }) => refusedStart(machine, name, parameters, detail, agentLabel);
+
   /// Unlocks the vaults.
   Future<bool> Function(String machine)? unlocking;
 
@@ -483,5 +507,49 @@ class FakeBlockStore implements BlockStore {
     } else {
       values[key] = value;
     }
+  }
+}
+
+/// A sign-in that holds the agents its test names as not signed in.
+class FakeBlockSignIn extends ChangeNotifier implements BlockSignIn {
+  /// The agents not signed in; [signedIn] takes one out.
+  final notSignedIn = <String>{};
+
+  /// The agent followed, and its label.
+  (String, String?)? followed;
+
+  /// Whether the page let go of it.
+  bool disposed = false;
+
+  /// Has the machine say [agent] is signed in now.
+  void signedIn(String agent) {
+    notSignedIn.remove(agent);
+    notifyListeners();
+  }
+
+  @override
+  void follow(String? agent, {String? label}) {
+    final next = agent == null ? null : (agent, label);
+    if (next == followed) return;
+    followed = next;
+    notifyListeners();
+  }
+
+  @override
+  String? get holds => switch (followed) {
+    (final agent, final label) when notSignedIn.contains(agent) => 'Sign in to ${label ?? agent} first.',
+    _ => null,
+  };
+
+  @override
+  Widget panel() => ListenableBuilder(
+    listenable: this,
+    builder: (context, _) => holds == null ? const SizedBox.shrink() : Text('The window\'s sign-in: $holds'),
+  );
+
+  @override
+  void dispose() {
+    disposed = true;
+    super.dispose();
   }
 }
