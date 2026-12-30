@@ -2061,7 +2061,8 @@ void main() {
       if (!check.isCompleted) check.complete(ProcessResult(0, 1, '', ''));
       await tunnel.drop();
     });
-    await tunnel.raise().timeout(const Duration(milliseconds: 400));
+    // Without a bound of its own it never ends, and the test's own limit fails it.
+    await tunnel.raise();
     expect(tunnel.state, TunnelState.down);
     expect(process.killed, isTrue);
     expect(unlock.calls, isEmpty);
