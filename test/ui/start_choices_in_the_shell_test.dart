@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
+import 'package:porelo_frontend/src/ui/start_review_view.dart';
+import 'package:porelo_frontend/src/ui/start_work_view.dart';
 
 import '../features/step/i_select_the_project.dart';
 import '../features/step/i_start_work_in_default_on.dart';
@@ -106,5 +110,105 @@ void main() {
     expect(World.elsewhere.starts, isEmpty);
     await World.leaveTheStart(tester);
     expect(World.elsewhere.inDefault, isEmpty);
+  });
+
+  /// What the dialog's last step says of what was chosen.
+  List<String> reviewed(WidgetTester tester) => [
+    for (final said in tester.widgetList<Text>(
+      find.descendant(of: find.byType(ReviewedStep), matching: find.byType(Text)),
+    ))
+      said.data ?? said.textSpan!.toPlainText(),
+  ];
+
+  /// Lets time pass until the dialog was told to close and is drawn anew, still on the screen.
+  Future<void> untilItFades(WidgetTester tester) async {
+    final dialog = find.byType(StartWorkDialog);
+    final route = ModalRoute.of(tester.element(dialog))!;
+    for (var i = 0; route.isActive; i++) {
+      if (i == 200) fail('the dialog does not close');
+      await tester.pump(const Duration(milliseconds: 5));
+    }
+    await tester.pump(const Duration(milliseconds: 20));
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(dialog, findsOneWidget, reason: 'it is still fading');
+  }
+
+  for (final (where, choose) in [
+    (
+      'a project',
+      (WidgetTester tester) async {
+        await World.startApp(tester);
+        await theProjectHasTheRepositories(tester, 'checkout', 'checkout, payments-api');
+        await iSelectTheProject(tester, 'checkout');
+        await iStartWorkInThisProject(tester);
+      },
+    ),
+    (
+      'Default',
+      (WidgetTester tester) async {
+        await theMachineHasTheProjectDefault(tester);
+        await World.startApp(tester);
+        World.shell.goTo(Section.work);
+        await World.settle(tester);
+        await tester.tap(find.byKey(const Key('new-work')));
+        await World.settle(tester);
+        await World.chooseWhereItRuns(tester, project: defaultProject);
+        await iStartWorkInDefaultOn(tester, 'git@example.org:acme/tools.git');
+      },
+    ),
+  ]) {
+    // Harm: a person whose work just started reads that no project is selected, and starts it once more.
+    testWidgets('the start dialog keeps what was chosen in $where until it is gone', (tester) async {
+      await World.startBackend(World.work);
+      await choose(tester);
+      await World.toStartStep(tester, StartPage.review);
+      final chosen = reviewed(tester);
+      expect(chosen, containsAll(<String>['Project', 'Repository']));
+
+      await tester.tap(find.byKey(const Key('start-go')));
+      await untilItFades(tester);
+      expect(reviewed(tester), chosen);
+      expect(find.text('No project is selected.'), findsNothing);
+      await World.settle(tester);
+      expect(World.backend.starts, hasLength(1));
+      expect(find.byType(StartWorkDialog), findsNothing);
+    });
+  }
+
+  testWidgets('the start dialog keeps what was chosen until it is gone after Cancel too', (tester) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    await theProjectHasTheRepositories(tester, 'checkout', 'checkout, payments-api');
+    await iSelectTheProject(tester, 'checkout');
+    await iStartWorkInThisProject(tester);
+    await World.toStartStep(tester, StartPage.review);
+    final chosen = reviewed(tester);
+    await tester.tap(find.byKey(const Key('wizard-leave')));
+    await untilItFades(tester);
+    expect(reviewed(tester), chosen);
+    expect(find.text('No project is selected.'), findsNothing);
+    await World.settle(tester);
+    expect(World.backend.starts, isEmpty);
+  });
+
+  // Harm: as above, where a repository's branches answer only while the dialog closes.
+  testWidgets('an answer that comes while the start dialog closes changes nothing in it', (tester) async {
+    await World.startBackend(World.work);
+    final branches = World.backend.sources.held['RepositoryBranches'] = Completer<void>();
+    await World.startApp(tester);
+    await theProjectHasTheRepositories(tester, 'checkout', 'checkout, payments-api');
+    await iSelectTheProject(tester, 'checkout');
+    await iStartWorkInThisProject(tester);
+    await World.toStartStep(tester, StartPage.review);
+    expect(World.backend.sources.asked.where((each) => each.startsWith('RepositoryBranches')), isNotEmpty);
+    final chosen = reviewed(tester);
+    await tester.tap(find.byKey(const Key('start-go')));
+    await untilItFades(tester);
+    branches.complete();
+    await tester.pump(const Duration(milliseconds: 10));
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(reviewed(tester), chosen);
+    await World.settle(tester);
+    expect(World.backend.starts, hasLength(1));
   });
 }

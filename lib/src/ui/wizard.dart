@@ -227,6 +227,10 @@ class Wizard extends StatefulWidget {
 class _WizardState extends State<Wizard> {
   int _index = 0;
   bool _executing = false;
+
+  /// Told to close, it keeps the picture it had while it fades: its caller lets go at once of what it is drawn from.
+  bool _closing = false;
+  Widget? _shown;
   final _startedActions = <int>{};
   bool _asking = false;
   bool _checking = false;
@@ -475,15 +479,20 @@ class _WizardState extends State<Wizard> {
   Future<void> _leave() async {
     if (!_mayLeave) return;
     if ((_given || _busy) && !_leavesFreely && !await _confirm('leave')) return;
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) _close();
   }
 
   void _finish() {
     if (widget.onFinish case final finish?) {
       finish();
     } else {
-      Navigator.of(context).pop();
+      _close();
     }
+  }
+
+  void _close([bool? started]) {
+    _closing = true;
+    Navigator.of(context).pop(started);
   }
 
   Future<void> _next(int shownIndex) async {
@@ -541,7 +550,7 @@ class _WizardState extends State<Wizard> {
     } finally {
       if (mounted) setState(() => _executing = false);
     }
-    if (started && mounted) Navigator.of(context).pop(true);
+    if (started && mounted) _close(true);
   }
 
   Future<void> _run(AsyncCallback run) async {
@@ -619,7 +628,9 @@ class _WizardState extends State<Wizard> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => _closing ? _shown ?? _draw(context) : _shown = _draw(context);
+
+  Widget _draw(BuildContext context) {
     final question = _index < widget.steps.length ? widget.steps[_index] : null;
     final action = _actionStep;
     final review = question == null && action == null;

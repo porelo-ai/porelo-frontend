@@ -438,9 +438,11 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
   bool get _moreOptions =>
       (widget.starting.givesCredentials || widget.starting.offersChats) && widget.starting.reviewing == null;
 
+  /// The answers as last drawn: they listen for themselves, and stay while the dialog fades, whose form is emptied by then.
+  Widget? _answersShown;
+
   /// Every answer, read before the start: where it works, what on, and what it is given besides.
   Widget _review(BuildContext context) {
-    final starting = widget.starting;
     final branches = _branchesOfTheOne;
     if (branches != null && branches.answer == null && !branches.asking && branches.problem == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -449,34 +451,42 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     }
     return ListenableBuilder(
       listenable: Listenable.merge(<Listenable?>[_sources?.place, branches]),
-      builder: (context, _) => Column(
-        mainAxisSize: MainAxisSize.min,
-        spacing: Space.normal,
-        children: <Widget>[
-          ReviewedStep(answers: _whereAnswers(), notes: _whereNotes()),
+      builder: (context, _) {
+        final closing = !(ModalRoute.of(context)?.isActive ?? true);
+        return closing ? _answersShown ?? _answers() : _answersShown = _answers();
+      },
+    );
+  }
+
+  Widget _answers() {
+    final starting = widget.starting;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: Space.normal,
+      children: <Widget>[
+        ReviewedStep(answers: _whereAnswers(), notes: _whereNotes()),
+        ReviewedStep(
+          answers: _taskAnswers(),
+          notes: <String>[?starting.whatItWouldCost],
+          whole: const <String>{'Agent', 'How you are involved'},
+        ),
+        if (_moreOptions)
           ReviewedStep(
-            answers: _taskAnswers(),
-            notes: <String>[?starting.whatItWouldCost],
-            whole: const <String>{'Agent', 'How you are involved'},
+            answers: <Answer>[
+              if (starting.offersChats) (asked: 'Chat', answer: starting.chatNamed ?? 'None'),
+              if (starting.givesCredentials)
+                (
+                  asked: 'More credentials',
+                  answer: starting.credentials.isEmpty
+                      ? 'None'
+                      : <String>[
+                          for (final given in starting.credentials.entries)
+                            '${saidShown(given.key)} for ${saidShown(given.value)}',
+                        ].join(', '),
+                ),
+            ],
           ),
-          if (_moreOptions)
-            ReviewedStep(
-              answers: <Answer>[
-                if (starting.offersChats) (asked: 'Chat', answer: starting.chatNamed ?? 'None'),
-                if (starting.givesCredentials)
-                  (
-                    asked: 'More credentials',
-                    answer: starting.credentials.isEmpty
-                        ? 'None'
-                        : <String>[
-                            for (final given in starting.credentials.entries)
-                              '${saidShown(given.key)} for ${saidShown(given.value)}',
-                          ].join(', '),
-                  ),
-              ],
-            ),
-        ],
-      ),
+      ],
     );
   }
 
