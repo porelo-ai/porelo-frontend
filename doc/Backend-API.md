@@ -648,6 +648,10 @@ Worth knowing before designing around them:
   optional path), an optional `exception` (one service and some of its functions), its `holder`, the forge `account`
   where one is known, its `kind` (`token`, `ssh-key`, `basic`, `header`, ...), `source` and `location`, and whether
   the forge `confirmed` the account. `Credentials` lists them as `records`.
+- **`Credentials` answers two lists**: `credentials` are the vault's plain entries, by the name the person chose, and
+  `records` are all credential records, a forge's and a provider's alike. A provider's API key or subscription is a
+  record: its `id` is `<provider>-<kind>`, its `instance.adapter` the provider's name, its holder `PERSON` and its
+  source `VAULT`. A record says no length.
 - **`CredentialCheck` takes a `need`** (an instance or an address, a service, a function, the holder, the account and
   the kind) and answers the `instance` the machine mapped it to, the record that would serve, or `COLLIDES` with
   `collidesWith`, `INSTANCE_UNKNOWN` or `INSTANCE_AMBIGUOUS`. The window never maps an address to an instance itself;
@@ -817,7 +821,9 @@ Worth knowing before designing around them:
 - An agent is signed in with a subscription where `Agents` finds it `SIGNED_IN` to the provider without `foundVia` and
   `ImportableCredentials` lists no key of it. One with a login of its own (`canLogIn`) is offered its sign-in on that
   machine.
-- `SealCredential` takes the `name` of a vault entry, or `agent` and `provider` for a key an agent holds.
+- `SealCredential` takes a `name`, or `agent` and `provider` for a key an agent holds. The `name` is a provider's for the
+  credential its record keeps, else a plain entry's; a record's `id` finds nothing. The host stores what comes under a
+  provider's name as its own record of that provider.
 - `SIGN_IN_INSTEAD`, from `ImportCredential` and `SealCredential`, stores and seals nothing. It is said as a sentence,
   with `detail` behind it, and the sign-in is offered where an agent can make it.
 

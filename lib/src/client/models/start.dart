@@ -814,11 +814,7 @@ class Readiness {
   /// The provider that would be used.
   final String provider;
 
-  /// **The key that was actually looked for**, not the one that ought to apply.
-  ///
-  /// A vault written before the provider-keyed change answers under the agent's own name, so the
-  /// name to show is the one the daemon looked up. Naming the other would tell somebody a key is
-  /// missing from a vault that has it.
+  /// The name the credential was looked for under, as the machine says it.
   final String credential;
 
   /// Prose for a person. **Never parsed.**

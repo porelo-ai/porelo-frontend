@@ -874,18 +874,16 @@ void main() {
     }
   });
 
-  test('a provider says where its credential belongs, under the key it really uses', () async {
+  test('a provider says where its credential belongs and how it is stored', () async {
     await machineIn('work');
     final client = await connect();
 
     final answer = await client.providers();
 
     expect(answer.readable, isTrue);
-    final fallback = answer.providers.firstWhere((each) => each.name == 'other-provider');
-    // Stored under the *agent's* name rather than its own — the key a client would never have
-    // found by intersecting providers with stored names, which is why it is computed there.
-    expect(fallback.credentialName, 'an-agent');
-    expect(fallback.storeCommand, contains('an-agent'));
+    final other = answer.providers.firstWhere((each) => each.name == 'other-provider');
+    expect(other.credentialName, 'other-provider');
+    expect(other.storeCommand, 'porelo vault put other-provider --type oauth');
   });
 
   test('importing names an agent that is not there rather than failing vaguely', () async {

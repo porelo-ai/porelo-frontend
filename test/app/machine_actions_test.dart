@@ -692,7 +692,7 @@ void main() {
 
       await o.actions.storeTheCredentialToStart(o.machines.current, starting: starting, formStillOn: () => true);
 
-      expect(o.window.asked.single, contains("sh -c porelo vault put an-agent --type oauth"));
+      expect(o.window.asked.single, contains("sh -c porelo vault put other-provider --type oauth"));
       expect(starting.askedAgain, 1);
     });
 

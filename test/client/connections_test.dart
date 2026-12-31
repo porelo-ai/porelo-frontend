@@ -96,9 +96,8 @@ void main() {
     () async {
       final client = await connect();
 
-      final record = (await client.credentials()).records.single;
+      final record = (await client.credentials()).records.singleWhere((each) => each.id == 'key-github-com');
 
-      expect(record.id, 'key-github-com');
       expect(record.instance, github);
       expect((record.holder.kind, record.kind, record.source), ('PERSON', 'ssh-key', 'VAULT'));
       expect((record.account?.login, record.account?.id, record.confirmed), ('somebody', '1', true));
@@ -132,6 +131,8 @@ void main() {
 
   test('an id that is no id and an adapter the machine lacks are refused in its words, nothing recorded', () async {
     final client = await connect();
+    Future<List<String>> held() async => [for (final each in (await client.credentials()).records) each.id];
+    final before = await held();
 
     final bad = await client.credentialDeclare(id: 'Bad.Id', instance: github, kind: 'token', source: 'FILE');
     final unknown = await client.credentialDeclare(
@@ -143,7 +144,7 @@ void main() {
 
     expect((bad.outcome, bad.recorded), ('ID_INVALID', false));
     expect((unknown.outcome, unknown.recorded), ('ADAPTER_UNKNOWN', false));
-    expect((await client.credentials()).records, hasLength(1));
+    expect(await held(), before);
   });
 
   test('forgetting sends the id and says what still holds the value', () async {

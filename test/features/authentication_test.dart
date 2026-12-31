@@ -48,8 +48,8 @@ void main() {
       await bddSetUp(tester);
       await iShowWhatThisMachineCanAuthenticateAgainst(tester);
       await iOpenTheProvider(tester, 'Another Provider');
-      await itSays(tester, 'an-agent');
-      await theCommandToStoreOneIs(tester, 'porelo vault put an-agent --type oauth');
+      await itSays(tester, 'other-provider');
+      await theCommandToStoreOneIs(tester, 'porelo vault put other-provider --type oauth');
     });
     testWidgets('''nothing here asks for a secret, and it says where one is typed instead''', (tester) async {
       await bddSetUp(tester);

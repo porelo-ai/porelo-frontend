@@ -351,10 +351,8 @@ class Provider {
 
   /// The name a credential for this provider is stored under.
   ///
-  /// **Never recomputed here.** It is usually the provider's own name, but a vault written before
-  /// credentials were keyed by provider answers under the *agent's* name and that key stays in
-  /// use. Intersecting providers with stored names would report a credential missing from
-  /// precisely the vault that has one, because the fallback key is invisible from outside.
+  /// The provider's own name, never an agent's, as the machine says it. The vault keeps the credential as a record that
+  /// names the provider, so no plain entry of this name has to be there.
   final String credentialName;
 
   /// The exact line to run at the machine to store one. **Rendered verbatim.**

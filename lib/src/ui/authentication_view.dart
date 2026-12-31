@@ -274,10 +274,7 @@ class _ProviderRow extends StatelessWidget {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
-        // **Never recomputed here.** It is usually the provider's own name, but a vault written
-        // before credentials were keyed by provider answers under the *agent's* name and that key
-        // stays in use — so a client intersecting two lists would report a credential missing from
-        // precisely the vault that has one.
+        // As the machine says it, never worked out from what its vault lists.
         if (provider.credentialName.isNotEmpty) _Field(name: 'Stored under', value: provider.credentialName),
         if (readable && provider.credentialType.isNotEmpty) _Field(name: 'Kind', value: provider.credentialType),
         if (provider.storeCommand.isNotEmpty) ...<Widget>[

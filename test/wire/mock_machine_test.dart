@@ -295,13 +295,19 @@ void main() {
   test('its vault, its credentials and its keyslots', () async {
     await stand();
     final vault = VaultClient(transport);
-    expect((await vault.credentials(const CredentialsRequest())).records, hasLength(1));
+    final kept = await vault.credentials(const CredentialsRequest());
+    expect(kept.records.map((each) => each.id), ['key-github-com', 'a-provider-api-key']);
+    expect(kept.credentials, isEmpty, reason: "a provider's key is a record, never a plain entry too");
     expect((await vault.sshKeys(const SshKeysRequest())).keys, hasLength(4));
     expect((await vault.importCredential(const ImportCredentialRequest())).outcome, 'IMPORTED');
     expect((await vault.importableCredentials(const ImportableCredentialsRequest())).rows, hasLength(1));
     expect((await vault.credentialReceiver(const CredentialReceiverRequest())).outcome, 'READY');
-    expect((await vault.sealCredential(const SealCredentialRequest(key: '', name: 'a-provider'))).outcome, 'SEALED');
-    expect((await vault.sealCredential(const SealCredentialRequest(key: '', name: 'a'))).outcome, 'NO_SUCH_ENTRY');
+    final sealed = await vault.sealCredential(const SealCredentialRequest(key: '', name: 'a-provider'));
+    expect((sealed.outcome, sealed.name, sealed.kind), ('SEALED', 'a-provider', 'api-key'));
+    // Neither another name nor the record's own id finds it.
+    for (final name in ['a', 'a-provider-api-key', 'key-github-com']) {
+      expect((await vault.sealCredential(SealCredentialRequest(key: '', name: name))).outcome, 'NO_SUCH_ENTRY');
+    }
 
     const holder = CredentialHolder(kind: 'PROJECT');
     final declared = await vault.credentialDeclare(

@@ -352,26 +352,42 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
     );
   }
 
-  /// Holds [name] of [kind] in its vault, and every provider that keeps its credential under [name] reads as
-  /// authenticated, as a daemon reads a provider from what its vault holds.
+  /// Holds [name] of [kind] in its vault, as a daemon does: a provider's credential as the record of its kind, any other
+  /// as a plain entry. Every provider that keeps its credential under [name] reads as authenticated from then on.
   void holds(String name, String kind) {
     final store = theStoreIs;
+    final provider = theProvidersItHas.providers.where((each) => each.name == name).firstOrNull;
     theStoreIs = VaultState(
       vault: store.vault,
       exists: true,
       credentials: <Credential>[
         for (final entry in store.credentials)
-          if (entry.name != name) entry,
-        Credential(name: name, type: kind, characters: 40),
+          if (provider != null || entry.name != name) entry,
+        if (provider == null) Credential(name: name, type: kind, characters: 40),
       ],
       readable: store.readable,
       records: store.records,
     );
+    if (provider != null) {
+      theRecords = <CredentialRecord>[
+        for (final each in theRecords)
+          if (each.id != '$name-$kind') each,
+        CredentialRecord(
+          id: '$name-$kind',
+          instance: CredentialInstance(adapter: name, address: 'https://${provider.upstream}/'),
+          holder: CredentialHolder.person,
+          kind: kind,
+          source: 'VAULT',
+          protected: true,
+          present: true,
+        ),
+      ];
+    }
     final providers = theProvidersItHas;
     theProvidersItHas = Providers(
       providers: <Provider>[
         for (final each in providers.providers)
-          each.credentialName == name
+          each.name == name
               ? Provider(
                   name: each.name,
                   label: each.label,
@@ -388,8 +404,19 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
     );
   }
 
-  /// The kind its vault holds [name] as, null when it holds no such entry.
-  String? kindOf(String name) => theStoreIs.credentials.where((entry) => entry.name == name).firstOrNull?.type;
+  /// The kinds its vault holds [name] as: of a provider the kinds of its records, of any other name its plain entry's.
+  List<String> kindsOf(String name) => theProvidersItHas.providers.any((each) => each.name == name)
+      ? <String>[
+          for (final each in theRecords)
+            if (each.instance.adapter == name && each.source == 'VAULT') each.kind,
+        ]
+      : <String>[
+          for (final entry in theStoreIs.credentials)
+            if (entry.name == name) entry.type,
+        ];
+
+  /// The kind its vault holds [name] as, null when it holds none.
+  String? kindOf(String name) => kindsOf(name).firstOrNull;
 
   /// The models each provider offers the machine, by provider; one not named offers none it can list.
   Map<String, List<OfferedModel>> theModelsItOffers = const <String, List<OfferedModel>>{};
@@ -2654,8 +2681,7 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
         credentialName: 'a-provider',
         storeCommand: 'porelo vault put a-provider',
       ),
-      // Not authenticated, and stored under the *agent's* name rather than its own — the fallback
-      // key a client could never have worked out.
+      // Not authenticated: its vault keeps nothing for it.
       Provider(
         name: 'other-provider',
         label: 'Another Provider',
@@ -2663,8 +2689,8 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
         dialects: <String>['api-key', 'oauth'],
         authenticated: false,
         credentialType: '',
-        credentialName: 'an-agent',
-        storeCommand: 'porelo vault put an-agent --type oauth',
+        credentialName: 'other-provider',
+        storeCommand: 'porelo vault put other-provider --type oauth',
       ),
     ],
     readable: true,
@@ -2707,8 +2733,7 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
     }
     if (held == null) return refused('NOTHING_TO_IMPORT');
     if (!held.isApiKey) return refused('SIGN_IN_INSTEAD', "Sign in with 'porelo vault login $named'.");
-    final stored = theProvidersItHas.providers.where((each) => each.name == held!.provider).firstOrNull;
-    final name = stored?.credentialName ?? held.provider;
+    final name = held.provider;
     holds(name, held.kind);
     // Stored, the machine reads the agent signed in from then on.
     if (signInOf.containsKey(named)) signInOf[named!] = AgentSignIn(agent: named, state: 'SIGNED_IN');

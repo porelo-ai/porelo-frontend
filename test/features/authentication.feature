@@ -21,14 +21,12 @@ Feature: Which providers a machine is authenticated against
         Then it says {'a-provider · authenticated'}
         And it says {'other-provider · not authenticated'}
 
-    # The key is usually the provider's own name — but a vault written before credentials were keyed
-    # by provider answers under the AGENT's name, and that key stays in use. Intersecting two lists
-    # here would report a credential missing from precisely the vault that has one.
+    # Harm: a person is told a command that stores the credential as another kind than the provider takes.
     Scenario: where a credential belongs is taken from the machine, never worked out here
         When I show what this machine can authenticate against
         And I open the provider {'Another Provider'}
-        Then it says {'an-agent'}
-        And the command to store one is {'porelo vault put an-agent --type oauth'}
+        Then it says {'other-provider'}
+        And the command to store one is {'porelo vault put other-provider --type oauth'}
 
     Scenario: nothing here asks for a secret, and it says where one is typed instead
         When I show what this machine can authenticate against

@@ -4,6 +4,8 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
+import 'package:porelo_frontend/src/app/credential_carry.dart';
+import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_mock/mock_daemon.dart';
 
 /// The four calls that carry a credential from this computer to a host, held to the parameters and fields of the
@@ -90,6 +92,57 @@ void main() {
         <String, dynamic>{'sealed': 'c2VhbGVk', 'name': 'an-agent', 'kind': 'oauth', 'replace': true},
       ],
     });
+  });
+
+  // Harm: the daemon does not find the key the dialog offers, since it finds a provider's record by the provider's name
+  // alone.
+  test("a provider's key the vault lists as a record is sealed by the provider's name and nothing else", () async {
+    daemon.method(
+      'Credentials',
+      (_) => <String, dynamic>{
+        'vault': '/home/somebody/.local/share/porelo/vault.bin',
+        'exists': true,
+        'readable': true,
+        'credentials': <Map<String, dynamic>>[],
+        'records': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'other-provider-api-key',
+            'instance': <String, dynamic>{'adapter': 'other-provider', 'address': 'https://api.other.test/'},
+            'holder': <String, dynamic>{'kind': 'PERSON'},
+            'kind': 'api-key',
+            'parameters': <String, dynamic>{},
+            'carried': <String>[],
+            'source': 'VAULT',
+            'protected': true,
+            'present': true,
+            'confirmed': false,
+          },
+        ],
+      },
+    );
+    final backend = PoreloBackend(Backend(socketPath: daemon.socketPath, label: 'mock'));
+    await backend.open();
+    final offers = offersFor(
+      const Provider(
+        name: 'other-provider',
+        label: 'Another Provider',
+        upstream: 'api.other.test',
+        dialects: <String>[],
+        authenticated: false,
+        credentialType: '',
+        credentialName: 'other-provider',
+        storeCommand: '',
+      ),
+      hostName: 'host-1',
+      vault: await backend.credentials(),
+      agents: const <Agent>[],
+      held: const <ImportableCredential>[],
+      hostAgents: const <Agent>[],
+    );
+    await carry(here: backend, host: backend, source: offers.sources.single, provider: 'other-provider');
+    expect(asked['SealCredential'], <Map<String, dynamic>>[
+      <String, dynamic>{'key': 'a2V5', 'name': 'other-provider'},
+    ]);
   });
 
   // Harm: a reply field read under another name comes back empty, so a refusal reads as nothing said, a host's key

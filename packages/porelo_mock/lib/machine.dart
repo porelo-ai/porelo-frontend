@@ -1120,18 +1120,14 @@ class MockMachine {
     return LabelAnswer(outcome: caption.isEmpty ? 'CLEARED' : 'LABELLED', label: caption);
   }
 
-  /// Whether the store is open. Shutting it really does shut it, and the listing goes with it —
-  /// a stand-in that answered *shut* and went on listing names would hide the one distinction
-  /// this screen exists to draw.
+  /// Whether the store is open. Shutting it really does shut it: nothing is sealed or stored until it is opened again.
   bool _open = true;
 
   CredentialsAnswer get _credentials => CredentialsAnswer(
     vault: '/home/somebody/.local/share/porelo/vault.bin',
     exists: true,
-    // Names, kinds and lengths. **Never a value.**
-    credentials: _open || situation == 'vault-locked'
-        ? const [Credential(name: 'a-provider', type: 'api-key', characters: 108, settings: {}, noExpiry: false)]
-        : const [],
+    // Plain entries alone, and it has none: a provider's key is a record.
+    credentials: const [],
     // An unlocked store holding nothing answers true; only a shut one answers false.
     readable: _open && situation != 'vault-locked',
     // Read with the store shut too: the list holds no secret.
@@ -1195,6 +1191,18 @@ class MockMachine {
       protected: true,
       present: true,
       confirmed: true,
+    ),
+    'a-provider-api-key': const CredentialRecord(
+      id: 'a-provider-api-key',
+      instance: CredentialInstance(adapter: 'a-provider', address: 'https://api.anthropic.com/'),
+      holder: CredentialHolder(kind: 'PERSON'),
+      kind: 'api-key',
+      parameters: {},
+      carried: [],
+      source: 'VAULT',
+      protected: true,
+      present: true,
+      confirmed: false,
     ),
   };
 
@@ -1964,8 +1972,7 @@ class MockMachine {
         credentialName: 'a-provider',
         storeCommand: 'porelo vault put a-provider',
       ),
-      // Stored under the *agent's* name, which is the fallback a client could never work out
-      // by intersecting two lists.
+      // Not authenticated: its vault keeps nothing for it.
       Provider(
         name: 'other-provider',
         label: 'Another Provider',
@@ -1973,8 +1980,8 @@ class MockMachine {
         dialects: ['oauth'],
         authenticated: false,
         credentialType: '',
-        credentialName: 'an-agent',
-        storeCommand: 'porelo vault put an-agent --type oauth',
+        credentialName: 'other-provider',
+        storeCommand: 'porelo vault put other-provider --type oauth',
       ),
     ],
     readable: true,
@@ -1989,12 +1996,14 @@ class MockMachine {
     SealCredentialAnswer said(String outcome, {String sealed = '', String name = '', String kind = ''}) =>
         SealCredentialAnswer(outcome: outcome, sealed: sealed, name: name, kind: kind, detail: '');
     if (asked.name case final name?) {
-      final vault = _credentials;
-      if (!vault.readable) return said('VAULT_LOCKED');
-      final entry = vault.credentials.where((each) => each.name == name).firstOrNull;
-      if (entry == null) return said('NO_SUCH_ENTRY');
-      if (const {'oauth', 'access-token'}.contains(entry.type)) return said('SIGN_IN_INSTEAD', name: name);
-      return said('SEALED', sealed: 'bW9jaw==', name: name, kind: entry.type);
+      if (!_credentials.readable) return said('VAULT_LOCKED');
+      // By the provider's name alone, never by the record's id; there is no plain entry to find.
+      final record = _providers.providers.any((each) => each.name == name)
+          ? _records.values.where((each) => each.instance.adapter == name && each.source == 'VAULT').firstOrNull
+          : null;
+      if (record == null) return said('NO_SUCH_ENTRY');
+      if (const {'oauth', 'access-token'}.contains(record.kind)) return said('SIGN_IN_INSTEAD', name: name);
+      return said('SEALED', sealed: 'bW9jaw==', name: name, kind: record.kind);
     }
     const held = _theKeyItsAgentHolds;
     if ((asked.agent ?? held.agent) != held.agent || (asked.provider ?? held.provider) != held.provider) {

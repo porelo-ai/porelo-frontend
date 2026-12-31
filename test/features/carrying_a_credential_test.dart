@@ -22,6 +22,7 @@ import './step/this_computer_sealed_what_holds_for.dart';
 import './step/the_agent_here_now_holds_only_for.dart';
 import './step/it_does_not_say.dart';
 import './step/the_host_already_holds_of_kind.dart';
+import './step/the_hosts_api_key_for_is.dart';
 
 void main() {
   group('''Carrying a credential from this computer to a host''', () {
@@ -33,20 +34,32 @@ void main() {
       await iShowWhatThisMachineCanAuthenticateAgainst(tester);
     }
 
-    testWidgets('''an entry of the vault here is carried, and the host reads its provider as authenticated''', (
-      tester,
-    ) async {
+    testWidgets(
+      '''the API key the vault here keeps for a provider is carried, and the host reads its provider as authenticated''',
+      (tester) async {
+        await bddSetUp(tester);
+        await theVaultHereHoldsOfKind(tester, 'other-provider', 'api-key');
+        await itSays(tester, 'other-provider · not authenticated');
+        await iOpenTheProvider(tester, 'Another Provider');
+        await iImportFromThisComputer(tester, 'other-provider');
+        await iPickToCarry(tester, 'vault other-provider-api-key');
+        await iPress(tester, 'Carry to elsewhere');
+        await theCarrySays(tester, 'Carried: the host holds it as other-provider');
+        await theHostHoldsOfKind(tester, 'other-provider', 'api-key');
+        await iPress(tester, 'Close');
+        await itSays(tester, 'other-provider · authenticated');
+      },
+    );
+    testWidgets('''the API key is carried also where the vault here keeps a subscription beside it''', (tester) async {
       await bddSetUp(tester);
-      await theVaultHereHoldsOfKind(tester, 'an-agent', 'api-key');
-      await itSays(tester, 'other-provider · not authenticated');
+      await theVaultHereHoldsOfKind(tester, 'other-provider', 'oauth');
+      await theVaultHereHoldsOfKind(tester, 'other-provider', 'api-key');
       await iOpenTheProvider(tester, 'Another Provider');
       await iImportFromThisComputer(tester, 'other-provider');
-      await iPickToCarry(tester, 'vault an-agent');
+      await iPickToCarry(tester, 'vault other-provider-api-key');
       await iPress(tester, 'Carry to elsewhere');
-      await theCarrySays(tester, 'Carried: the host holds it as an-agent');
-      await theHostHoldsOfKind(tester, 'an-agent', 'api-key');
-      await iPress(tester, 'Close');
-      await itSays(tester, 'other-provider · authenticated');
+      await theCarrySays(tester, 'Carried: the host holds it as other-provider');
+      await theHostHoldsOfKind(tester, 'other-provider', 'api-key');
     });
     testWidgets('''the API key an agent here holds is carried, and the host reads its provider as authenticated''', (
       tester,
@@ -58,9 +71,9 @@ void main() {
       await iImportFromThisComputer(tester, 'other-provider');
       await iPickToCarry(tester, 'agent an-agent');
       await iPress(tester, 'Carry to elsewhere');
-      await theCarrySays(tester, 'Carried: the host holds it as an-agent');
+      await theCarrySays(tester, 'Carried: the host holds it as other-provider');
       await thisComputerSealedWhatHoldsFor(tester, 'an-agent', 'other-provider');
-      await theHostHoldsOfKind(tester, 'an-agent', 'api-key');
+      await theHostHoldsOfKind(tester, 'other-provider', 'api-key');
       await iPress(tester, 'Close');
       await itSays(tester, 'other-provider · authenticated');
     });
@@ -82,17 +95,17 @@ void main() {
     );
     testWidgets('''what the host already holds is kept until replacing it is asked for''', (tester) async {
       await bddSetUp(tester);
-      await theHostAlreadyHoldsOfKind(tester, 'an-agent', 'oauth');
-      await theVaultHereHoldsOfKind(tester, 'an-agent', 'api-key');
+      await theHostAlreadyHoldsOfKind(tester, 'other-provider', 'api-key');
+      await theVaultHereHoldsOfKind(tester, 'other-provider', 'api-key');
       await iOpenTheProvider(tester, 'Another Provider');
       await iImportFromThisComputer(tester, 'other-provider');
-      await iPickToCarry(tester, 'vault an-agent');
+      await iPickToCarry(tester, 'vault other-provider-api-key');
       await iPress(tester, 'Carry to elsewhere');
-      await theCarrySays(tester, 'The host already holds an-agent and kept it');
-      await theHostHoldsOfKind(tester, 'an-agent', 'oauth');
+      await theCarrySays(tester, 'The host already holds other-provider and kept it');
+      await theHostsApiKeyForIs(tester, 'other-provider', 'its own');
       await iPress(tester, 'Replace it on the host');
-      await theCarrySays(tester, 'Carried: the host holds it as an-agent');
-      await theHostHoldsOfKind(tester, 'an-agent', 'api-key');
+      await theCarrySays(tester, 'Carried: the host holds it as other-provider');
+      await theHostsApiKeyForIs(tester, 'other-provider', 'the one carried');
     });
   });
 }

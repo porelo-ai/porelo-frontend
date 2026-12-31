@@ -64,16 +64,30 @@ const _provider = Provider(
   storeCommand: '',
 );
 
-VaultState _vault(List<Credential> credentials) => VaultState(
-  vault: 'vault',
-  exists: true,
-  readable: true,
-  credentials: credentials,
-  records: const <CredentialRecord>[],
+VaultState _vault(List<Credential> credentials, {List<CredentialRecord> records = const <CredentialRecord>[]}) =>
+    VaultState(vault: 'vault', exists: true, readable: true, credentials: credentials, records: records);
+
+/// A record of [kind] as porelo keeps the person's own for a provider, but for what is given.
+CredentialRecord _record(
+  String kind, {
+  String adapter = 'anthropic',
+  CredentialHolder holder = CredentialHolder.person,
+  CredentialException? exception,
+  String source = 'VAULT',
+  bool present = true,
+}) => CredentialRecord(
+  id: '$adapter-$kind',
+  instance: CredentialInstance(adapter: adapter, address: 'https://api.$adapter.com/'),
+  exception: exception,
+  holder: holder,
+  kind: kind,
+  source: source,
+  protected: source == 'VAULT',
+  present: present,
 );
 
-/// An installed agent, signed in to [signedInTo] by its own files where that is given.
-Agent _agent(String name, {String label = '', String signedInTo = '', bool canLogIn = true}) => Agent(
+/// An installed agent, signed in to [signedInTo] where that is given: by its own files, or by what [foundVia] names.
+Agent _agent(String name, {String label = '', String signedInTo = '', String? foundVia, bool canLogIn = true}) => Agent(
   name: name,
   label: label,
   binary: name,
@@ -83,6 +97,7 @@ Agent _agent(String name, {String label = '', String signedInTo = '', bool canLo
   canLogIn: canLogIn,
   found: signedInTo.isEmpty ? 'NOT_SIGNED_IN' : 'SIGNED_IN',
   foundProvider: signedInTo,
+  foundVia: foundVia,
 );
 
 CarryOffers _offers({
@@ -211,6 +226,112 @@ void main() {
       expect(offers.sources.single.whyNot, contains('stays on this computer'));
       expect(offers.staying, <String>['Claude Code']);
       expect(offers.signIns.map((each) => (each.agent, each.installed)), <(String, bool?)>[('claude', true)]);
+    }
+  });
+
+  // Harm: a person is told that there is no key, and types it again; or the key is asked for by a name porelo does not
+  // find it by.
+  test("a provider's API key the vault keeps as a record is offered once, by the provider's name", () async {
+    const plain = Credential(name: 'anthropic', type: 'api-key', characters: 51);
+    for (final credentials in <List<Credential>>[
+      <Credential>[],
+      <Credential>[plain],
+    ]) {
+      final offers = _offers(vault: _vault(credentials, records: <CredentialRecord>[_record('api-key')]));
+      final source = offers.sources.single;
+      expect((source.label, source.facts, source.whyNot), ('anthropic', 'api-key', null));
+      calls.clear();
+      await carry(here: here, host: host, source: source, provider: 'anthropic');
+      expect(calls[1], startsWith('here seal to key'));
+      expect(calls[1], endsWith('name=anthropic agent=null provider=null'));
+      host.receives = <String>['STORED'];
+    }
+  });
+
+  const stays = 'A subscription sign-in stays on this computer, since a copy could not be renewed.';
+
+  // Harm: a person who signed in here is told that there is nothing, and does not learn that signing in on the host is
+  // the way; or a sign-in that ends by itself reaches a host.
+  test("a provider's subscription the vault keeps is listed gray, with the sign-in on the host", () {
+    final claude = _agent('claude', label: 'Claude Code', signedInTo: 'anthropic', foundVia: 'vault');
+    for (final kind in <String>['oauth', 'access-token']) {
+      for (final beside in <CredentialRecord>[_record('api-key'), _record('api-key', adapter: 'openai')]) {
+        final offers = _offers(
+          vault: _vault(const <Credential>[], records: <CredentialRecord>[_record(kind), beside]),
+          agents: <Agent>[claude],
+          hostAgents: <Agent>[_agent('claude')],
+        );
+        final keyToo = beside.instance.adapter == 'anthropic';
+        expect(offers.sources.map((each) => each.whyNot), <String?>[
+          if (keyToo) null,
+          '$stays Sign in on host-1 instead.',
+        ], reason: kind);
+        expect(offers.sources.map((each) => each.id).toSet(), hasLength(offers.sources.length));
+        expect(offers.signIns.map((each) => (each.agentLabel, each.installed)), <(String, bool?)>[
+          ('Claude Code', true),
+        ]);
+      }
+    }
+  });
+
+  // Harm: a person is sent to a sign-in on the host the dialog has no way to.
+  test('a subscription no agent here uses, or can sign in for, names no sign-in on the host', () {
+    for (final agents in <List<Agent>>[
+      <Agent>[],
+      <Agent>[_agent('claude')],
+      <Agent>[_agent('claude', signedInTo: 'openai', foundVia: 'vault')],
+      <Agent>[_agent('claude', signedInTo: 'anthropic', foundVia: 'vault', canLogIn: false)],
+    ]) {
+      final offers = _offers(
+        vault: _vault(const <Credential>[], records: <CredentialRecord>[_record('oauth')]),
+        agents: agents,
+        hostAgents: <Agent>[_agent('claude')],
+      );
+      expect(offers.sources.single.whyNot, stays);
+      expect(offers.signIns, isEmpty);
+    }
+  });
+
+  // Harm: a host whose agents were not read, or that lacks this one, reads as one where no sign-in is possible.
+  test('a host that lacks the agent, or was not read, is still where to sign in', () {
+    for (final (hostAgents, installed) in <(List<Agent>?, bool?)>[(<Agent>[], false), (null, null)]) {
+      final offers = _offers(
+        vault: _vault(const <Credential>[], records: <CredentialRecord>[_record('oauth')]),
+        agents: <Agent>[_agent('claude', signedInTo: 'anthropic', foundVia: 'vault')],
+        hostAgents: hostAgents,
+      );
+      expect(offers.sources.single.whyNot, '$stays Sign in on host-1 instead.');
+      expect(offers.signIns.single.installed, installed);
+    }
+  });
+
+  // Harm: a key goes to a host it was not meant for.
+  test("a record that is not the person's own for this provider, whole and in the vault, is not offered", () {
+    for (final kind in <String>['api-key', 'oauth']) {
+      for (final (what, record) in <(String, CredentialRecord)>[
+        ("another provider's", _record(kind, adapter: 'openai')),
+        ("a forge's", _record('token', adapter: 'github')),
+        (
+          "a task's",
+          _record(
+            kind,
+            holder: const CredentialHolder(kind: 'TASK', identity: 'work'),
+          ),
+        ),
+        (
+          "a project's",
+          _record(
+            kind,
+            holder: const CredentialHolder(kind: 'PROJECT', identity: 'app'),
+          ),
+        ),
+        ('for one service alone', _record(kind, exception: const CredentialException(service: 'models'))),
+        ('in a file', _record(kind, source: 'FILE')),
+        ('without its value', _record(kind, present: false)),
+      ]) {
+        final offers = _offers(vault: _vault(const <Credential>[], records: <CredentialRecord>[record]));
+        expect(offers.sources, isEmpty, reason: '$kind, $what');
+      }
     }
   });
 

@@ -131,7 +131,7 @@ void main() {
     expect(window.tools.runs, 1);
     expect(window.backend.imports, [(agent: 'other-agent', provider: 'other-provider')]);
     // The name the machine keeps that provider's credential under.
-    expect(window.tools.authentication.imported?.name, 'an-agent');
+    expect(window.tools.authentication.imported?.name, 'other-provider');
     expect(window.tools.authentication.importedFor, 'other-provider');
     expect(window.revealed, isEmpty);
     expect(window.queued, hasLength(1));

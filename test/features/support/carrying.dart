@@ -65,6 +65,9 @@ class CarryingFakeBackend extends FakeBackend implements CarryingBackend {
     return identitiesKept.keys.toList()..sort();
   }
 
+  /// The ids of the records it keeps as they came from another machine, and not as its own.
+  final Set<String> brought = <String>{};
+
   /// Every receipt asked of it, by name and whether it replaces, in order.
   final List<({String name, bool replace})> receiptsAsked = <({String name, bool replace})>[];
 
@@ -95,20 +98,21 @@ class CarryingFakeBackend extends FakeBackend implements CarryingBackend {
     final String kind;
     if (name != null) {
       if (!theStoreIs.readable) return refused('VAULT_LOCKED');
-      final entry = theStoreIs.credentials.where((each) => each.name == name).firstOrNull;
-      if (entry == null) return refused('NO_SUCH_ENTRY');
-      if (const <String>{'oauth', 'access-token'}.contains(entry.type)) {
+      // A provider's credential is found by the provider's name alone, never by its record's id.
+      final kinds = kindsOf(name);
+      if (kinds.isEmpty) return refused('NO_SUCH_ENTRY');
+      // An API key goes before a sign-in kept beside it.
+      if (!kinds.contains('api-key')) {
         return refused('SIGN_IN_INSTEAD', named: name, detail: signIn);
       }
-      (sealedName, kind) = (entry.name, entry.type);
+      (sealedName, kind) = (name, 'api-key');
     } else {
       if (!theAgentsItHas.any((each) => each.name == agent)) return refused('NO_SUCH_AGENT');
       final held = theSignInsItsAgentsHold.where((each) => each.agent == agent && each.provider == provider);
       if (held.isEmpty) return refused('NOTHING_TO_IMPORT');
       if (!held.first.isApiKey) return refused('SIGN_IN_INSTEAD', detail: signIn);
-      // Under the name an import here would store it under: the provider's own key, as this machine names it.
-      final stored = theProvidersItHas.providers.where((each) => each.name == provider).firstOrNull;
-      (sealedName, kind) = (stored?.credentialName ?? provider!, held.first.kind);
+      // Under the provider's name, by which the host keeps it as that provider's record.
+      (sealedName, kind) = (provider!, held.first.kind);
     }
     final sealed = base64.encode(
       utf8.encode(jsonEncode(<String, String>{'to': key, 'name': sealedName, 'kind': kind})),
@@ -131,8 +135,12 @@ class CarryingFakeBackend extends FakeBackend implements CarryingBackend {
       return const ReceivedCredential(outcome: 'REFUSED', detail: '');
     }
     if (!theStoreIs.readable) return const ReceivedCredential(outcome: 'VAULT_LOCKED', detail: '');
-    if (kindOf(name) != null && !replace) return const ReceivedCredential(outcome: 'EXISTS', detail: '');
+    final isAProvider = theProvidersItHas.providers.any((each) => each.name == name);
+    // A provider keeps one record of each kind; a plain entry is one under its name, whatever its kind.
+    final kept = isAProvider ? kindsOf(name).contains(kind) : kindsOf(name).isNotEmpty;
+    if (kept && !replace) return const ReceivedCredential(outcome: 'EXISTS', detail: '');
     holds(name, kind);
+    brought.add('$name-$kind');
     return const ReceivedCredential(outcome: 'STORED', detail: '');
   }
 

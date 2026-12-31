@@ -40,25 +40,29 @@ class HostSignIn {
   final bool? installed;
 }
 
-/// An entry of this computer's porelo vault.
+/// A credential of this computer's porelo vault: a plain entry, or the record of a provider's.
 class VaultEntrySource extends CarrySource {
   /// Constructor taking the entry's name and type.
   const VaultEntrySource({
     required this.name,
     required this.type,
     required this.characters,
+    this.record = '',
     super.whyNot,
     super.instead,
   });
 
-  /// Its name in the vault, which is also what it goes under on the host.
+  /// The name it is sealed by, which is also what it goes under on the host: a plain entry's own, or the provider's.
   final String name;
 
   /// Its type, empty when it has none.
   final String type;
 
-  /// How long it is: how somebody tells two apart without the value.
+  /// How long it is: how somebody tells two apart without the value. 0 where the vault does not say.
   final int characters;
+
+  /// The id of its record, which tells a provider's key from its subscription; empty for a plain entry.
+  final String record;
 
   @override
   String get label => name;
@@ -67,7 +71,7 @@ class VaultEntrySource extends CarrySource {
   String get facts => <String>[if (type.isNotEmpty) type, if (characters > 0) '$characters characters'].join(' · ');
 
   @override
-  String get id => 'vault $name';
+  String get id => 'vault ${record.isEmpty ? name : record}';
 }
 
 /// The API key a local agent holds, read from its files as the local import reads them.
@@ -144,7 +148,8 @@ class CarryOutcome {
 /// What of this computer's vault and local agents can go to the host [hostName] for [provider]: **API keys alone**. A
 /// copied subscription sign-in could not be renewed, so it stays here, and an agent signs in on the host instead.
 ///
-/// Vault entries of the provider's own name or type are listed; others are not this provider's. An agent is offered
+/// The vault keeps a provider's credentials as records, one for each kind; only where it has none, plain entries of the
+/// provider's own name or type are listed; others are not this provider's. An agent is offered
 /// where porelo lists it holding an API key for the provider ([held], from `ImportableCredentials`); where that list
 /// was not read, null, nothing is said of any agent. [hostAgents] are the agents installed on the host, null where they
 /// were not read.
@@ -178,10 +183,26 @@ CarryOffers offersFor(
   final byTheVault = signInsOf(
     agents.where((each) => each.signedInThroughTheVault && each.foundProvider == provider.name),
   );
+  final records = vault?.records.where((each) => _isKeptFor(provider, each)).toList() ?? const <CredentialRecord>[];
   final entries = <VaultEntrySource>[
     // A shut or unread vault lists nothing, which is not the same as holding nothing: its place stays, greyed.
     if (vaultShut != null)
       VaultEntrySource(name: provider.credentialName, type: provider.credentialType, characters: 0, whyNot: vaultShut)
+    else if (records.isNotEmpty)
+      for (final record in <CredentialRecord?>[
+        records.where((each) => each.kind == _apiKey).firstOrNull,
+        records.where((each) => _isASubscription(each.kind)).firstOrNull,
+      ].nonNulls)
+        VaultEntrySource(
+          // The daemon finds a provider's record by the provider's name alone.
+          name: provider.name,
+          type: record.kind,
+          // A record says no length.
+          characters: 0,
+          record: record.id,
+          whyNot: _whyItStays(record.kind, hostName, signInThere: byTheVault.isNotEmpty),
+          instead: byTheVault,
+        )
     else
       for (final entry in vault!.credentials)
         if (entry.name == provider.credentialName ||
@@ -190,7 +211,11 @@ CarryOffers offersFor(
             name: entry.name,
             type: entry.type,
             characters: entry.characters,
-            whyNot: _whyItStays(entry.type, hostName),
+            whyNot: _whyItStays(
+              entry.type,
+              hostName,
+              signInThere: entry.name == provider.credentialName && byTheVault.isNotEmpty,
+            ),
             instead: entry.name == provider.credentialName ? byTheVault : const <HostSignIn>[],
           ),
   ];
@@ -220,15 +245,30 @@ CarryOffers offersFor(
 List<HostSignIn> signInsOnce(List<HostSignIn> signIns) =>
     <String, HostSignIn>{for (final each in signIns.reversed) each.agent: each}.values.toList().reversed.toList();
 
+/// Whether [record] is the person's own credential for [provider], an API key or a subscription, for all its services
+/// and with its value in the vault.
+bool _isKeptFor(Provider provider, CredentialRecord record) =>
+    record.instance.adapter == provider.name &&
+    (record.kind == _apiKey || _isASubscription(record.kind)) &&
+    record.holder.kind == CredentialHolder.person.kind &&
+    record.exception == null &&
+    record.source == 'VAULT' &&
+    record.present;
+
+/// The kind an API key is kept as.
+const _apiKey = 'api-key';
+
 /// The kinds a provider's subscription sign-in is kept as: one that is renewed, and one that is not.
 bool _isASubscription(String type) => type == 'oauth' || type == 'access-token';
 
-/// Why a vault entry of [type] stays on this computer, or null where it is an API key.
-String? _whyItStays(String type, String hostName) => switch (type) {
-  'api-key' => null,
+/// Why a vault entry of [type] stays on this computer, or null where it is an API key. [signInThere] says whether the
+/// dialog knows an agent that can sign in on the host in place of a subscription.
+String? _whyItStays(String type, String hostName, {required bool signInThere}) => switch (type) {
+  _apiKey => null,
   '' => 'Only an API key can go to a host, and the vault does not say what this is.',
   _ when _isASubscription(type) =>
-    'A subscription sign-in stays on this computer, since a copy could not be renewed. Sign in on $hostName instead.',
+    'A subscription sign-in stays on this computer, since a copy could not be renewed.'
+        '${signInThere ? ' Sign in on $hostName instead.' : ''}',
   _ => 'Only an API key can go to a host; this is kept as $type.',
 };
 
