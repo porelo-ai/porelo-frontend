@@ -167,6 +167,7 @@ void main() {
     await says(tester, [
       start(container: name, failed: true, refusal: 'SignInNeeded', parameters: const {'agent': 'an-agent'}),
     ]);
+    expect(find.textContaining('An Agent is not signed in'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey<String>('tile-start-repair $name')));
     await World.settle(tester);
     expect(find.byKey(const Key('sign-in-dialog')), findsOneWidget);

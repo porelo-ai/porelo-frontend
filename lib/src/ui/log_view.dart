@@ -91,7 +91,7 @@ class _LogViewState extends State<LogView> {
         if (widget.headed)
           PaneHeader(
             page: true,
-            title: tail.formatted ? '${tail.task} · what its agent writes' : '${tail.log} · ${tail.task}',
+            title: tail.formatted ? '${tail.shown} · what its agent writes' : '${tail.log} · ${tail.shown}',
             trailing: Row(
               children: <Widget>[
                 // Following is a switch and not a scroll position, so reading back cannot turn it

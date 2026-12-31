@@ -13,7 +13,7 @@ Future<void> showTheDefaultOf(
   required void Function(Machine machine) notWatchedYet,
 }) async => fleet == null
     ? notWatchedYet(machine)
-    : await showTheDefault(context, machine: fleet.backend, machineName: machine.name);
+    : await showTheDefault(context, machine: fleet.backend, machineName: machine.name, called: fleet.shownOf);
 
 /// Lets the person pick a repository their accounts on [machine] reach, and answers its https address.
 Future<String?> pickAnAddressAtAForge(

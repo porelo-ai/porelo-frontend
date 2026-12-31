@@ -88,18 +88,18 @@ class _ClearingDialog extends StatelessWidget {
                       child: Text(words.warnings.join('\n'), style: TextStyle(color: scheme.onErrorContainer)),
                     ),
                   for (final item in preview!.items)
-                    if (item.status == 'FOR_A_PERSON') Text('${item.what}\n${item.why}'),
+                    if (item.status == 'FOR_A_PERSON') Text('${words.whatOf(item)}\n${item.why}'),
                   for (final key in preview.keys) Text(key.title),
                   Text(words.stays, style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
                 ],
-                if (over) ...<Widget>[
+                if (clearing.clearedWords case final done? when over) ...<Widget>[
                   for (final item in cleared.items)
                     Text(
                       item.status == 'FOR_A_PERSON'
-                          ? '${item.what}\n${item.why}'
+                          ? '${done.whatOf(item)}\n${item.why}'
                           : item.status == 'REMOVED'
-                          ? 'Removed ${_kind(item.kind)} ${item.what}.'
-                          : 'Left ${_kind(item.kind)} ${item.what}${item.why.isEmpty ? '' : ': ${item.why}'}.',
+                          ? 'Removed ${_kind(item.kind)} ${done.whatOf(item)}.'
+                          : 'Left ${_kind(item.kind)} ${done.whatOf(item)}${item.why.isEmpty ? '' : ': ${item.why}'}.',
                       key: ValueKey<String>('clearing-done ${item.what}'),
                       style: item.status == 'REMOVED' ? null : TextStyle(color: scheme.error),
                     ),

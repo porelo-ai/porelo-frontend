@@ -26,8 +26,8 @@ class WorkHeld extends ChangeNotifier {
 
   int _asked = 0;
 
-  /// Asks what one task holds.
-  Future<void> look(ListsWork backend, String name) async {
+  /// Asks what the task whose container is [name] holds, called [shown] for a person.
+  Future<void> look(ListsWork backend, String name, {String? shown}) async {
     final mine = ++_asked;
     task = name;
     answer = null;
@@ -45,7 +45,7 @@ class WorkHeld extends ChangeNotifier {
       // unreadable would make a wrong argument arrive as a legitimate reading — the shape that
       // cost an afternoon on `Backups`.
       problem = refusal.name == 'NoSuchTask'
-          ? 'This machine does not know a task called $name any more.'
+          ? 'This machine does not know a task called ${shown ?? taskNameShown([name])} any more.'
           : 'Refused: ${refusal.name}.';
     } on Disconnected catch (ex) {
       if (mine != _asked) return;

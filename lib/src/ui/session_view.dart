@@ -206,7 +206,7 @@ class _SessionViewState extends State<SessionView> {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: Space.normal, vertical: Space.tight),
               child: Text(
-                '${session.task}, started ${clockTime(started.toIso8601String())}: anything its screen shows from before then '
+                '${session.shown}, started ${clockTime(started.toIso8601String())}: anything its screen shows from before then '
                 'is from an earlier start.',
                 key: const Key('session-started'),
                 style: Theme.of(context).textTheme.bodySmall,

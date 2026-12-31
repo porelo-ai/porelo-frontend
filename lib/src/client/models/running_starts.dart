@@ -1,6 +1,7 @@
 import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 
 import 'start.dart';
+import 'task_names.dart';
 
 /// One start as its machine lists it, whoever began it: from the moment it was taken until its task stands, and where it
 /// failed for as long as the machine keeps it.
@@ -110,6 +111,10 @@ class RunningStart {
 
   /// That refusal's parameters.
   final Map<String, Object?> parameters;
+
+  /// What to call its task for a person, as `Task.shown` does once it is listed: what the machine says a client shows,
+  /// else its name within the project, else its container's. **Never what a call takes.**
+  String get shown => taskNameShown([display, task, container]);
 
   /// Whether [container] or, before there is one, the project and the task's name are those of a listed task.
   bool isOf({required String name, required String project, required String task}) =>

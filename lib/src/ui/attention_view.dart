@@ -556,7 +556,7 @@ extension on _AttentionViewState {
         );
       case AttentionKind.authorization:
         final each = row.value as ({Machine machine, AuthorizationNeeded needed});
-        title = AuthorizationRow.headline(each.needed);
+        title = AuthorizationRow.headline(each.needed, attention.fleetOf(each.machine));
         state = 'Grant needed';
         icon = Icons.verified_user_outlined;
         final fleet = attention.fleetOf(each.machine);
@@ -655,11 +655,13 @@ extension on _AttentionViewState {
       case AttentionKind.tile:
         // One cause of one piece of work: the row offers what that cause asks, and nothing of the rest.
         final tile = row.value as Tile;
-        title = tile.task == null
-            ? tile.questions.firstOrNull?.task ?? tile.settled?.task ?? 'Unknown work'
-            : tile.task!.label.isEmpty
-            ? tile.task!.name
-            : tile.task!.label;
+        // By the task it is of: one started later in a container of that name is another.
+        title =
+            tile.task?.shown ??
+            switch (tile.questions.firstOrNull?.task ?? tile.settled?.task) {
+              final name? => tile.fleet.shownOf(name),
+              null => 'Unknown work',
+            };
         // A row kept only for how its question came out says that, not how its work stands.
         state = tile.settled != null && tile.questions.isEmpty
             ? TileWords._settledWords(tile.settled!)
@@ -750,7 +752,7 @@ extension on _AttentionViewState {
         primaryKey = const Key('set-aside-seen');
       case AttentionKind.ranOut:
         final each = row.value as RanOutQuestion;
-        title = '${each.task} asked to reach ${each.shown}';
+        title = '${attention.calledOn(each.machine, each.task)} asked to reach ${each.shown}';
         state = 'It ran out, and it stays blocked';
         icon = Icons.timer_off_outlined;
         primary = putAwayQuestionCommand(run: () => attention.ranOutSeen(each), unavailable: reason);
@@ -1696,7 +1698,7 @@ abstract final class TileSaid {
       // The container's name, where the heading is another: it is what every call takes.
       // Selectable where nothing else on it is: it is what somebody types into `porelo` on the machine.
       if (task != null && (!onTheRow || task.shown != task.name))
-        SelectableText(task.name, key: const Key('tile-name'), style: text.bodySmall),
+        SelectableText('Its name: ${task.name}', key: const Key('tile-name'), style: text.bodySmall),
       if (where.isNotEmpty) Text(where, key: const Key('tile-where'), style: text.bodySmall),
       // Said here as well: the status line is easy to miss from a tile.
       if (task != null && tile.fleet.saidAbout(task.name) != null)
@@ -1731,11 +1733,18 @@ const _chatPaused = 'Chat paused';
 /// The title of a row of *Needs you* that is not work's own sentence.
 abstract final class NeedsYouTitle {
   /// [title], with the [machine] the row is about named after it once.
-  static String of(AttentionKind kind, String title, String machine) =>
-      // A token's and a repository's sentence names its own; a title that holds the machine's name already says it.
-      kind == AttentionKind.token || kind == AttentionKind.repository || title.contains(machine)
-      ? title
-      : '$title · $machine';
+  static String of(AttentionKind kind, String title, String machine) => switch (kind) {
+    // A token's and a repository's sentence names its own.
+    AttentionKind.token || AttentionKind.repository => title,
+    // Titles that name a task: its name may hold the machine's by chance, and says nothing of where it runs then.
+    AttentionKind.tile ||
+    AttentionKind.afterRestart ||
+    AttentionKind.ranOut ||
+    AttentionKind.message ||
+    AttentionKind.authorization when title != machine => '$title · $machine',
+    // Any other title that holds the machine's name already says it.
+    _ => title.contains(machine) ? title : '$title · $machine',
+  };
 }
 
 /// What is said of a piece of work, in words: its state's sentence, a question's time and what came out of it.
@@ -1814,7 +1823,12 @@ abstract final class TileWords {
   static ({String title, String under})? saidOnItsRow(Tile tile) {
     final task = tile.task;
     final first = tile.questions.firstOrNull;
-    final name = task?.shown ?? first?.task ?? '';
+    final name =
+        task?.shown ??
+        switch (first?.task) {
+          final name? => tile.fleet.shownOf(name),
+          null => '',
+        };
     final where = 'on ${tile.machine.name}';
     if (tile.demand == Demand.question && first != null) {
       final when = _question(tile.questions).split(' · ').skip(1).join(' · ');
@@ -1856,7 +1870,11 @@ abstract final class TileWords {
       final items = task.held == 1 ? '1 item waits' : '${task.held} items wait';
       return (
         title: '$name: $items for you',
-        under: <String>[?task.place?.words, 'decide in the IntelliJ plugin', where].join(' · '),
+        under: <String>[
+          ?task.place?.wordsCalling(tile.fleet.calledIn(task.project)),
+          'decide in the IntelliJ plugin',
+          where,
+        ].join(' · '),
       );
     }
     return null;
@@ -1901,8 +1919,7 @@ abstract final class TileWords {
       if (tile.machine.host.isNotEmpty) tile.machine.host,
       if (task != null && task.project.isNotEmpty) task.project,
       if (repository != null) 'in $repository',
-      if (task != null && task.agent.isNotEmpty)
-        task.provider.isEmpty ? task.agent : '${task.agent} via ${task.provider}',
+      if (task != null && task.agent.isNotEmpty) WorkRow._agentVia(tile, task),
     ].join(' · ');
   }
 }
@@ -2037,17 +2054,25 @@ class WorkRow extends StatelessWidget {
       task == null || task.project.isEmpty || task.project == defaultProject ? 'Default' : task.project;
 
   /// The agent, the model it runs where the machine says, and whom it was brokered to where that is known.
-  static String agentOf(Task? task) => task == null || task.agent.isEmpty
-      ? 'no agent named'
-      : task.modelLine(task.agent) ?? (task.provider.isEmpty ? task.agent : '${task.agent} via ${task.provider}');
+  static String agentOf(Tile tile) => switch (tile.task) {
+    final task? when task.agent.isNotEmpty =>
+      task.modelLine(tile.fleet.agentShown(task.agent)) ?? _agentVia(tile, task),
+    _ => 'no agent named',
+  };
+
+  static String _agentVia(Tile tile, Task task) {
+    final agent = tile.fleet.agentShown(task.agent);
+    return task.provider.isEmpty ? agent : '$agent via ${task.provider}';
+  }
 
   /// Its run's place as the machine says it, and that it reads another task's work there where the machine recorded
   /// that kind of workspace; null where it names no place.
-  static String? runOf(Task? task) => switch ((task?.place?.words, task?.workspace)) {
-    (null, _) => null,
-    (final place?, 'foreign') => "reading another task's work at $place",
-    (final place?, _) => 'at $place',
-  };
+  static String? runOf(Task? task, FleetModel fleet) =>
+      switch ((task?.place?.wordsCalling(fleet.calledIn(task.project)), task?.workspace)) {
+        (null, _) => null,
+        (final place?, 'foreign') => "reading another task's work at $place",
+        (final place?, _) => 'at $place',
+      };
 
   /// How it works, in the words of the page.
   static String wayOf(Task? task) => task?.mode == Mode.unattended ? 'Unattended' : 'In a terminal';
@@ -2060,6 +2085,7 @@ class WorkRow extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final task = tile.task;
     final name = task?.name ?? tile.questions.firstOrNull?.task ?? '';
+    final called = name.isEmpty ? '' : tile.fleet.shownOf(name);
     final folding = TileFolding.maybeOf(context);
     final id = '${tile.machine.name}/$name';
     final folded = folding != null && !folding.open.contains(id);
@@ -2133,11 +2159,11 @@ class WorkRow extends StatelessWidget {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: <Widget>[
-                                    // Selectable, because the name is what somebody types into `porelo` on the machine.
+                                    // Selectable, so that it can be copied.
                                     Tooltip(
-                                      message: task?.shown ?? name,
+                                      message: called,
                                       child: SelectableText(
-                                        task?.shown ?? name,
+                                        called,
                                         key: const Key('tile-what'),
                                         maxLines: 1,
                                         onTap: () {
@@ -2151,7 +2177,7 @@ class WorkRow extends StatelessWidget {
                                       children: <Widget>[
                                         Flexible(
                                           child: Text(
-                                            '${projectOf(task)} · ${agentOf(task)}${newlyUp ? ' · ready' : ''}'
+                                            '${projectOf(task)} · ${agentOf(tile)}${newlyUp ? ' · ready' : ''}'
                                             '${namesMachine ? ' · ' : ''}',
                                             key: const Key('tile-sub'),
                                             maxLines: 1,
@@ -2171,7 +2197,7 @@ class WorkRow extends StatelessWidget {
                                     if (startFailed case final why?)
                                       Text(why, key: const Key('tile-start-failed'), style: text.bodySmall),
                                     // Which run it is and where it works: two runs of one repository look alike otherwise.
-                                    if (runOf(task) case final run?)
+                                    if (runOf(task, tile.fleet) case final run?)
                                       Text(run, key: const Key('tile-run'), style: text.bodySmall),
                                     // Its state says nothing of a lost helper, and nothing else on the row would.
                                     if (task?.helpersEndedInShort case final said?)
@@ -2211,7 +2237,7 @@ class WorkRow extends StatelessWidget {
                     // Its own per work, so a walk can point at one row's menu among several.
                     key: ValueKey<String>('tile-menu $name'),
                     commands: actions,
-                    tooltip: 'What $name can be told to do',
+                    tooltip: 'What $called can be told to do',
                     highlight: highlight,
                     onShown: onShown,
                   ),

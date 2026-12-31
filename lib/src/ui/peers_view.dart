@@ -6,6 +6,7 @@ import 'package:porelo_frontend/client.dart';
 import '../app/fleet_backend.dart';
 import '../app/mailboxes.dart';
 import '../app/plan_chat.dart';
+import '../app/start_refusals.dart' show TaskCalled;
 import '../app/task_peers.dart';
 import 'dialog_scroll.dart';
 import 'tokens.dart';
@@ -17,15 +18,24 @@ Future<void> showPeers(
   required Task task,
   Mailboxes? mailboxes,
   Set<String> sameProject = const <String>{},
+  TaskCalled? called,
 }) => showDialog<void>(
   context: context,
-  builder: (_) => PeersDialog(peers: TaskPeers(backend, task)..load(), mailboxes: mailboxes, sameProject: sameProject),
+  builder: (_) => PeersDialog(
+    peers: TaskPeers(backend, task)..load(),
+    mailboxes: mailboxes,
+    sameProject: sameProject,
+    called: called,
+  ),
 );
 
 /// Whom one task may talk to, and which of them is held.
 class PeersDialog extends StatefulWidget {
   /// Constructor taking the task's peers.
-  const PeersDialog({required this.peers, this.mailboxes, this.sameProject = const <String>{}, super.key});
+  const PeersDialog({required this.peers, this.mailboxes, this.sameProject = const <String>{}, this.called, super.key});
+
+  /// What a person calls a task of the same project; null where the machine's tasks are not known.
+  final TaskCalled? called;
 
   /// Every task of the same project on this machine, the task itself included, for following what
   /// happens to the project's messages rather than the one task's.
@@ -141,7 +151,10 @@ class _PeersDialogState extends State<PeersDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(peer.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text(
+              _isOtherWork(peer) ? widget.called?.call(peer.name) ?? taskNameShown([peer.name]) : peer.name,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
             // Who it is, where the address alone says nothing to a person: "Written to alice" read
             // as writing to oneself (walk 8).
             if (_who(peer) case final who?) Text(who, key: ValueKey<String>('peer-who ${peer.name}')),
@@ -220,15 +233,19 @@ class _PeersDialogState extends State<PeersDialog> {
     return '${event.at}  ${event.message}$peer $what$why';
   }
 
+  /// Whether [peer] is another task of the same project, which is named by its name there.
+  static bool _isOtherWork(TalkPeer peer) => peer.trust == 'vouched' && _inTheConversation(peer);
+
+  static bool _inTheConversation(TalkPeer peer) => peer.address.endsWith(':');
+
   /// Who a peer is, in a sentence, from its address and trust: the project's other work, or whoever
   /// reads the plan's chat in a Matrix client; null where neither says.
   static String? _who(TalkPeer peer) {
     final scheme = peer.address.split(':').first;
-    final inTheConversation = peer.address.endsWith(':') || peer.address == '$scheme:';
-    if (peer.trust == 'vouched' && inTheConversation) {
+    if (_isOtherWork(peer)) {
       return 'Another piece of work in this project: what is written to it reaches its inbox.';
     }
-    if (inTheConversation) {
+    if (_inTheConversation(peer)) {
       return 'Whoever reads the plan’s chat in a $scheme client, by the name ${peer.name}: '
           'a person who joined it, or another machine. What is written to it goes into the room.';
     }

@@ -117,7 +117,7 @@ Feature: Stopping, removing, renaming and recreating work, and what it costs
 
     Scenario: the dialog says the name will not move
         When I ask what this work should read as
-        Then it says {'Its name stays porelo-checkout-shell'}
+        Then it says {'Its own name stays'}
 
     Scenario: recreating says why it exists, and what it costs
         When I ask to recreate the selected work

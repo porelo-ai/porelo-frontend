@@ -369,18 +369,19 @@ Future<String> orderTheWork(WidgetTester tester, String project) async {
       await pumpFor(tester);
       chose = true;
     }
-    final end = find.byKey(const ValueKey<String>('story-work-until'));
-    if (end.evaluate().isNotEmpty) {
-      final field = find.descendant(of: end.first, matching: find.byType(EditableText));
-      until = tester.widget<EditableText>(field).controller.text;
-      // A story with no minutes left proposes no end: the person types one, three hours ahead.
-      if (until.trim().isEmpty) {
+    final date = find.byKey(const ValueKey<String>('story-work-until-date'));
+    if (date.evaluate().isNotEmpty) {
+      final time = find.byKey(const ValueKey<String>('story-work-until-time'));
+      String typed(Finder field) => tester.widget<TextField>(field.first).controller!.text.trim();
+      // The wizard proposes an end; where it shows none, the person types one, three hours ahead.
+      if (typed(date).isEmpty || typed(time).isEmpty) {
         final at = DateTime.now().add(const Duration(hours: 3));
         String two(int value) => value.toString().padLeft(2, '0');
-        until = '${at.year}-${two(at.month)}-${two(at.day)} ${two(at.hour)}:${two(at.minute)}';
-        await tester.enterText(field, until);
+        await tester.enterText(date.first, '${at.year}-${two(at.month)}-${two(at.day)}');
+        await tester.enterText(time.first, '${two(at.hour)}:${two(at.minute)}');
         await pumpFor(tester);
       }
+      until = '${typed(date)} ${typed(time)}';
     }
     await pumpFor(tester);
     if (start().evaluate().isEmpty && next.evaluate().isNotEmpty) {

@@ -22,7 +22,19 @@ import 'target_words.dart';
 @immutable
 class PushRejected {
   /// Constructor taking every field.
-  const PushRejected({required this.task, required this.subject, required this.name, this.repository = '', this.at});
+  const PushRejected({
+    required this.task,
+    required this.subject,
+    required this.name,
+    this.repository = '',
+    this.at,
+    this._shown,
+  });
+
+  final String? _shown;
+
+  /// What a person calls [task].
+  String get shown => _shown ?? taskNameShown([task]);
 
   /// The task's name, cut to printable ASCII and at most 64 characters, since the machine chose it.
   final String task;
@@ -142,6 +154,9 @@ class Gate extends ChangeNotifier {
   /// another project's gate is opened.
   List<PushRejected> get rejectedByTasks => List<PushRejected>.unmodifiable(_rejectedByTasks);
   final List<PushRejected> _rejectedByTasks = <PushRejected>[];
+
+  /// What a person calls the task a machine names within a project; null where nobody lists its tasks.
+  String Function(FleetBackend backend, String project, String task)? taskShown;
 
   /// Takes one notice of [rejected] away.
   void dismissRejection(PushRejected rejected) {
@@ -826,7 +841,7 @@ class Gate extends ChangeNotifier {
       final rejected = _rejectedByTasks.where((each) => each.id == push.id).lastOrNull;
       problem = rejected == null
           ? '${push.subject} moved since it was read, and no longer waits at the gate.'
-          : '${push.subject} moved since it was read: the task ${rejected.task} rejected it, so it no longer waits '
+          : '${push.subject} moved since it was read: the task ${rejected.shown} rejected it, so it no longer waits '
                 'at the gate.';
       notifyListeners();
       return;
@@ -1254,6 +1269,7 @@ class Gate extends ChangeNotifier {
       name: push.name,
       repository: push.repository,
       at: since != null && DateTime.tryParse(since) != null ? since : null,
+      shown: taskShown?.call(backend, file, task),
     );
     if (_rejectedByTasks.contains(rejected)) return;
     _rejectedByTasks

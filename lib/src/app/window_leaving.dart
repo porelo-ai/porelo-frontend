@@ -28,7 +28,7 @@ class WindowLeaving {
     final running = <String>[
       for (final machine in machines.all)
         for (final task in machines.watching(machine)?.tasks ?? const <Task>[])
-          if (task.running) '${task.name} on ${machine.name}',
+          if (task.running) '${task.shown} on ${machine.name}',
     ];
     final waiting = machines.all
         .map((machine) => machines.watching(machine)?.clearance.count ?? 0)

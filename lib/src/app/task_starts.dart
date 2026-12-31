@@ -94,7 +94,7 @@ BlockStart blockStartOf(RunningStart start) => BlockStart(
   id: start.id,
   project: start.project,
   task: start.task,
-  display: lineShownWithin(start.display, 200),
+  display: start.shown,
   agent: start.agent,
   callerKey: start.callerKey,
   container: start.container,
@@ -140,13 +140,22 @@ extension on String {
   String followedBy(String? more) => more == null ? this : '$this · $more';
 }
 
-/// Why [start] failed on [machine], in words, its agent called [agent].
-String failedStartWords(RunningStart start, {required String machine, String agent = ''}) {
+/// Why [start] failed on [machine], in words, the agent and the tasks it names called as [fleet], the machine's, does.
+String failedStartWords(RunningStart start, {required String machine, required FleetModel fleet}) {
   if (start.refusal case final name?) {
-    if (name == 'SignInNeeded') return _notSignedIn(agent.isEmpty ? start.agent : agent, machine);
+    if (name == 'SignInNeeded') {
+      return _notSignedIn(_agentCalled(_agentOf(start.parameters, start.agent), fleet), machine);
+    }
     final said = _detail(start);
     final parameters = said.isEmpty ? start.parameters : {'detail': said, ...start.parameters};
-    final words = refusalShown(startRefusalWords(DaemonRefusal(name, parameters), machine: machine));
+    final words = refusalShown(
+      startRefusalWords(
+        DaemonRefusal(name, parameters),
+        machine: machine,
+        called: fleet.calledIn(start.project),
+        agentCalled: fleet.agentShown,
+      ),
+    );
     // A refusal without words of its own is said as one a block hands over.
     return words.startsWith('$machine refused (')
         ? namedStartRefusalWords(name, machine: machine)
@@ -170,6 +179,8 @@ final _diskFull = RegExp(r'\bdisk\b.*\bfull\b|no space left', caseSensitive: fal
 /// [words] of a refusal, with the next step where they are only the machine's own reason.
 String _withTheNextStep(String words, String machine) =>
     words.startsWith('$machine refused: ') ? '$words ${_nextStep(words)}' : words;
+
+String _agentCalled(String agent, FleetModel fleet) => agent.isEmpty ? '' : fleet.agentShown(agent);
 
 String _notSignedIn(String agent, String machine) =>
     '${agent.isEmpty ? 'The agent' : agent} is not signed in on $machine';
@@ -196,17 +207,9 @@ String _agentOf(Map<String, Object?> parameters, String agent) => switch (parame
 };
 
 /// The starts of [machine] that have a row of their own: those under way, those that failed and left no task, and those
-/// of [held] its machine knows nothing of yet. [agents] say what to call an agent.
-List<StartRow> startRowsOn(
-  Machine machine,
-  FleetModel fleet, {
-  List<BlockHeldStart> held = const [],
-  List<Agent> agents = const [],
-}) {
-  String called(String agent) => switch (agents.where((each) => each.name == agent).firstOrNull?.label) {
-    final label? when label.isNotEmpty => label,
-    _ => shownName(agent),
-  };
+/// of [held] its machine knows nothing of yet.
+List<StartRow> startRowsOn(Machine machine, FleetModel fleet, {List<BlockHeldStart> held = const []}) {
+  String called(String agent) => _agentCalled(agent, fleet);
   String project(String name) => name.isEmpty || name == defaultProject ? 'Default' : name;
   final answers = fleet.reachability == Reachability.connected;
   final starts = fleet.starts ?? const <RunningStart>[];
@@ -221,11 +224,11 @@ List<StartRow> startRowsOn(
           fleet: fleet,
           id: 'start ${each.id}',
           phase: each.failed ? StartPhase.needsYou : StartPhase.starting,
-          title: lineShownWithin(each.display.isEmpty ? each.task : each.display, 200),
+          title: each.shown,
           project: project(each.project),
           agent: called(each.agent),
           words: each.failed
-              ? failedStartWords(each, machine: machine.name, agent: called(_agentOf(each.parameters, each.agent)))
+              ? failedStartWords(each, machine: machine.name, fleet: fleet)
               : startProgressWords(each, answers: answers),
           agentName: _agentOf(each.parameters, each.agent),
           start: each,
@@ -238,7 +241,7 @@ List<StartRow> startRowsOn(
           fleet: fleet,
           id: 'held ${each.callerKey.isNotEmpty && keys.add(each.callerKey) ? each.callerKey : '$place ${each.project} ${each.title}'}',
           phase: each.refusal == null && !each.signInNeeded ? StartPhase.waiting : StartPhase.needsYou,
-          title: lineShownWithin(each.title, 200),
+          title: taskNameShown([each.title]),
           project: project(each.project),
           agent: each.agentLabel == null ? called(each.agent) : lineShownWithin(each.agentLabel!, 80),
           words: switch (each.signInNeeded ? 'SignInNeeded' : each.refusal) {
@@ -259,6 +262,7 @@ List<StartRow> startRowsOn(
                 parameters: each.parameters,
                 detail: each.detail,
                 agentLabel: each.agentLabel,
+                called: fleet.calledIn(each.project),
               ),
               machine.name,
             ),

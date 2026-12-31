@@ -186,7 +186,7 @@ class WorkView extends ChangeNotifier {
     final task = tile.task;
     return <String>[
       task?.name ?? tile.questions.firstOrNull?.task ?? '',
-      task?.label ?? '',
+      task?.shown ?? '',
       WorkRow.projectOf(task),
       tile.machine.name,
     ].join(' ');
@@ -245,9 +245,7 @@ class WorkPage extends StatefulWidget {
     required this.onNewWork,
     required this.view,
     required this.running,
-    this.startsOn,
     this.startRow,
-    this.startsChanged,
     this.listFocus,
     this.reveal,
     this.onAddAMachine,
@@ -271,14 +269,8 @@ class WorkPage extends StatefulWidget {
   /// Draws *Running*.
   final WidgetBuilder running;
 
-  /// The starts of a machine that have a row of their own; null where the page shows none.
-  final List<StartRow> Function(Machine machine)? startsOn;
-
   /// Draws the row of a start.
   final Widget Function(StartRow row)? startRow;
-
-  /// Told when [startsOn] answers another thing though no machine changed.
-  final Listenable? startsChanged;
 
   /// The frame's keyboard for what is open, around the list alone: under *Running* a terminal holds it.
   final FocusNode? listFocus;
@@ -355,14 +347,19 @@ class _WorkPageState extends State<WorkPage> {
     super.dispose();
   }
 
+  /// The machines the page is of: its one, also where another entry reaches the same node, else every machine once.
+  List<Machine> get _machines => switch (widget.onlyMachine) {
+    final only? => [only],
+    null => widget.attention.machinesOnce,
+  };
+
   /// Asks of every running terminal whether it still has its session, so its row and its tab can say
   /// so folded as well: a session that ended is otherwise found only by opening it.
   Future<void> _lookAtTerminals() async {
     if (_looking) return;
     _looking = true;
     try {
-      for (final machine in widget.attention.machinesOnce) {
-        if (widget.onlyMachine != null && machine != widget.onlyMachine) continue;
+      for (final machine in _machines) {
         // A machine not answering has nothing to say, and each call would wait for that.
         if (widget.machines.watching(machine)?.reachability != Reachability.connected) continue;
         for (final tile in widget.attention.tilesOn(machine)) {
@@ -572,7 +569,6 @@ class _WorkPageState extends State<WorkPage> {
     listenable: Listenable.merge(<Listenable>[
       widget.attention,
       _view,
-      ?widget.startsChanged,
       for (final machine in widget.machines.all) ?widget.machines.watching(machine),
     ]),
     builder: (context, _) => _build(context),
@@ -718,7 +714,7 @@ class _WorkPageState extends State<WorkPage> {
 
   List<SectionSort> _sorts(List<_Row> rows) => [
     SectionSort('Sorted by state', (row) => _stateKey(rows[row])),
-    SectionSort('Sorted by name', (row) => rows[row].name),
+    SectionSort('Sorted by name', (row) => '${rows[row].name}\n${rows[row].place}'),
     SectionSort('Sorted by project', (row) => rows[row].project),
     SectionSort('Sorted by machine', (row) => rows[row].machine.name),
   ];
@@ -726,12 +722,11 @@ class _WorkPageState extends State<WorkPage> {
   Widget _build(BuildContext context) {
     final reveal = widget.reveal;
     final rows = <_Row>[
-      for (final machine in widget.attention.machinesOnce)
-        if (widget.onlyMachine == null || machine == widget.onlyMachine) ...[
-          for (final start in widget.startsOn?.call(machine) ?? const <StartRow>[]) _StartedRow(start),
-          // One that comes up has its start's row until it stands, so nothing opens a terminal in it before.
-          for (final tile in widget.attention.tilesOn(machine))
-            if (widget.startsOn == null || tile.task == null || !tile.fleet.isStarting(tile.task!)) _TileRow(tile),
+      for (final machine in _machines)
+        // One that comes up has its start's row until it stands, so nothing opens a terminal in it before.
+        if (widget.attention.rowsOn(machine) case (final starts, final tiles)) ...[
+          for (final start in starts) _StartedRow(start),
+          for (final tile in tiles) _TileRow(tile),
         ],
     ];
     if (reveal != null && rows.any((row) => row.place == reveal)) {
@@ -879,7 +874,7 @@ class _TileRow extends _Row {
   Machine get machine => tile.machine;
 
   @override
-  String get name => tile.task?.name ?? '';
+  String get name => tile.task?.shown ?? '';
 
   @override
   String get project => WorkRow.projectOf(tile.task);

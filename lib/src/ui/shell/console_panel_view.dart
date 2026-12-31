@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:porelo_frontend/client.dart' show taskNameShown;
 
 import '../../app/console_panel.dart';
 import '../../app/fleet_backend.dart';
@@ -183,7 +184,7 @@ class _Head extends StatelessWidget {
                   style: text.titleSmall?.copyWith(color: console.strong, fontWeight: FontWeight.w600),
                 ),
                 Text(
-                  'task ${panel.task?.name ?? ''} · live',
+                  'task ${session?.shown ?? taskNameShown([panel.task?.name])} · live',
                   key: const Key('console-panel-task'),
                   overflow: TextOverflow.ellipsis,
                   style: text.bodySmall?.copyWith(color: console.muted),

@@ -185,7 +185,10 @@ class ShellBlockFrame implements BlockFrame {
     }
     if (!mounted() || !identical(services().machines.watching(machine), fleet)) return;
     if (!fleet.tasks.any((each) => each.project == task.project && each.name == task.name)) {
-      return sayOn('${machine.name} does not list ${task.name} yet, so its terminal was not opened.', on: machine);
+      return sayOn(
+        '${machine.name} does not list ${fleet.shownOf(task.name)} yet, so its terminal was not opened.',
+        on: machine,
+      );
     }
     // Whoever went on to another page meanwhile stays there.
     if (services().shell.place != from) return;

@@ -59,7 +59,7 @@ class _NarrowingDialogState extends State<NarrowingDialog> {
       final result = narrowing.applied;
 
       return AlertDialog(
-        title: Text('Take something back from ${task?.name ?? 'this work'}'),
+        title: Text('Take something back from ${task?.shown ?? 'this work'}'),
         content: SizedBox(
           width: Sizes.reachDialog,
           child: DialogScroll(

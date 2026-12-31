@@ -156,7 +156,8 @@ class PushTrials {
         gate.keepTrial(standing);
         await _refuseTheTrial(
           owner,
-          'A trial task ${standing.task} stands on this push, though its start did not answer as asked. $words',
+          'A trial task ${fleet.shownOfTask(project: project, task: standing.task)} stands on this push, though its '
+          'start did not answer as asked. $words',
           standing,
         );
       case TrialRefused(:final words, :final task, commit: final holds):
@@ -198,16 +199,15 @@ class PushTrials {
     if (project == null || push == null) return;
     final trial = gate.trialOf(owner.name, project, push.id);
     if (trial == null) return;
+    final called = fleet.shownOfTask(project: project, task: trial.task);
     if (!trial.usable || trial.commit != gate.reviewed) {
-      fleet.say('The trial ${trial.task} does not hold the commit reviewed here now, so its shell is not opened.');
+      fleet.say('The trial $called does not hold the commit reviewed here now, so its shell is not opened.');
       return;
     }
     final listed = await _trialTaskOn(fleet, project, trial.pushName, trial.repository, trial.commit, task: trial.task);
     if (!stillShows(owner)) return;
     if (listed == null) {
-      fleet.say(
-        'The trial ${trial.task} is not listed on this machine as a trial of this push, so its shell is not opened.',
-      );
+      fleet.say('The trial $called is not listed on this machine as a trial of this push, so its shell is not opened.');
       return;
     }
     final attach = onTheMachine(owner, trialAttach(trial.task), terminal: true);
@@ -221,7 +221,7 @@ class PushTrials {
     trial.typed = true;
     if (!open()) return;
     await terminal(
-      title: 'The trial ${trial.task} on ${owner.name}',
+      title: 'The trial $called on ${owner.name}',
       explanation: typed == null
           ? 'Its shell, in the trial container. Run its build or tests there.'
           : 'Its shell, in the trial container. Your command is typed and not run: press Enter to run it.',
@@ -266,29 +266,29 @@ class PushTrials {
       trial.commit,
       task: trial.task,
     );
+    // Taken before it leaves the list.
+    final called = listed?.shownInItsProject ?? fleet.shownOfTask(project: trial.project, task: trial.task);
     if (listed == null) {
-      fleet.say(
-        'The trial ${trial.task} is not listed on this machine as a trial of this push, so nothing was stopped.',
-      );
+      fleet.say('The trial $called is not listed on this machine as a trial of this push, so nothing was stopped.');
       return;
     }
     try {
       await fleet.backend.stopTask(listed.name);
-      fleet.say('The trial ${trial.task} was stopped.');
+      fleet.say('The trial $called was stopped.');
     } on Object catch (fault) {
-      fleet.say('The trial ${trial.task} was not stopped: ${_trialFault(fault)}');
+      fleet.say('The trial $called was not stopped: ${_trialFault(fault)}');
       return;
     }
     try {
       final removed = await fleet.backend.removeTask(listed.name);
       if (removed.removed) {
         gate.forgetTrial(trial);
-        fleet.say('The trial ${trial.task} was removed.');
+        fleet.say('The trial $called was removed.');
       } else {
-        fleet.say('The trial ${trial.task} was stopped, and not removed: ${removed.outcome}.');
+        fleet.say('The trial $called was stopped, and not removed: ${removed.outcome}.');
       }
     } on Object catch (fault) {
-      fleet.say('The trial ${trial.task} was stopped, and not removed: ${_trialFault(fault)}');
+      fleet.say('The trial $called was stopped, and not removed: ${_trialFault(fault)}');
     }
   }
 

@@ -95,7 +95,7 @@ class HandingIn extends ChangeNotifier {
     final limit = to.handInLimit;
     if (limit != null && size > limit) {
       _tell(
-        '$named has ${inWords(size)}, and ${to.name} takes at most ${inWords(limit)}. '
+        '$named has ${inWords(size)}, and ${to.shown} takes at most ${inWords(limit)}. '
         'Nothing was sent.',
         failed: true,
       );
@@ -128,7 +128,7 @@ class HandingIn extends ChangeNotifier {
           received = answer.received;
           final placed = answer.file;
           if (placed != null) {
-            _tell('$named is in ${to.name} now, as /porelo/files/$named.');
+            _tell('$named is in ${to.shown} now, as /porelo/files/$named.');
             return placed;
           }
           if (answer.received <= offset) {
@@ -160,10 +160,10 @@ class HandingIn extends ChangeNotifier {
         }
       }
     } on DaemonRefusal catch (refusal) {
-      _tell(wordsFor(refusal, to.name), failed: true);
+      _tell(wordsFor(refusal, to.shown), failed: true);
     } on UnreadableAnswer catch (ex) {
       _tell(
-        '${lostContact(ex)}. Nothing more was sent, and whether $named is in ${to.name} is not known.',
+        '${lostContact(ex)}. Nothing more was sent, and whether $named is in ${to.shown} is not known.',
         failed: true,
       );
     } on Disconnected catch (ex) {
@@ -198,10 +198,10 @@ class HandingIn extends ChangeNotifier {
     notifyListeners();
     try {
       final file = await backend.takeBack(from.name, named);
-      _tell('$named is out of ${from.name} again.');
+      _tell('$named is out of ${from.shown} again.');
       return file;
     } on DaemonRefusal catch (refusal) {
-      _tell(wordsFor(refusal, from.name), failed: true);
+      _tell(wordsFor(refusal, from.shown), failed: true);
     } on Disconnected catch (ex) {
       _tell(lostContact(ex), failed: true);
     } on FeatureNotSupported {

@@ -105,9 +105,10 @@ class AgentRow {
 
   /// One line on what happens to it, for the summary.
   String get plan {
+    final name = existing?.shownInItsProject ?? this.name;
     if (!namesAnAgent) return '$repository names no agent';
     if (cannot != null) return '$who in $repository is not started: $cannot';
-    if (runs) return '$who runs already, as ${existing!.task}';
+    if (runs) return '$who runs already, as ${existing!.shownInItsProject}';
     if (!chosen) return '$repository is left out';
     if (state == AgentStart.started) return continues ? '$who continued $name' : '$who started as $name';
     return continues ? '$who continues $name' : '$who starts as $name in $repository';

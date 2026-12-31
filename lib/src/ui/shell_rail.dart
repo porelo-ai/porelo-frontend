@@ -66,6 +66,7 @@ class ShellRail extends StatefulWidget {
     this.machinesWithSections,
     this.machinesWithAdmins = const {},
     this.hasSection,
+    this.tasksOn,
     this.organizations = const [],
     this.organizationsKnown = true,
     this.place,
@@ -98,6 +99,9 @@ class ShellRail extends StatefulWidget {
 
   /// Whether the machine named has a page of its own for a section; every one has them all where null.
   final bool Function(String machine, MachineSection section)? hasSection;
+
+  /// How many tasks the page of the machine named says; null while its list is not read.
+  final int? Function(String machine)? tasksOn;
 
   /// Organizations read; the shape also accepts several.
   final List<OrganizationView> organizations;
@@ -232,11 +236,16 @@ class _ShellRailState extends State<ShellRail> {
             if ((widget.hasSection?.call(entry.machine.name, section) ?? true) &&
                 (section != MachineSection.console || sshConsoleOffered(entry.machine)) &&
                 (section != MachineSection.managing || widget.machinesWithAdmins.contains(entry.machine.name)))
-              _TreeRow(
-                ShellPlace(Section.machine, machine: entry.machine, machineSection: section),
-                section.label,
-                depth: 2,
-              ),
+              switch (section == MachineSection.tasks ? widget.tasksOn?.call(entry.machine.name) : null) {
+                // A list not read says nothing here: *Work* above and the page say it.
+                final tasks => _TreeRow(
+                  ShellPlace(Section.machine, machine: entry.machine, machineSection: section),
+                  section.label,
+                  depth: 2,
+                  count: tasks,
+                  countKey: tasks == null ? null : Key('rail-tasks-count ${entry.machine.name}'),
+                ),
+              },
         if ((widget.machinesWithSections?.contains(entry.machine.name) ?? true) &&
             widget.foldedOpen.contains(ShellPlace.machineKey(entry.machine.name)))
           for (final each in widget.blocks)

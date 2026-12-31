@@ -22,8 +22,12 @@ class PullRequestField extends StatelessWidget {
     required this.chosen,
     required this.onChosen,
     required this.width,
+    required this.reviewerShown,
     super.key,
   });
+
+  /// What a person calls the task that reviewed one.
+  final String Function(String task) reviewerShown;
 
   /// What is known of the pull requests open from the branch.
   final BranchReview open;
@@ -114,8 +118,8 @@ class PullRequestField extends StatelessWidget {
                             if (each.reviewedBy case final task?)
                               Text(
                                 each.beingReviewed
-                                    ? '${saidShown(task)} reviews it now; wait until its agent has ended'
-                                    : '${saidShown(task)} reviewed it and would run again',
+                                    ? '${reviewerShown(task)} reviews it now; wait until its agent has ended'
+                                    : '${reviewerShown(task)} reviewed it and would run again',
                               ),
                           ],
                         ),

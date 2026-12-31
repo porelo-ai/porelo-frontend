@@ -18,8 +18,8 @@ Feature: Work in its machine's area, as tiles that carry their own actions
     Scenario: work says which provider its agent was brokered to, and nothing where none is recorded
         Given the work {'porelo-checkout-shell'} runs {'an-agent'} brokered to {'github-copilot'}
         And the work {'porelo-billing-shell'} runs {'an-agent'} brokered to {''}
-        Then the tile {'porelo-checkout-shell'} says {'an-agent via github-copilot'}
-        And the tile {'porelo-billing-shell'} says {'an-agent'}
+        Then the tile {'porelo-checkout-shell'} says {'An Agent via github-copilot'}
+        And the tile {'porelo-billing-shell'} says {'An Agent'}
         And the tile {'porelo-billing-shell'} does not say {'via'}
         When I select the work {'porelo-checkout-shell'}
         And I open the selection

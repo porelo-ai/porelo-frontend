@@ -321,8 +321,12 @@ class ReviewView extends StatelessWidget {
     this.onTry,
     this.onOpenTrial,
     this.onEndTrial,
+    this.trialCalled,
     super.key,
   });
+
+  /// What a person calls the task of a trial; null where its machine is not watched.
+  final String Function(PushTrial trial)? trialCalled;
 
   /// Fetches a waiting push into a clone of this computer, answering what came of it; null where it is not run here.
   final Future<String?> Function(PendingPush push)? onFetchHere;
@@ -454,6 +458,7 @@ class ReviewView extends StatelessWidget {
                 ),
         ),
         _Decision(
+          trialCalled: trialCalled,
           gate: gate,
           onApprove: onApprove,
           onReject: onReject,
@@ -1088,9 +1093,11 @@ class _Decision extends StatelessWidget {
     this.trial,
     this.onOpenTrial,
     this.onEndTrial,
+    this.trialCalled,
   });
 
   final Gate gate;
+  final String Function(PushTrial trial)? trialCalled;
   final VoidCallback onApprove;
   final VoidCallback onReject;
   final VoidCallback? onTry;
@@ -1105,6 +1112,10 @@ class _Decision extends StatelessWidget {
     final refused = gate.looking == null ? null : gate.forwardRefused;
     final partly = gate.diffReadWords;
     final small = Theme.of(context).textTheme.bodySmall;
+    final called = switch (trial) {
+      final trial? => trialCalled?.call(trial) ?? taskNameShown([trial.task]),
+      null => '',
+    };
     return Container(
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: Theme.of(context).dividerColor)),
@@ -1164,8 +1175,8 @@ class _Decision extends StatelessWidget {
                 children: <Widget>[
                   Text(
                     !trial.usable
-                        ? 'Its trial ${trial.task} did not start as asked, and is only stopped.'
-                        : 'Its trial ${trial.task} holds ${trial.commit.length > 7 ? trial.commit.substring(0, 7) : trial.commit}'
+                        ? 'Its trial $called did not start as asked, and is only stopped.'
+                        : 'Its trial $called holds ${trial.commit.length > 7 ? trial.commit.substring(0, 7) : trial.commit}'
                               '${trial.commit == gate.reviewed ? ', the commit reviewed here' : ', not the commit reviewed here now'}.',
                     key: const Key('review-trial'),
                     style: small,
@@ -1224,7 +1235,9 @@ class RejectedNotice extends StatelessWidget {
       final day? => ' on $day',
       null => '',
     };
-    return 'The task ${rejected.task} rejected ${rejected.subject} (${rejected.name})$day.';
+    // A push is named after its task: a key's own name says nothing to a person.
+    final push = taskNameShown([rejected.name]) == taskWithoutAName ? '' : ' (${rejected.name})';
+    return 'The task ${rejected.shown} rejected ${rejected.subject}$push$day.';
   }
 
   @override

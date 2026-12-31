@@ -3,10 +3,12 @@ import 'package:porelo_frontend/client.dart';
 import 'shown_address.dart' show withoutAddressSecrets;
 import 'shown_text.dart' show lineWhole;
 
-/// The message's participants, using only its own machine's task and agent lists.
+/// The message's participants, using only its own machine's task and agent lists; [called] is what a person calls its
+/// task where the list does not hold it.
 String heldMessageWho(
   HeldMessage message, {
   Task? task,
+  String? called,
   List<Agent> agents = const [],
   String? direction,
   String? peer,
@@ -15,8 +17,8 @@ String heldMessageWho(
   String shown(String name) => lineWhole(withoutAddressSecrets(name));
   final knownTask = task?.name == message.task ? task : null;
   final from = knownTask == null
-      ? 'task ${shown(message.task)}'
-      : 'task ${shown(knownTask.task)} of ${shown(knownTask.project)}';
+      ? 'task ${shown(called ?? taskNameShown([message.task]))}'
+      : 'task ${shown(knownTask.shownInItsProject)} of ${shown(knownTask.project)}';
   final way = direction ?? message.direction;
   final known = knownTask == null ? null : agents.where((each) => each.name == knownTask.agent).firstOrNull;
   final agent = knownTask == null || knownTask.agent.isEmpty

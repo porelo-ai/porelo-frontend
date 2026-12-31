@@ -9,13 +9,14 @@ import '../support/said.dart';
 /// is told before, and can renew it from the window.
 void main() {
   final now = DateTime.utc(2026, 11, 4, 20);
-  Task task({bool certified = true, DateTime? until}) => Task.from(
+  Task task({bool certified = true, DateTime? until, bool meantToEnd = false}) => Task.from(
     said(contract.Task.fromJson, <String, dynamic>{
       'name': 'p-work',
       'task': 'work',
       'project': 'p',
       'running': true,
       'certified': certified,
+      'certificateMeantToEnd': meantToEnd,
       'certifiedUntil': ?until?.toIso8601String(),
     }),
   );
@@ -29,6 +30,19 @@ void main() {
       contains('ends in 9 minutes'),
     );
     expect(certificateEnding(task(until: now.subtract(const Duration(hours: 1))), now: now), contains('has ended'));
+  });
+
+  // Harm: a person is asked to certify for a week what was released for an hour.
+  test('one meant to end asks for nothing before its end, and only says it after', () {
+    expect(certificateEnding(task(until: now.add(const Duration(minutes: 58)), meantToEnd: true), now: now), isNull);
+    expect(
+      certificateEnding(task(until: now.subtract(const Duration(minutes: 1)), meantToEnd: true), now: now),
+      'Its certificate has ended, so its commits and pushes are refused.',
+    );
+    expect(
+      certificateEnding(task(until: now.add(const Duration(minutes: 58))), now: now),
+      'Its certificate ends in 58 minutes. Certify it for another week.',
+    );
   });
 
   // Harm: the tile tells a person to do what its menu refuses, or says "0 minutes".

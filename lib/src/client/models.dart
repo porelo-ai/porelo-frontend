@@ -20,6 +20,7 @@ export 'models/stock.dart';
 export 'models/subtrees.dart';
 export 'models/task_output.dart';
 export 'models/task_sources.dart';
+export 'models/task_names.dart';
 export 'models/tasks.dart';
 export 'models/vault.dart';
 export 'models/work_target.dart';

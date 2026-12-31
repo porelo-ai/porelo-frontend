@@ -313,7 +313,7 @@ String? countedIn({required String project, required Repository repository, requ
   final up = listedUp - done < 0 ? 0 : listedUp - done;
   final names = [
     for (final task in tasks)
-      if (task.runningWork && here(task)) task.shown == task.name ? task.task : task.shown,
+      if (task.runningWork && here(task)) task.shownInItsProject,
   ];
   final of = '$up of ${counted == 1 ? '1 task' : '$counted tasks'} running';
   return names.isNotEmpty && names.length == up ? '$of: ${names.join(', ')}' : of;
@@ -325,8 +325,7 @@ String runningIn({required String project, required String repository, required 
   final running = [
     for (final task in tasks)
       // From a machine that names no short one, its name within the project, as before.
-      if (task.runningWork && task.project == project && task.repository == repository)
-        task.shown == task.name ? task.task : task.shown,
+      if (task.runningWork && task.project == project && task.repository == repository) task.shownInItsProject,
   ];
   return switch (running.length) {
     0 => 'no task running',

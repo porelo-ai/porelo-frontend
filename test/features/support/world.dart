@@ -298,8 +298,16 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
   /// Agents that could not be read, and why.
   Map<String, String> theAgentsItCannotRead = const <String, String>{};
 
+  /// How often it was asked for its agents.
+  int agentsAsked = 0;
+
+  /// What it refuses to name its agents with; null where it names them.
+  DaemonRefusal? agentsRefusal;
+
   @override
   Future<AgentsOnTheMachine> agentsOn() async {
+    agentsAsked++;
+    if (agentsRefusal case final refusal?) throw refusal;
     if (agentsTake > Duration.zero) await Future<void>.delayed(agentsTake);
     return (agents: theAgentsItHas, failures: theAgentsItCannotRead, shadowed: theAgentsItNeverUses);
   }
@@ -1162,6 +1170,10 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
               'name': each.name,
               'task': each.task,
               'label': caption,
+              'display': ?each.display,
+              'certified': each.certified,
+              if (each.certifiedUntil case final until?) 'certifiedUntil': until.toIso8601String(),
+              'certificateMeantToEnd': each.certificateMeantToEnd,
               'project': each.project,
               'securityClass': each.securityClass,
               'runtime': ?each.runtime,
@@ -1326,6 +1338,10 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
   }) => Task(
     name: task.name,
     label: task.label,
+    display: task.display,
+    certified: task.certified,
+    certifiedUntil: task.certifiedUntil,
+    certificateMeantToEnd: task.certificateMeantToEnd,
     project: task.project,
     securityClass: task.securityClass,
     runtime: task.runtime,
@@ -6188,6 +6204,10 @@ Map<String, dynamic> wire(Task task) => <String, dynamic>{
   'name': task.name,
   'task': task.task,
   'label': task.label,
+  'display': ?task.display,
+  'certified': task.certified,
+  if (task.certifiedUntil case final until?) 'certifiedUntil': until.toIso8601String(),
+  'certificateMeantToEnd': task.certificateMeantToEnd,
   'project': task.project,
   'securityClass': task.securityClass,
   'runtime': ?task.runtime,

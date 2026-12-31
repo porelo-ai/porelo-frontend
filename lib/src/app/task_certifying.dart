@@ -290,11 +290,15 @@ String _stamp(DateTime utc) {
 }
 
 /// What a person is told once [task]'s certificate is within a day of ending, or has ended, for a
-/// task that still runs on it; null at all other times, and where the machine does not say.
+/// task that still runs on it; null at all other times, and where the machine does not say. One whose certificate is
+/// meant to end says only that it has: nobody is asked to certify it for longer.
 String? certificateEnding(Task task, {DateTime? now}) {
   final until = task.certifiedUntil;
   if (!task.running || !task.certified || until == null) return null;
   final left = until.difference((now ?? DateTime.now()).toUtc());
+  if (task.certificateMeantToEnd) {
+    return left > Duration.zero ? null : 'Its certificate has ended, so its commits and pushes are refused.';
+  }
   if (left <= Duration.zero) {
     return 'Its certificate has ended, so its commits and pushes are refused. Certify it for another week.';
   }

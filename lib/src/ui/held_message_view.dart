@@ -70,14 +70,14 @@ class HeldMessageRow extends StatelessWidget {
                   : 'Leave it for now: nothing is decided, and it stays under Needs you.',
               key: ValueKey<String>('held-message-inbound ${message.task}/${message.handle}'),
             ),
-          Text('On ${_line(machine.name)}, in the task ${_line(message.task)}'),
+          Text('On ${_line(machine.name)}, in the task ${_line(fleet.shownOf(message.task))}'),
         ],
       ),
     );
     if (!resolved) return detail;
     return Semantics(
       container: true,
-      label: _line(message.task),
+      label: _line(fleet.shownOf(message.task)),
       child: InkWell(
         onTap: () => unawaited(
           showDialog<void>(
@@ -218,6 +218,7 @@ class _HeldMessageDialogState extends State<HeldMessageDialog> {
   String _who(String direction, String peer) => heldMessageWho(
     widget.message,
     task: widget.fleet.tasks.where((each) => each.name == widget.message.task).firstOrNull,
+    called: widget.fleet.shownOf(widget.message.task),
     agents: widget.agents,
     direction: direction,
     peer: peer,
@@ -368,7 +369,7 @@ class _HeldMessageDialogState extends State<HeldMessageDialog> {
                         _shown(
                           <String>[
                             'Machine: ${_line(widget.fleet.backend.label)}',
-                            'Task: ${_line(widget.message.task)}',
+                            'Task: ${_line(widget.fleet.shownOf(widget.message.task))}',
                             'Direction: ${_line(read.direction)}',
                             'Standing: ${_line(read.standing)}',
                             if (read.role.isNotEmpty) 'Role: ${_line(read.role)}',

@@ -1,4 +1,5 @@
 import 'package:porelo_contracts_daemon/setup.dart';
+import 'package:porelo_frontend/client.dart' show taskNameShown;
 
 import 'installation_commands.dart' show featureTitle;
 
@@ -7,7 +8,11 @@ import 'installation_commands.dart' show featureTitle;
 /// Everything the answer names is said: a kind without words of its own here stands by its name.
 final class TakeOffWords {
   /// Takes the [answer].
-  const TakeOffWords(this.answer);
+  const TakeOffWords(this.answer, {this.called});
+
+  /// What a person calls a task of an account, named within a project or, where that is null, by its name alone; null
+  /// where this window does not list that account's tasks.
+  final String? Function(String task, {String? account, String? project})? called;
 
   /// What the machine answered.
   final TakeOffAnswer answer;
@@ -156,9 +161,9 @@ final class TakeOffWords {
       final count => '$count commits',
     };
     return switch (each.kind) {
-      BlockingKind.task => 'The task ${each.name} is running$account',
+      BlockingKind.task => 'The task ${_task(each.name!, account: each.account)} is running$account',
       BlockingKind.commits =>
-        '${each.project}: $commits of the task ${each.task} ${each.count == 1 ? 'waits' : 'wait'} for a release'
+        '${each.project}: $commits of the task ${_task(each.task!, account: each.account, project: each.project)} ${each.count == 1 ? 'waits' : 'wait'} for a release'
             '$account',
       BlockingKind.unpushed => '${each.project}: $commits not pushed yet$account',
       BlockingKind.used => 'The account ${each.account} still uses Porelo',
@@ -175,6 +180,9 @@ final class TakeOffWords {
       _ => _byItsName(each.toJson()),
     };
   }
+
+  String _task(String task, {String? account, String? project}) =>
+      called?.call(task, account: account, project: project) ?? taskNameShown([task]);
 
   static String _part(String kind, String? name, String? group, String? account, Map<String, Object?> entry) =>
       switch (kind) {

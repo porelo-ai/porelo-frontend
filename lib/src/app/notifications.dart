@@ -209,11 +209,12 @@ class Notifications extends ChangeNotifier {
   /// Tells somebody about decisions waiting on one machine.
   ///
   /// [projectOf] resolves a task to its project, because a question knows which task it is about
-  /// and the switch is per project.
+  /// and the switch is per project; [called] says what a person calls the task.
   void watchClearance(
     Clearance clearance, {
     required String Function(String task) projectOf,
     required void Function(Prompt prompt) open,
+    String Function(String container)? called,
   }) {
     clearance.addListener(() {
       for (final prompt in clearance.waiting) {
@@ -221,7 +222,7 @@ class Notifications extends ChangeNotifier {
           Announcement(
             id: 'clearance/${prompt.identity}',
             title: 'Something is waiting for you',
-            body: '${prompt.task} is asking to reach ${prompt.shown}',
+            body: '${called?.call(prompt.task) ?? taskNameShown([prompt.task])} is asking to reach ${prompt.shown}',
             urgency: Urgency.waiting,
             project: projectOf(prompt.task),
           ),
@@ -244,8 +245,13 @@ class Notifications extends ChangeNotifier {
         final fleet = machines.watching(machine);
         if (fleet == null || (watched[fleet] ?? false)) continue;
         watched[fleet] = true;
-        watchClearance(fleet.clearance, projectOf: (task) => _projectOf(fleet, task), open: open);
-        watchAuthorizations(fleet.authorizations, machine: machine.name);
+        watchClearance(
+          fleet.clearance,
+          projectOf: (task) => _projectOf(fleet, task),
+          open: open,
+          called: fleet.shownOf,
+        );
+        watchAuthorizations(fleet.authorizations, machine: machine.name, called: fleet.shownOf);
       }
     }
 
@@ -260,10 +266,15 @@ class Notifications extends ChangeNotifier {
   /// service until somebody grants it is blocked the way a connection nobody allowed is.
   ///
   /// Once per raising: a grant that ends again later is a new question, and said again.
-  void watchAuthorizations(Authorizations authorizations, {required String machine, VoidCallback? open}) {
+  void watchAuthorizations(
+    Authorizations authorizations, {
+    required String machine,
+    VoidCallback? open,
+    String Function(String container)? called,
+  }) {
     authorizations.addListener(() {
       for (final needed in authorizations.open) {
-        final forWhat = needed.task.isEmpty ? '' : ' for ${needed.task}';
+        final forWhat = needed.task.isEmpty ? '' : ' for ${called?.call(needed.task) ?? taskNameShown([needed.task])}';
         _raise(
           Announcement(
             id: 'authorization/$machine/${needed.credential}/${needed.state}/${needed.at}',

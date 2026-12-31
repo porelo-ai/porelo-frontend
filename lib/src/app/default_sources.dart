@@ -33,7 +33,11 @@ class DefaultStart {
     this.thisComputer = false,
     this.inAVmOfThisMac = false,
     this.pickAtAForge,
+    this.called,
   });
+
+  /// What a person calls the task whose container is named; null where the machine's tasks are not known.
+  final String Function(String container)? called;
 
   /// The machine, as the person reads it.
   final String machineName;
@@ -57,12 +61,13 @@ class DefaultStart {
 /// Takes [name] out of `default` on [machine], called [machineName], and says what that came to, in the words the
 /// dialog of default's repositories and their rows share.
 ///
-/// Refused while a task of default works on it, which is said as not taken out.
+/// Refused while a task of default works on it, which is said as not taken out, the task as [called] says.
 Future<({String words, bool refused, bool keys})> takeOutOfDefault(
   FleetBackend machine,
   String machineName,
-  String name,
-) async {
+  String name, {
+  String Function(String container)? called,
+}) async {
   try {
     final done = await machine.leaveDefault(name);
     return (
@@ -77,6 +82,10 @@ Future<({String words, bool refused, bool keys})> takeOutOfDefault(
       ].join(' '),
     );
   } on DaemonRefusal catch (refusal) {
+    final tasks = [
+      for (final task in refusal.parameters['tasks'] as List<dynamic>? ?? const [])
+        called?.call('$task') ?? taskNameShown(['$task']),
+    ];
     return (
       // Gone already is no refusal: what was asked for is so.
       refused: refusal.name != 'NoSuchDefaultRepository',
@@ -84,7 +93,7 @@ Future<({String words, bool refused, bool keys})> takeOutOfDefault(
       words: switch (refusal.name) {
         'DefaultRepositoryInUse' =>
           'Tasks of default still work on $name: '
-              '${(refusal.parameters['tasks'] as List<dynamic>? ?? const []).join(', ')}. It stays in default until '
+              '${tasks.join(', ')}. It stays in default until '
               'they are removed.',
         'NoSuchDefaultRepository' => '$name was not in default any more.',
         _ => '$machineName refused it: ${refusal.parameters['message'] ?? refusal.name}.',
@@ -328,6 +337,9 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
   /// known.
   String? get reviewersClass => _starting.reviewersClass;
 
+  /// What a person calls [task] of Default, which reviewed a pull request.
+  String reviewerShown(String task) => _starting.reviewerShown(task);
+
   /// Chooses whether the work goes to the central forge at once, or the review is online; the machine is asked anew
   /// what that takes. A review needs no central forge, and one by a task that is there keeps its class.
   void goOnline({required bool chosen}) {
@@ -458,7 +470,7 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
 
   /// Takes [repository] out of Default.
   Future<void> takeOut(DefaultRepository repository) => _asking(() async {
-    final done = await takeOutOfDefault(_machine, machineName, repository.name);
+    final done = await takeOutOfDefault(_machine, machineName, repository.name, called: _window.called);
     if (done.refused) {
       problem = done.words;
     } else {
@@ -648,7 +660,7 @@ class DefaultSources extends ChangeNotifier with QuietAfterDispose {
       // By its name alone another repository put in under it meanwhile would go.
       final there = (await _machine.defaultRepositories()).where((each) => each.name == ours.name).firstOrNull;
       if (there == null || there.upstream != ours.upstream) return;
-      final done = await takeOutOfDefault(_machine, machineName, ours.name);
+      final done = await takeOutOfDefault(_machine, machineName, ours.name, called: _window.called);
       if (done.refused || done.keys) words = done.words;
       if (_left) unawaited(_window.readAgain());
     } on Object {

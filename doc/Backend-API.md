@@ -179,6 +179,8 @@ The OpenAPI documents carry the detail, a comment per call and per field. The sh
 ### What exists
 
 - `List`, `Watch` (streams), `Projects`, `WatchProjects` (streams), `Agents`, `Credentials`
+- `Agents` is also asked once for each connection as soon as the machine lists a task, a start or a waiting message, for
+  what it calls its agents (`label`). An agent it has no such name for, or every agent where it refuses, keeps its word.
 
 ### How long the window waits
 
@@ -770,7 +772,10 @@ Worth knowing before designing around them:
 
 - **A task's names and model come with the task.** A task is shown by its `label` where somebody set one, else by
   `display` (what the machine says a client shows), else by `name`; `name`, the container, is what every call takes and
-  is shown only in its details.
+  is shown only as *Its name*. A name that is a key's certified ahead (`ahead-` and eight hexadecimal digits) is never
+  shown in their place: the task is then *Task without a name*. A start under way is shown by its `display` likewise.
+- `certificateMeantToEnd` is required: `true` where the task's certificate is not to be renewed, so the window asks nobody
+  to certify it for another week and says only that it has ended.
 - `model` is what its start settled, `""` for the agent's own default; `modelLabel` is shown as it comes, else the id,
   with `modelFrom` beside it.
 - The start form asks `ProviderModels(project, repository?)` of its own machine and fills its model with the entry whose

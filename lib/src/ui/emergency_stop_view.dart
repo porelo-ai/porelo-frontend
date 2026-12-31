@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:porelo_frontend/client.dart' show taskNameShown;
 
 import '../app/emergency_stop.dart';
 import '../app/fleet_backend.dart';
@@ -58,6 +59,8 @@ class EmergencyStopDialog extends StatelessWidget {
 
   /// Stops everything.
   final VoidCallback onStopEverything;
+
+  String _called(String task) => fleet?.shownOf(task) ?? taskNameShown([task]);
 
   /// The machine's model; null where it is not watched, and no task is marked then.
   final FleetModel? fleet;
@@ -140,16 +143,15 @@ class EmergencyStopDialog extends StatelessWidget {
                   const SizedBox(height: Space.wide),
                   Text('What was stopped', style: Theme.of(context).textTheme.labelLarge),
                   const SizedBox(height: Space.tight),
-                  // Named, because the name is what `Start` takes: the row that says what
-                  // was stopped is the row that says how to bring it back.
+                  // Named as its row is, where it is started again.
                   for (final task in done.tasks)
                     Padding(
                       padding: const EdgeInsets.only(top: Space.tight),
                       child: _marked(
                         Text(
                           task.helpers == 0
-                              ? task.name
-                              : '${task.name}  ·  ${task.helpers} '
+                              ? _called(task.name)
+                              : '${_called(task.name)}  ·  ${task.helpers} '
                                     '${task.helpers == 1 ? 'helper' : 'helpers'}',
                           key: const Key('stopped-task'),
                           style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
@@ -199,8 +201,8 @@ class EmergencyStopDialog extends StatelessWidget {
                         padding: const EdgeInsets.only(left: Space.small, top: Space.tight),
                         child: _marked(
                           Text(switch (projectOf(task.name)) {
-                            final project? => '· ${task.name}, project $project',
-                            null => '· ${task.name}',
+                            final project? => '· ${_called(task.name)}, project $project',
+                            null => '· ${_called(task.name)}',
                           }, key: ValueKey('would-stop ${task.name}')),
                         ),
                       ),
@@ -300,7 +302,7 @@ class _EverywhereState extends State<_Everywhere> {
     ]);
   }
 
-  String _about(EmergencyStop? stop) {
+  String _about(EmergencyStop? stop, FleetModel? fleet) {
     if (stop == null) return 'not stopped this way. Its Porelo does not offer stopping everything.';
     if (stop.busy) return 'asking…';
     if (stop.problem != null) return stop.problem!;
@@ -309,7 +311,7 @@ class _EverywhereState extends State<_Everywhere> {
     if (preview == null) return '';
     final work = preview.tasks.isEmpty
         ? 'nothing is running'
-        : 'would stop ${preview.tasks.map((task) => task.name).join(', ')}';
+        : 'would stop ${preview.tasks.map((task) => fleet?.shownOf(task.name) ?? taskNameShown([task.name])).join(', ')}';
     return '$work. ${EmergencyStop.holdWords(preview)}';
   }
 
@@ -344,7 +346,7 @@ class _EverywhereState extends State<_Everywhere> {
                               text: name,
                               style: const TextStyle(fontWeight: FontWeight.bold),
                             ),
-                            TextSpan(text: ': ${_about(_stops[name])}'),
+                            TextSpan(text: ': ${_about(_stops[name], widget.fleets[name])}'),
                           ],
                         ),
                       ),

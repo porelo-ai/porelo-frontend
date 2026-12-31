@@ -16,6 +16,11 @@ import 'lost_contact.dart';
 /// One subscription covers every task, including tasks started after it, so there is one view of
 /// the machine rather than one view per piece of work.
 class Clearance extends ChangeNotifier {
+  /// Constructor taking what a person calls the task whose container is named.
+  Clearance({this._called});
+
+  final String Function(String container)? _called;
+
   final Map<String, Prompt> _asking = <String, Prompt>{};
   final List<Prompt> _settled = <Prompt>[];
   final Set<String> _answering = <String>{};
@@ -112,7 +117,7 @@ class Clearance extends ChangeNotifier {
       // accepted and dropped — an answer that goes nowhere would leave somebody believing they
       // had unblocked something.
       problem = refusal.name == 'NoClearance'
-          ? '${prompt.task} is no longer running, so nothing could be told.'
+          ? '${_called?.call(prompt.task) ?? taskNameShown([prompt.task])} is no longer running, so nothing could be told.'
           : 'Refused: ${refusal.name}.';
       _asking.remove(prompt.identity);
       _notify();

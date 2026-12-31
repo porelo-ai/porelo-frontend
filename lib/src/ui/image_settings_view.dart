@@ -6,12 +6,16 @@ import '../app/lost_contact.dart';
 import 'dialog_scroll.dart';
 import 'tokens.dart';
 
-/// Shows what [task]'s image was built with, read from [backend] when it opens.
-Future<void> showImageSettings(BuildContext context, {required FleetBackend backend, required String task}) =>
-    showDialog<void>(
-      context: context,
-      builder: (_) => ImageSettingsDialog(backend: backend, task: task),
-    );
+/// Shows what [task]'s image was built with, read from [backend] when it opens; a person calls the task [shown].
+Future<void> showImageSettings(
+  BuildContext context, {
+  required FleetBackend backend,
+  required String task,
+  String? shown,
+}) => showDialog<void>(
+  context: context,
+  builder: (_) => ImageSettingsDialog(backend: backend, task: task, shown: shown),
+);
 
 /// A setting's source in a person's words; one this window does not know, as it came.
 ///
@@ -43,13 +47,16 @@ String removedWords(RemovedSetting removed) =>
 /// The dialog [showImageSettings] shows: every setting, and where it comes from.
 class ImageSettingsDialog extends StatefulWidget {
   /// Constructor taking the machine and the task.
-  const ImageSettingsDialog({required this.backend, required this.task, super.key});
+  const ImageSettingsDialog({required this.backend, required this.task, this.shown, super.key});
 
   /// The machine the task is on.
   final FleetBackend backend;
 
-  /// The task whose image is asked about.
+  /// The task whose image is asked about, by the name a call takes.
   final String task;
+
+  /// What a person calls it; null where that is not known.
+  final String? shown;
 
   @override
   State<ImageSettingsDialog> createState() => _ImageSettingsDialogState();
@@ -57,6 +64,8 @@ class ImageSettingsDialog extends StatefulWidget {
 
 class _ImageSettingsDialogState extends State<ImageSettingsDialog> {
   ImageSettings? _said;
+
+  String get _called => widget.shown ?? taskNameShown([widget.task]);
 
   /// Why nothing could be read, in words.
   String? _problem;
@@ -76,7 +85,7 @@ class _ImageSettingsDialogState extends State<ImageSettingsDialog> {
       problem = 'Reading what an image was built with needs a newer Porelo on this machine.';
     } on DaemonRefusal catch (refusal) {
       problem = refusal.name == 'NoSuchTask'
-          ? 'This machine does not know a task called ${widget.task} any more.'
+          ? 'This machine does not know a task called $_called any more.'
           : 'The machine refused: ${refusal.name}.';
     } on Disconnected catch (lost) {
       problem = lostContact(lost);
@@ -158,7 +167,7 @@ class _ImageSettingsDialogState extends State<ImageSettingsDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     key: const Key('image-settings-dialog'),
-    title: Text('What ${widget.task} was built with'),
+    title: Text('What $_called was built with'),
     content: SizedBox(width: Sizes.dialog, child: _body(context)),
     actions: <Widget>[TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close'))],
   );

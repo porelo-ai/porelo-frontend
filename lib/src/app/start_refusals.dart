@@ -58,14 +58,39 @@ Object startRefusalSaid(Object error) => switch (error) {
   _ => error,
 };
 
+/// What a person calls the task named within [project], or within the project the words are about where it is null.
+typedef TaskCalled = String Function(String task, {String? project});
+
 /// What a refused start on [machine] says to a person, whichever way it was refused: each of `Start`'s refusals in
 /// its own words, any other error of the machine by what it says, **never by the wire's type name alone**. Also safe
 /// for an operation that is no start: the refusals only `Start` answers are the only ones worded as a start's.
-String startRefusalWords(Object error, {required String machine}) {
-  final said = startRefusalSaid(error);
+///
+/// [called] is what a person calls a task named within the start's project; without it the machine's name stands, by the
+/// rules of [taskNameShown]. [agentCalled] is what a person calls an agent; without it the agent's own word stands.
+String startRefusalWords(
+  Object error, {
+  required String machine,
+  TaskCalled? called,
+  String Function(String agent)? agentCalled,
+}) {
+  final said = switch (startRefusalSaid(error)) {
+    final SignInNeeded needed when agentCalled != null && needed.label.isEmpty => needed.labelled(
+      agentCalled(needed.agent),
+    ),
+    final other => other,
+  };
   String text(String key) => switch (said) {
     DaemonRefusal(:final parameters) when parameters[key] is String => (parameters[key] as String).trim(),
     _ => '',
+  };
+  String task(String key, {String? project}) => switch (text(key)) {
+    '' => 'The task',
+    final name => called?.call(name, project: project) ?? taskNameShown([name]),
+  };
+  // The container of a key certified ahead has a name nobody can use.
+  final container = switch (text('container')) {
+    '' => 'its container',
+    final name => taskNameShown([name]) == taskWithoutAName ? 'its container' : 'its container $name',
   };
   String sentence(String words) => words.isEmpty || '.!?'.contains(words[words.length - 1]) ? words : '$words.';
   return switch (said) {
@@ -74,6 +99,7 @@ String startRefusalWords(Object error, {required String machine}) {
     SignInNeeded(:final who) =>
       '$who is not signed in on $machine, so nothing was started. A sign-in to it already runs there: finish it, '
           'then start again.',
+    final EarlierWorkWaits waits => waits.words(waits.task.isEmpty ? 'It' : called?.call(waits.task)),
     DaemonRefusal(name: 'StartsHeld', :final parameters) => _heldWords(parameters['holds'], machine),
     DaemonRefusal(name: 'VaultLocked') =>
       'The vault on $machine is locked, so nothing was done. Unlock it, then try again.',
@@ -86,20 +112,20 @@ String startRefusalWords(Object error, {required String machine}) {
       '$machine has never met ${text('host').isEmpty ? 'the repository\'s host' : text('host')}, so nothing was '
           'started.${text('detail').isEmpty ? '' : ' ${sentence(text('detail'))}'}',
     DaemonRefusal(name: 'BranchTaken') =>
-      '${_task(text('task'))} was not started: its branch${text('branch').isEmpty ? '' : ' ${text('branch')}'} is '
+      '${task('task')} was not started: its branch${text('branch').isEmpty ? '' : ' ${text('branch')}'} is '
           'taken.${text('detail').isEmpty ? '' : ' ${sentence(text('detail'))}'} Name another branch.',
     DaemonRefusal(name: 'ContainerNameTaken') when text('blocking').isNotEmpty =>
-      '${_task(text('task'))} was not started: its container ${text('container')} is held by '
+      '${task('task')} was not started: $container is held by '
           '${lineShownWithin(text('blocking'), 64)} on $machine. '
           "'porelo doctor' there says more.",
     DaemonRefusal(name: 'ContainerNameTaken') =>
-      '${_task(text('task'))} was not started: its container ${text('container')} is held by '
-          '${text('ownerTask').isEmpty ? 'something $machine cannot name' : 'the task ${text('ownerTask')}${text('ownerProject').isEmpty ? '' : ' of ${text('ownerProject')}'}'}. '
+      '${task('task')} was not started: $container is held by '
+          '${text('ownerTask').isEmpty ? 'something $machine cannot name' : 'the task ${task('ownerTask', project: text('ownerProject').isEmpty ? null : text('ownerProject'))}${text('ownerProject').isEmpty ? '' : ' of ${text('ownerProject')}'}'}. '
           'Choose another task name.',
     DaemonRefusal(name: 'AlreadyStarting') =>
-      '${_task(text('task'))} is being started on $machine already; nothing more was started.',
+      '${task('task')} is being started on $machine already; nothing more was started.',
     DaemonRefusal(name: 'MadeWithAnother') =>
-      '${_task(text('task'))} was made with ${text('agent').isEmpty ? 'another agent' : text('agent')}'
+      '${task('task')} was made with ${text('agent').isEmpty ? 'another agent' : agentCalled?.call(text('agent')) ?? text('agent')}'
           '${text('model').isEmpty ? '' : ' (${text('model')})'} and starts again only with it; nothing was started.',
     SourcesRefused(:final checks) => switch ([
       for (final check in checks)
@@ -110,15 +136,15 @@ String startRefusalWords(Object error, {required String machine}) {
     },
     CheckoutRefused(:final reason, :final detail) =>
       'Nothing was started on $machine: ${checkoutRefusedWords(reason, saidShown(detail))}',
-    DaemonRefusal(name: 'ReviewKeepsClass') => switch ((_task(saidShown(text('task'))), text('securityClass'))) {
-      (final task, final has) when has == 'guarded' || has == 'online' =>
-        'No review was started on $machine: $task reviews it and is $has, and a task keeps its class. Choose '
+    DaemonRefusal(name: 'ReviewKeepsClass') => switch ((saidShown(task('task')), text('securityClass'))) {
+      (final which, final has) when has == 'guarded' || has == 'online' =>
+        'No review was started on $machine: $which reviews it and is $has, and a task keeps its class. Choose '
             '${has == 'online' ? 'Online' : 'Guarded'} to have it review again.',
-      (final task, _) =>
-        'No review was started on $machine: $task reviews it, and whether it is guarded or online cannot be read '
+      (final which, _) =>
+        'No review was started on $machine: $which reviews it, and whether it is guarded or online cannot be read '
             'there. Remove that task to have a new review.',
     },
-    DaemonRefusal(name: 'NoSuchTask') => '$machine has no task${text('task').isEmpty ? '' : ' ${text('task')}'}.',
+    DaemonRefusal(name: 'NoSuchTask') => '$machine has no task${text('task').isEmpty ? '' : ' ${task('task')}'}.',
     DaemonRefusal(name: 'RightsChanged') =>
       '$machine refused: a task keeps the workspace, equipment and rights it was started with. Start a new task '
           'for others.',
@@ -159,6 +185,7 @@ String namedStartRefusalWords(
   Map<String, Object?> parameters = const {},
   String? detail,
   String? agentLabel,
+  TaskCalled? called,
 }) {
   final refusal = DaemonRefusal(name, {
     if (detail != null && detail.trim().isNotEmpty) 'detail': detail,
@@ -166,7 +193,11 @@ String namedStartRefusalWords(
       if (value is String) key: value,
   });
   final said = startRefusalSaid(refusal);
-  final words = startRefusalWords(said is SignInNeeded ? said.labelled(agentLabel ?? '') : said, machine: machine);
+  final words = startRefusalWords(
+    said is SignInNeeded ? said.labelled(agentLabel ?? '') : said,
+    machine: machine,
+    called: called,
+  );
   bool given(String key) => (refusal.parameters[key] as String? ?? '').trim().isNotEmpty;
   // A reason alone is a code, as unknown to the person as the name.
   final onlyACode = !given('detail') && !given('message') && words.startsWith('$machine refused: ');
@@ -256,8 +287,6 @@ bool isStartRefusal(Object error) =>
   StartRefused(:final action) => ('StartRefused', {'action': action.name}),
   _ => null,
 };
-
-String _task(String task) => task.isEmpty ? 'The task' : task;
 
 /// Why `StartsHeld` refused a start on [machine], from the holds it named, each with the way it is lifted: an emergency
 /// stop's by Lift the stop on the machine's page, a restart's by Go on there, the host's only by the host. A refusal

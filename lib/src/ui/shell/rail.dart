@@ -174,6 +174,10 @@ class RailPanel extends StatelessWidget {
               final machine? => services.machines.watching(machine),
               null => null,
             }, section),
+        tasksOn: (name) => switch (services.machines.all.where((machine) => machine.name == name).firstOrNull) {
+          final machine? => attention.tasksOn(machine),
+          null => null,
+        },
         machineEntries: [
           for (final run in rows.preparations)
             (

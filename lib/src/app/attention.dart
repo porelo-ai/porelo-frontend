@@ -6,7 +6,7 @@ import 'held_message_words.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:porelo_block/porelo_block.dart' show BlockUrgency;
+import 'package:porelo_block/porelo_block.dart' show BlockHeldStart, BlockUrgency;
 import 'package:porelo_frontend/client.dart';
 
 import 'agent_sign_in.dart' show SigningIn;
@@ -21,6 +21,7 @@ import 'organization_source.dart';
 import 'settings.dart';
 import 'host_hold_words.dart' show needsYouAfterRestart;
 import 'start_refusals.dart' show SignInsNeeded;
+import 'task_starts.dart';
 import 'window_log.dart';
 
 /// Why a tile sits where it does. Earlier is more urgent.
@@ -261,8 +262,11 @@ class Attention extends ChangeNotifier {
   /// The installed agents of the row's own machine, where the frame has read them.
   List<Agent> Function(Machine machine)? agentsFor;
 
-  /// Shows the rows again once [agentsFor] can name who wrote.
-  void writersNamed() {
+  /// The starts the building blocks hold back on a machine; null in a window without blocks.
+  List<BlockHeldStart> Function(Machine machine)? heldStartsFor;
+
+  /// Shows the rows again once [agentsFor] can name who wrote, or [heldStartsFor] answers other starts.
+  void askedAnew() {
     if (!_disposed) notifyListeners();
   }
 
@@ -270,6 +274,7 @@ class Attention extends ChangeNotifier {
   String messageHeadline(Machine machine, HeldMessage message) => heldMessageWho(
     message,
     task: fleetOf(machine)?.tasks.where((each) => each.name == message.task).firstOrNull,
+    called: fleetOf(machine)?.shownOf(message.task),
     agents: agentsFor?.call(machine) ?? const [],
   );
 
@@ -941,6 +946,12 @@ class Attention extends ChangeNotifier {
     _changed();
   }
 
+  /// What a person calls the task whose container is [container] on the machine named [machine].
+  String calledOn(String machine, String container) {
+    final listed = _machines.all.where((each) => each.name == machine).firstOrNull;
+    return (listed == null ? null : _fleet(listed)?.shownOf(container)) ?? taskNameShown([container]);
+  }
+
   /// Outcomes already placed under *Recently resolved*, so one whose time is up does not return.
   final Set<String> _outcomesKept = <String>{};
 
@@ -1052,8 +1063,28 @@ class Attention extends ChangeNotifier {
       if (!_workIsRead(machine)) machine.name,
   ];
 
-  /// The whole Work total; a filter never changes it and an incomplete read has no total.
-  int? get workCount => workRead() ? tiles.length : null;
+  /// The whole Work total, starts included; a filter never changes it and an incomplete read has no total.
+  int? get workCount => workRead() ? machinesOnce.fold<int>(0, (sum, machine) => sum + _rowsOn(machine)) : null;
+
+  /// How many rows the *Tasks* of [machine] have; null while its list is not read.
+  int? tasksOn(Machine machine) => workRead(onlyMachine: machine) ? _rowsOn(machine) : null;
+
+  int _rowsOn(Machine machine) {
+    final (starts, tiles) = rowsOn(machine);
+    return starts.length + tiles.length;
+  }
+
+  /// Everything *Work* and *Tasks* list of [machine]: its starts, and its work but what a start of these brings up.
+  (List<StartRow>, List<Tile>) rowsOn(Machine machine) => (
+    switch (_fleet(machine)) {
+      final fleet? => startRowsOn(machine, fleet, held: heldStartsFor?.call(machine) ?? const []),
+      null => const [],
+    },
+    [
+      for (final tile in tilesOn(machine))
+        if (tile.task == null || !tile.fleet.isStarting(tile.task!)) tile,
+    ],
+  );
 
   /// Whether every machine, and every building block, has said what needs a person.
   bool get needsRead => machinesRead && blocksUnread.isEmpty;

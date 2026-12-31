@@ -642,6 +642,11 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
     return its == 'guarded' || its == 'online' ? its : null;
   }
 
+  /// What a person calls [task] of Default, which reviewed a pull request.
+  String reviewerShown(String task) =>
+      _listed.where((each) => each.project == defaultProject && each.task == task).firstOrNull?.shownInItsProject ??
+      taskNameShown([task]);
+
   /// Whether [online] is the class of the task that reviews again, and not what the person chose.
   bool _classIsTheReviewers = false;
 

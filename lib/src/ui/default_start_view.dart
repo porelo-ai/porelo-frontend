@@ -88,7 +88,7 @@ class _DefaultStartPanelState extends State<DefaultStartPanel> {
           },
           if (sources.busy) Text('Asking ${sources.machineName}…', key: const Key('default-asking')),
           if (sources.pullRequest case final chosen? when !sources.busy) ...<Widget>[
-            _ReviewSaid(chosen: chosen),
+            _ReviewSaid(sources: sources, chosen: chosen),
             _ReviewClassChoice(sources: sources, chosen: chosen),
             ?widget.underTheReviewsClass,
           ] else if (sources.offersTheClass && !sources.busy)
@@ -131,6 +131,7 @@ class _DefaultStartPanelState extends State<DefaultStartPanel> {
     final branch = here?.branch;
     if (here == null || branch == null) return null;
     Widget pullRequest(double width) => PullRequestField(
+      reviewerShown: widget.sources.reviewerShown,
       open: widget.sources.pullRequests,
       chosen: widget.sources.pullRequest,
       branch: branch,
@@ -266,7 +267,9 @@ class _DefaultStartPanelState extends State<DefaultStartPanel> {
 
 /// What a start with a pull request picked does, where work says how it leaves the machine.
 class _ReviewSaid extends StatelessWidget {
-  const _ReviewSaid({required this.chosen});
+  const _ReviewSaid({required this.sources, required this.chosen});
+
+  final DefaultSources sources;
 
   final OpenPullRequest chosen;
 
@@ -282,7 +285,7 @@ class _ReviewSaid extends StatelessWidget {
           Icon(Icons.rate_review_outlined, color: Theme.of(context).colorScheme.primary),
           Expanded(
             child: Text(
-              by == null ? 'An agent reviews $which' : '${saidShown(by)} reviews $which again',
+              by == null ? 'An agent reviews $which' : '${sources.reviewerShown(by)} reviews $which again',
               key: const Key('review-said'),
               style: text.bodyLarge,
             ),
@@ -336,9 +339,9 @@ class _ReviewClassChoice extends StatelessWidget {
         if (chosen.reviewedBy case final by?)
           Text(
             kept == null
-                ? '${saidShown(by)} reviewed it before, and whether it is guarded or online is not known here. A task '
+                ? '${sources.reviewerShown(by)} reviewed it before, and whether it is guarded or online is not known here. A task '
                       'keeps its class, so the machine refuses another review by it in the other one.'
-                : '${saidShown(by)} reviewed it before and is $kept. A task keeps its class, so another review by it '
+                : '${sources.reviewerShown(by)} reviewed it before and is $kept. A task keeps its class, so another review by it '
                       'cannot change that.',
             key: const Key('review-class-kept'),
           ),

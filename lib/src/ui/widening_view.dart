@@ -63,7 +63,7 @@ class _WideningDialogState extends State<WideningDialog> {
       final refused = widening.preview?.outcome.failedOutright ?? false;
 
       return AlertDialog(
-        title: Text('Let ${task?.name ?? 'this work'} reach something new'),
+        title: Text('Let ${task?.shown ?? 'this work'} reach something new'),
         content: SizedBox(
           width: Sizes.reachDialog,
           child: DialogScroll(

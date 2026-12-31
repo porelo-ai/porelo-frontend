@@ -9,6 +9,7 @@ import 'clearance.dart';
 import 'holds.dart';
 import 'start.dart';
 import 'subtrees.dart';
+import 'task_names.dart';
 import 'task_output.dart';
 import 'task_sources.dart';
 import 'wire.dart';
@@ -239,6 +240,9 @@ class Task {
   /// When that certificate ends; null where the machine does not say.
   final DateTime? certifiedUntil;
 
+  /// Whether its certificate is meant to end with the time released for it, so nobody is asked to certify it anew.
+  final bool certificateMeantToEnd;
+
   /// Project it belongs to, or empty when nothing recorded one.
   final String project;
 
@@ -423,12 +427,12 @@ class Task {
   final String? modelFrom;
 
   /// What to call it for a person: the caption somebody set, else what the machine says a client shows, else, from
-  /// a machine that does not say, [name] as before. **Never what a call takes**: that is [name].
-  String get shown {
-    if (label.isNotEmpty) return label;
-    if (display case final display? when display.isNotEmpty) return display;
-    return name;
-  }
+  /// a machine that does not say, [name], by the rules of [taskNameShown]. **Never what a call takes**: that is [name].
+  String get shown => taskNameShown([label, display, name]);
+
+  /// [shown] where its project stands beside it: without a caption or a name the machine says, its name within the
+  /// project comes before its container's.
+  String get shownInItsProject => taskNameShown([label, display, task, name]);
 
   /// Its agent, model and provider in one line (`Claude Code · Opus 5.5 via anthropic, from the repository`), with
   /// [agentLabel] the agent's own name; null where the machine does not say which model it runs.
@@ -461,6 +465,7 @@ class Task {
     this.modelFrom,
     this.certified = false,
     this.certifiedUntil,
+    this.certificateMeantToEnd = false,
     required this.project,
     required this.securityClass,
     this.runtime,
@@ -718,6 +723,7 @@ class Task {
     modelFrom: said.modelFrom,
     certified: said.certified,
     certifiedUntil: DateTime.tryParse(said.certifiedUntil)?.toUtc(),
+    certificateMeantToEnd: said.certificateMeantToEnd,
     project: said.project,
     securityClass: said.securityClass,
     runtime: said.runtime,

@@ -11,12 +11,13 @@ const notSaid = 'not said';
 const _longestAddress = 2048;
 
 /// The workspace [task] was started with, for a person: the kind the machine recorded, the place of another task's
-/// work, and the tasks whose landed work it reads beside it. A kind this build does not know is said by its name.
-String workspaceWords(Task task) {
+/// work, and the tasks whose landed work it reads beside it, called as [called] says. A kind this build does not know is
+/// said by its name.
+String workspaceWords(Task task, {String Function(String task)? called}) {
   final kind = switch (task.workspace) {
     null => notSaid,
     'own' => 'its own work',
-    'foreign' => switch (_placeWords(task.place)) {
+    'foreign' => switch (_placeWords(task.place, called)) {
       '' => "another task's work, frozen and read only",
       final place => "another task's work, frozen and read only: $place",
     },
@@ -31,7 +32,7 @@ String workspaceWords(Task task) {
   return switch (task.readLanded) {
     null => '$kind\nlanded work it reads: $notSaid',
     [] => kind,
-    final tasks => '$kind\nreads the landed work of ${tasks.map(_named).join(', ')}',
+    final tasks => '$kind\nreads the landed work of ${tasks.map((each) => _task(each, called)).join(', ')}',
   };
 }
 
@@ -72,13 +73,19 @@ const _unnamedRight = 'a right the machine did not name';
 
 /// Where a run works, for a person; empty where [place] names nothing. Every part is the machine's text, shown
 /// without controls so none adds a line of its own.
-String _placeWords(RunPlace? place) => switch (place) {
+String _placeWords(RunPlace? place, String Function(String task)? called) => switch (place) {
   RunPlace(gatePush: (repository: final repository?, :final name)) =>
-    'the push ${_named(name)} in ${_named(repository)} at the gate',
-  RunPlace(gatePush: (repository: null, :final name)) => 'the push ${_named(name)} at the gate',
+    'the push ${_task(name, called)} in ${_named(repository)} at the gate',
+  RunPlace(gatePush: (repository: null, :final name)) => 'the push ${_task(name, called)} at the gate',
   RunPlace(pullRequest: final address?) => 'the pull request ${shownName(address, most: _longestAddress)}',
   RunPlace(ownPullRequest: true) => 'its own pull request',
   _ => '',
+};
+
+/// What a person calls the task the machine names [task].
+String _task(String task, String Function(String task)? called) => switch (shownName(task)) {
+  '' => _named(task),
+  final shown => called?.call(shown) ?? taskNameShown([shown]),
 };
 
 /// A name the machine sent, or that it sent none that can be shown.

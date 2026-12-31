@@ -111,6 +111,7 @@ class Session extends ChangeNotifier with QuietAfterDispose {
   Session({
     required this.task,
     required this.machine,
+    this._called,
     OpenTerminal? open,
     int columns = 80,
     int rows = 24,
@@ -134,6 +135,11 @@ class Session extends ChangeNotifier with QuietAfterDispose {
 
   /// Which container, as `List` reports it and as every other method takes it.
   final String task;
+
+  final String Function()? _called;
+
+  /// What a person calls [task], as its machine lists it now.
+  String get shown => _called?.call() ?? taskNameShown([task]);
 
   /// When the task was started, as its listing says, or null when it does not. What its agent
   /// shows from before then is an earlier start's, however current it looks.
@@ -511,7 +517,15 @@ class Sessions extends ChangeNotifier {
   /// **The same work again returns what is there**: one container holds one session, and a second way
   /// in would draw the same screen twice; asked for in another [home], it moves there. **Other work leaves the one
   /// that was open** without asking — nothing at the far end stops.
-  Session openOn(String task, Machine machine, {DateTime? startedAt, SessionHome home = SessionHome.running}) {
+  ///
+  /// [called] says what a person calls the task whenever it is named.
+  Session openOn(
+    String task,
+    Machine machine, {
+    String Function()? called,
+    DateTime? startedAt,
+    SessionHome home = SessionHome.running,
+  }) {
     final open = _current;
     if (open != null && open.task == task && open.machine == machine && open.startedAt == startedAt) {
       if (_home != home) {
@@ -521,7 +535,7 @@ class Sessions extends ChangeNotifier {
       return open;
     }
     if (open != null) unawaited(_end(open));
-    final session = Session(task: task, machine: machine, open: openTerminal, startedAt: startedAt);
+    final session = Session(task: task, machine: machine, called: called, open: openTerminal, startedAt: startedAt);
     _current = session;
     _home = home;
     notifyListeners();

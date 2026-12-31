@@ -185,7 +185,7 @@ void main() {
     testWidgets('''the dialog says the name will not move''', (tester) async {
       await bddSetUp(tester);
       await iAskWhatThisWorkShouldReadAs(tester);
-      await itSays(tester, 'Its name stays porelo-checkout-shell');
+      await itSays(tester, 'Its own name stays');
     });
     testWidgets('''recreating says why it exists, and what it costs''', (tester) async {
       await bddSetUp(tester);

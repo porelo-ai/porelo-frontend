@@ -85,8 +85,8 @@ void main() {
       await bddSetUp(tester);
       await theWorkRunsBrokeredTo(tester, 'porelo-checkout-shell', 'an-agent', 'github-copilot');
       await theWorkRunsBrokeredTo(tester, 'porelo-billing-shell', 'an-agent', '');
-      await theTileSays(tester, 'porelo-checkout-shell', 'an-agent via github-copilot');
-      await theTileSays(tester, 'porelo-billing-shell', 'an-agent');
+      await theTileSays(tester, 'porelo-checkout-shell', 'An Agent via github-copilot');
+      await theTileSays(tester, 'porelo-billing-shell', 'An Agent');
       await theTileDoesNotSay(tester, 'porelo-billing-shell', 'via');
       await iSelectTheWork(tester, 'porelo-checkout-shell');
       await iOpenTheSelection(tester);

@@ -378,6 +378,8 @@ class _ShellState extends State<Shell> {
     super.initState();
     PressBinding.page = _pageKind;
     final services = widget.services;
+    services.gate.taskShown = (backend, project, task) =>
+        _fleetOn(backend)?.shownOfTask(project: project, task: task) ?? taskNameShown([task]);
     _wiring = ShellWiring(
       machines: services.machines,
       shell: services.shell,
@@ -1568,11 +1570,18 @@ class _ShellState extends State<Shell> {
     notWatchedYet: _notWatchedYet,
     open: () => mounted,
     pickAFile: widget.services.pickAFile,
-    askHowToEnforce: (task) async => (await askHowToEnforce(context, task: task.name, now: task.clearance))?.name,
+    askHowToEnforce: (task) async => (await askHowToEnforce(context, task: task.shown, now: task.clearance))?.name,
     whatEnforcementDid: whatEnforcementDid,
     openTheChat: (machine, task) => unawaited(_openChat(machine, task.project, task.conversation!)),
-    showPeers: ({required backend, required task, required mailboxes, required sameProject}) =>
-        showPeers(context, backend: backend, task: task, mailboxes: mailboxes, sameProject: sameProject),
+    showPeers: ({required backend, required task, required mailboxes, required sameProject, required called}) =>
+        showPeers(
+          context,
+          backend: backend,
+          task: task,
+          mailboxes: mailboxes,
+          sameProject: sameProject,
+          called: called,
+        ),
     askWhichFileToTakeBack: (task, files) => askWhichFileToTakeBack(context, task, files),
     askWordsForTheInbox: (task) => askWordsForTheInbox(context, task),
     showNarrowing: (narrowing, {required onConsider, required onApply}) =>
@@ -1813,6 +1822,7 @@ class _ShellState extends State<Shell> {
       taskLog,
       formatted: true,
       earlierLines: hasPart(tile.fleet, MachinePart.earlierLines),
+      called: () => tile.fleet.shownOf(task.name),
     );
     widget.services.shell.openLog(task.name, taskLog, formatted: true);
   }
@@ -1823,10 +1833,16 @@ class _ShellState extends State<Shell> {
     final fleet = _fleet;
     if (fleet == null) return _notWatchedYet();
     final log = hasPart(fleet, MachinePart.logList)
-        ? await askWhichLog(context, task: task.name, logs: fleet.backend.logsOf(task.name))
+        ? await askWhichLog(context, task: task.shown, logs: fleet.backend.logsOf(task.name))
         : taskLog;
     if (log == null || !mounted) return;
-    widget.services.logs.open(fleet.backend, task.name, log, earlierLines: hasPart(fleet, MachinePart.earlierLines));
+    widget.services.logs.open(
+      fleet.backend,
+      task.name,
+      log,
+      earlierLines: hasPart(fleet, MachinePart.earlierLines),
+      called: () => fleet.shownOf(task.name),
+    );
     widget.services.shell.openLog(task.name, log);
   }
 
@@ -2668,11 +2684,19 @@ class _ShellState extends State<Shell> {
     goTo: (place) => _treePlace.choose(place, false),
   );
 
+  /// The model of the machine [backend] reaches, or null where it is watched no more.
+  FleetModel? _fleetOn(FleetBackend backend) => widget.services.machines.all
+      .map(widget.services.machines.watching)
+      .nonNulls
+      .where((each) => identical(each.backend, backend))
+      .firstOrNull;
+
   /// What `default` holds on each machine, and taking a repository out of it.
   late final _defaultProject = DefaultProject(
     machines: widget.services.machines,
     shell: widget.services.shell,
-    takeOut: (backend, machine, repository) async => (await takeOutOfDefault(backend, machine, repository)).words,
+    takeOut: (backend, machine, repository) async =>
+        (await takeOutOfDefault(backend, machine, repository, called: _fleetOn(backend)?.shownOf)).words,
     say: _say,
     notWatchedYet: _notWatchedYet,
     changed: () => setState(() {}),

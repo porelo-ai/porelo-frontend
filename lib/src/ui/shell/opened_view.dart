@@ -192,6 +192,7 @@ Widget? openedView(ShellServices services, OpenedViewPorts ports, {Machine? on})
       final login = machine.needsATunnel ? machine.host : null;
       final sshConfig = reviewFetchConfig(machine, windows: desk.isWindows);
       return ReviewView(
+        trialCalled: fleet == null ? null : (trial) => fleet.shownOfTask(project: trial.project, task: trial.task),
         gate: services.gate,
         onBack: services.shell.openGate,
         onClose: services.shell.close,

@@ -20,7 +20,11 @@ class TakeOffSubject {
     this.hasRow = true,
     this.otherRows,
     this.isVm = false,
+    this.called,
   });
+
+  /// What a person calls a task of an account, as [TakeOffWords.called] takes it.
+  final String? Function(String task, {String? account, String? project})? called;
 
   /// The machine's name.
   final String name;
@@ -85,7 +89,7 @@ class _TakeOffDialogState extends State<TakeOffDialog> {
     listenable: _run,
     builder: (context, _) {
       final running = _run.step == TakeOffStep.running;
-      final words = _run.shown == null ? null : TakeOffWords(_run.shown!.answer);
+      final words = _run.shown == null ? null : TakeOffWords(_run.shown!.answer, called: widget.subject.called);
       final theme = Theme.of(context);
       final red = theme.colorScheme.error;
       return PopScope(

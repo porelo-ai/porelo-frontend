@@ -29,7 +29,7 @@ import '../work_page.dart';
 void showImageSettingsOf(BuildContext context, Tile tile) {
   final task = tile.task;
   if (task == null) return;
-  unawaited(showImageSettings(context, backend: tile.fleet.backend, task: task.name));
+  unawaited(showImageSettings(context, backend: tile.fleet.backend, task: task.name, shown: task.shown));
 }
 
 /// Every piece of work on every machine (or on [onlyMachine]), or what is open over it.
@@ -211,16 +211,6 @@ class WorkArea extends StatelessWidget {
             onCloseView: (tile) => unawaited(closeTaskView(services.views, tile.fleet, tile.machine, tile.task!)),
             blockTasks: blockTasks,
           ),
-          startsOn: (machine) => switch (services.machines.watching(machine)) {
-            final fleet? => startRowsOn(
-              machine,
-              fleet,
-              held: services.blocks?.heldStarts(machine.name) ?? const [],
-              agents: attention.agentsFor?.call(machine) ?? const [],
-            ),
-            null => const [],
-          },
-          startsChanged: services.blocks?.heldChanged,
           startRow: (row) => StartRowView(
             row: row,
             namesMachine: onlyMachine == null,
@@ -339,12 +329,12 @@ class WorkTile extends StatelessWidget {
       settings: services.machines.settings,
       blockTasks: blockTasks,
       namesMachine: namesMachine,
-      startFailed: failed == null ? null : failedStartWords(failed, machine: tile.machine.name),
+      startFailed: failed == null ? null : failedStartWords(failed, machine: tile.machine.name, fleet: tile.fleet),
       startRepair: switch (failed == null ? null : failedStartRepair(failed)) {
         (final repair, final agent) => (
           repair.words,
           () => unawaited(switch (repair) {
-            StartRepair.signIn => onSignIn(tile.machine, agent, ''),
+            StartRepair.signIn => onSignIn(tile.machine, agent, tile.fleet.agentShown(agent)),
             StartRepair.unlock => onUnlock(tile.machine),
           }),
         ),

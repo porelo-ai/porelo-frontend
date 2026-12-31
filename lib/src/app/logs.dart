@@ -13,7 +13,12 @@ import 'fleet_backend.dart';
 /// record follows, for the same reason.
 class LogTail {
   /// Constructor taking which log of which task this is.
-  LogTail({required this.task, required this.log, this.formatted = false, this.earlierLines = true});
+  LogTail({required this.task, required this.log, this.formatted = false, this.earlierLines = true, this._called});
+
+  final String Function()? _called;
+
+  /// What a person calls [task], as its machine lists it now.
+  String get shown => _called?.call() ?? taskNameShown([task]);
 
   /// Whether its machine gives the lines before those the tail sent.
   final bool earlierLines;
@@ -248,13 +253,20 @@ class Logs extends ChangeNotifier {
   static const int firstLines = 1000;
 
   /// Opens a log, or hands back the one already open on it; without [earlierLines] nothing before what its tail sends is
-  /// asked for, as its machine has no call for it.
-  LogTail open(FleetBackend backend, String task, String log, {bool formatted = false, bool earlierLines = true}) {
+  /// asked for, as its machine has no call for it. [called] says what a person calls the task whenever it is named.
+  LogTail open(
+    FleetBackend backend,
+    String task,
+    String log, {
+    bool formatted = false,
+    bool earlierLines = true,
+    String Function()? called,
+  }) {
     final key = _keyOf(task, log, formatted);
     final already = _open[key];
     if (already != null) return already;
 
-    final tail = LogTail(task: task, log: log, formatted: formatted, earlierLines: earlierLines);
+    final tail = LogTail(task: task, log: log, formatted: formatted, earlierLines: earlierLines, called: called);
     _open[key] = tail;
     _backends[key] = backend;
     _read(key, backend, tail);
@@ -303,7 +315,7 @@ class Logs extends ChangeNotifier {
           },
           onError: (Object error) {
             if (first) return failedToReplace(error);
-            tail.problem = _wordsFor(error, tail.task, tail.log);
+            tail.problem = _wordsFor(error, tail.shown, tail.log);
             _stopReading(key);
             _notify();
           },
@@ -354,7 +366,7 @@ class Logs extends ChangeNotifier {
           notice: 'The machine no longer had this log as it was read. It is read again from its end.',
           notServed: (error) => error is DaemonRefusal && error.name == 'NoSuchLog'
               ? 'This log no longer exists on the machine. What was read stays here.'
-              : 'The log could not be read again from its end: ${_wordsFor(error, tail.task, tail.log)}',
+              : 'The log could not be read again from its end: ${_wordsFor(error, tail.shown, tail.log)}',
         );
         return;
       } else if (error is DaemonRefusal && error.name == 'InvalidParameter') {
@@ -365,7 +377,7 @@ class Logs extends ChangeNotifier {
             'The machine refused the position of the earlier lines. Trying again reads the log from its end.';
       } else {
         tail.older = OlderLines.failed;
-        tail.olderWords = 'Earlier lines could not be read: ${_wordsFor(error, tail.task, tail.log)}';
+        tail.olderWords = 'Earlier lines could not be read: ${_wordsFor(error, tail.shown, tail.log)}';
       }
       _notify();
       return;
@@ -439,7 +451,7 @@ class Logs extends ChangeNotifier {
       key,
       backend,
       tail,
-      notServed: (error) => 'The log could not be read from its end: ${_wordsFor(error, tail.task, tail.log)}',
+      notServed: (error) => 'The log could not be read from its end: ${_wordsFor(error, tail.shown, tail.log)}',
     );
   }
 
@@ -482,9 +494,9 @@ class Logs extends ChangeNotifier {
     _notify();
   }
 
-  static String _wordsFor(Object error, String task, String log) {
+  static String _wordsFor(Object error, String shown, String log) {
     if (error is DaemonRefusal && error.name == 'NoSuchLog') {
-      return '$task has no log called "$log".';
+      return '$shown has no log called "$log".';
     }
     if (error is FeatureNotSupported) return '$error';
     if (error is UnreadableAnswer) return 'The machine answered something this window cannot read: ${error.message}';

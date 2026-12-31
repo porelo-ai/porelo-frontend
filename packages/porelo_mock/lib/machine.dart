@@ -3264,6 +3264,7 @@ class MockTask {
     landed: const [],
     certified: false,
     certifiedUntil: '',
+    certificateMeantToEnd: false,
     since: since,
     activity: activity,
     lastWrote: '',

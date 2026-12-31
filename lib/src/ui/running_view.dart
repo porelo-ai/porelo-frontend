@@ -227,7 +227,12 @@ class _RunningViewState extends State<RunningView> {
       _view.terminalSaid(tile.machine.name, task, live: true);
       // Shown in the side panel: a visit here takes the same session, which closes the panel.
       if (widget.sessions.home != SessionHome.running) {
-        widget.sessions.openOn(task.name, tile.machine, startedAt: task.running ? task.startedAt : null);
+        widget.sessions.openOn(
+          task.name,
+          tile.machine,
+          called: () => tile.fleet.shownOf(task.name),
+          startedAt: task.running ? task.startedAt : null,
+        );
       }
       return;
     }
@@ -290,11 +295,16 @@ class _RunningViewState extends State<RunningView> {
   void _start(Tile tile) {
     final task = tile.task!;
     final before = widget.sessions.current;
-    widget.sessions.openOn(task.name, tile.machine, startedAt: task.running ? task.startedAt : null);
+    widget.sessions.openOn(
+      task.name,
+      tile.machine,
+      called: () => tile.fleet.shownOf(task.name),
+      startedAt: task.running ? task.startedAt : null,
+    );
     tile.fleet.terminalOpened(task);
     _view.pressAnswered();
     if (before != null && before != widget.sessions.current) {
-      tile.fleet.say('Left the session in ${before.task}; the work there carries on.');
+      tile.fleet.say('Left the session in ${before.shown}; the work there carries on.');
     }
   }
 
@@ -465,7 +475,7 @@ class _RunningViewState extends State<RunningView> {
               style: small?.copyWith(color: console.strong, fontWeight: FontWeight.w600),
             ),
             Text(
-              '${WorkRow.projectOf(task)} · ${WorkRow.agentOf(task)} · on ${tile.machine.name}',
+              '${WorkRow.projectOf(task)} · ${WorkRow.agentOf(tile)} · on ${tile.machine.name}',
               key: const Key('running-where'),
               style: small,
             ),
@@ -747,8 +757,7 @@ class _Tab extends StatelessWidget {
 
   /// What a person calls it, short: its caption, else what the machine says a client shows, else, from a machine
   /// that does not say, the container's name without the prefix porelod gave it, in either shape.
-  static String shortName(Task task) =>
-      task.label.isNotEmpty || (task.display?.isNotEmpty ?? false) ? task.shown : withoutContainerPrefix(task.name);
+  static String shortName(Task task) => taskNameShown([task.label, task.display, withoutContainerPrefix(task.name)]);
 
   @override
   Widget build(BuildContext context) {
@@ -891,6 +900,7 @@ class _LogTabState extends State<_LogTab> {
           taskLog,
           formatted: true,
           earlierLines: hasPart(fleet, MachinePart.earlierLines),
+          called: () => fleet.shownOf(task),
         ),
       );
     });

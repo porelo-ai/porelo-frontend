@@ -2149,10 +2149,13 @@ class EarlierWorkWaits implements Exception {
   final String subject;
 
   @override
-  String toString() {
+  String toString() => words();
+
+  /// What it says, the task called [shown], or by its own name where nothing else is known.
+  String words([String? shown]) {
     final short = commit.length > 7 ? commit.substring(0, 7) : commit;
     final work = <String>[if (short.isNotEmpty) short, if (subject.isNotEmpty) '"$subject"'].join(' ');
-    return '${task.isEmpty ? 'It' : task} was not started: its earlier work '
+    return '${shown ?? (task.isEmpty ? 'It' : taskNameShown([task]))} was not started: its earlier work '
         '${work.isEmpty ? '' : '$work '}still waits at the gate. Forward it or drop it there, then '
         'start again.';
   }

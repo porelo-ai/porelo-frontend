@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:porelo_frontend/client.dart' show Task;
 
 import '../../app/commands/hosts.dart' show hostNameOf;
 import '../../app/drive_setup.dart';
@@ -135,11 +136,32 @@ class MachineWays {
             each.host.contains('@') ? each.host.split('@').first : each.name,
         ],
         isVm: machine?.isLima ?? false,
+        called: (task, {account, project}) => machine == null
+            ? null
+            : _calledThere(machines, [machine, ...others()], task, account: account, project: project),
       ),
     );
     if (run.loginFound case final login? when machine != null) {
       await machines.keepRootLogin(machine, _loginTo(machine, login));
     }
+  }
+
+  /// What a person calls [task] of [account], the first of [rows]' own where none is named; null where no row is known
+  /// to be watched as that account, or several of its tasks have the name.
+  static String? _calledThere(Machines machines, List<Machine> rows, String task, {String? account, String? project}) {
+    final row = account == null
+        ? rows.first
+        : rows.where((each) => each.host.contains('@') && each.host.split('@').first == account).firstOrNull;
+    final found = row == null
+        ? const <Task>[]
+        : [
+            for (final each in machines.watching(row)?.tasks ?? const <Task>[])
+              if (project == null
+                  ? each.name == task || each.task == task
+                  : each.project == project && each.task == task)
+                each,
+          ];
+    return found.length == 1 ? found.single.shownInItsProject : null;
   }
 
   /// Adds a further user to [machine], and answers the machine it is watched as.

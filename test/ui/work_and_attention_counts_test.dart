@@ -2,14 +2,17 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 import 'package:porelo_frontend/src/ui/expandable_list_row.dart';
 
 import '../features/step/i_search_the_work_for.dart';
+import '../features/step/i_switch_to_the_machine.dart';
 import '../features/support/tiles.dart';
 import '../features/support/world.dart';
+import '../support/said.dart';
 
 String _text(WidgetTester tester, String key) => tester.widget<Text>(find.byKey(Key(key))).data!;
 
@@ -87,6 +90,111 @@ void main() {
       expect(workRows(), findsNWidgets(rows));
       _workCount(tester, 4);
     }
+  });
+
+  // Harm: the menu and the page say two numbers of one machine's work, so a person looks for a task that is none.
+  testWidgets('the menu counts what the pages list, also while a start becomes a task', (tester) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    final here = World.machines.current;
+    final tasks = find.byKey(Key('rail-tasks-count ${here.name}'));
+    await openNavigationTree(tester);
+    void both(int count) {
+      _workCount(tester, count);
+      expect(tester.widget<Text>(tasks).data, '$count');
+    }
+
+    both(4);
+    const start = RunningStart(id: 's1', project: 'checkout', task: 'login', agent: 'an-agent', mode: 'AGENT');
+    World.backend.sayStarts(const [start]);
+    await World.settle(tester);
+    both(5);
+    // Its container stands, and its row is still the start's.
+    final all = [...World.work, World.aTask('porelo-checkout-login', 'checkout')];
+    const standing = RunningStart(
+      id: 's1',
+      project: 'checkout',
+      task: 'login',
+      agent: 'an-agent',
+      mode: 'AGENT',
+      container: 'porelo-checkout-login',
+    );
+    World.backend.sayStarts(const [standing], tasks: all);
+    await World.settle(tester);
+    both(5);
+    World.backend.sayStarts(const [], tasks: all);
+    await World.settle(tester);
+    both(5);
+    await World.tapInView(tester, 'rail ${ShellPlace.machineKey(here.name)} ${MachineSection.tasks.name}');
+    await World.settle(tester);
+    expect(_text(tester, 'work-list-subtitle'), startsWith('5 tasks'));
+    expect(tester.widget<Text>(tasks).data, '5');
+    World.fleet.pauseAutomaticRetry();
+    World.backend.absent = const Disconnected('gone');
+    World.backend.lose();
+    await World.settle(tester);
+    expect(tasks, findsNothing);
+  });
+
+  // Harm: a second entry of the same machine says in the menu that it has work, and its page that it has none.
+  testWidgets("another entry of the same machine counts and lists that machine's work", (tester) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    final again = FakeBackend(World.work)..nodeId = World.backend.nodeId;
+    addTearDown(again.stop);
+    World.elsewhere = again;
+    await World.machines.add(const Machine(name: 'elsewhere', socketPath: '/unused'));
+    await World.settle(tester);
+    _workCount(tester, 4);
+    await iSwitchToTheMachine(tester, 'elsewhere');
+    await World.tapInView(tester, 'rail ${ShellPlace.machineKey('elsewhere')} ${MachineSection.tasks.name}');
+    await World.settle(tester);
+    expect(tester.widget<Text>(find.byKey(const Key('rail-tasks-count elsewhere'))).data, '4');
+    expect(_text(tester, 'work-list-subtitle'), startsWith('4 tasks'));
+  });
+
+  // Harm: a machine forgotten while it still says what its agents are called breaks the window.
+  testWidgets('a machine forgotten while it is asked for its agents breaks nothing', (tester) async {
+    await World.startBackend(World.work);
+    await World.startApp(tester);
+    final leaving = FakeBackend(World.work)
+      ..nodeId = 'leaving-node'
+      ..agentsTake = const Duration(seconds: 5);
+    addTearDown(leaving.stop);
+    World.elsewhere = leaving;
+    await World.machines.add(const Machine(name: 'elsewhere', socketPath: '/unused'));
+    await World.settle(tester);
+    expect(leaving.agentsAsked, 1);
+    await World.machines.forget(World.machines.all.last);
+    await tester.pump(const Duration(seconds: 6));
+    expect(tester.takeException(), isNull);
+  });
+
+  // Harm: a machine is asked for its agents at every change, or a refusal leaves the bare word for good.
+  testWidgets('a machine is asked once for each connection what its agents are called', (tester) async {
+    await World.startBackend(World.work);
+    World.backend
+      ..theAgentsItHas = [
+        Agent.from(said(contract.Agent.fromJson, const {'name': 'an-agent', 'label': 'Readable Agent'})),
+      ]
+      ..agentsRefusal = const DaemonRefusal('Failed', {});
+    await World.startApp(tester);
+    expect(World.backend.agentsAsked, 1);
+    expect(find.textContaining('· an-agent'), findsWidgets);
+    for (var again = 0; again < 3; again++) {
+      World.backend.sayStarts(null, tasks: [...World.work]);
+      await World.settle(tester);
+    }
+    expect(World.backend.agentsAsked, 1);
+    World.backend.agentsRefusal = null;
+    World.fleet.pauseAutomaticRetry();
+    World.backend.lose();
+    await World.settle(tester);
+    await World.fleet.connect();
+    await World.settle(tester);
+    expect(World.backend.agentsAsked, 2);
+    expect(find.textContaining('· Readable Agent'), findsWidgets);
+    expect(find.textContaining('· an-agent'), findsNothing);
   });
 
   // Harm: narrowing Needs you hides the count of waiting rows outside the filter.

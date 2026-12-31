@@ -31,6 +31,13 @@ class ClearingWords {
       if (_bare(item.kind) == kind) item.what,
   ];
 
+  /// What a person calls the task whose container is [name].
+  String called(String name) => _tasks[name]?.shown ?? taskNameShown([name]);
+
+  /// What a person calls what [item] is of: a task's workspace and records are named by its container too.
+  String whatOf(ClearedItem item) =>
+      const {'task', 'workspace', 'task records'}.contains(_bare(item.kind)) ? called(item.what) : item.what;
+
   /// Whether the machine would remove anything at all.
   bool get takesAnything => _going.isNotEmpty;
 
@@ -56,7 +63,7 @@ class ClearingWords {
                   ? ''
                   : tasks.length == 1
                   ? ', running'
-                  : ', $running of them running'}: ${tasks.join(', ')}',
+                  : ', $running of them running'}: ${tasks.map(called).join(', ')}',
         ),
       if (copies)
         (
@@ -94,7 +101,7 @@ class ClearingWords {
           ? const <String>[]
           : [
               for (final task in _tasks.values)
-                if (task.project == item.what && task.waiting > 0) task.name,
+                if (task.project == item.what && task.waiting > 0) task.shown,
             ];
       holders.addAll(held);
       if (held.isNotEmpty) continue;

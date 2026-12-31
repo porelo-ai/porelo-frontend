@@ -522,7 +522,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     if (fleet == null) return '${machine.name} is not answering yet.';
     return fleet.tasks.any((each) => each.project == task.project && each.name == task.name)
         ? null
-        : 'This window does not know task ${task.name} on ${machine.name}.';
+        : 'This window does not know task ${fleet.shownOf(task.name)} on ${machine.name}.';
   }
 
   @override
@@ -548,7 +548,17 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     Map<String, Object?> parameters = const {},
     String? detail,
     String? agentLabel,
-  }) => namedStartRefusalWords(name, machine: machine, parameters: parameters, detail: detail, agentLabel: agentLabel);
+  }) => namedStartRefusalWords(
+    name,
+    machine: machine,
+    parameters: parameters,
+    detail: detail,
+    agentLabel: agentLabel,
+    called: switch (_machines.all.where((each) => each.name == machine).firstOrNull) {
+      final listed? => _machines.watching(listed)?.calledIn('${parameters['project'] ?? ''}'),
+      null => null,
+    },
+  );
 
   /// Connects to a service of this computer over its socket in the account's runtime directory, proven the account's
   /// own, on Windows over a relay into the WSL distribution that is this computer; and to one in a Lima VM or on a

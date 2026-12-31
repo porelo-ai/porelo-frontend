@@ -617,7 +617,11 @@ class ShellWiring {
   /// Makes what needs the person, before the boards, which leave out what it marks seen, with the blocks' panels.
   void _startAttention() {
     attention = Attention(machines, settings, operations)
-      ..agentsFor = (machine) => watch.toolsFor(machine).inventory.agents;
+      ..agentsFor = ((machine) => watch.toolsFor(machine).inventory.agents)
+      ..heldStartsFor = switch (blocks) {
+        final blocks? => (machine) => blocks.heldStarts(machine.name),
+        null => null,
+      };
     final made = blocks?.blocks;
     final panels = blockPanels = made == null ? null : BlockPanels(made);
     blockTasks = made == null || panels == null ? null : BlockTasks(made, panels);
@@ -628,28 +632,38 @@ class ShellWiring {
       ..hostRuns = hostRuns
       ..signInsNeeded = signInsNeeded;
     _listen(attention, storeMissingForgeTokens);
-    _listen(attention, _nameTheWriters);
+    _listen(attention, _nameTheAgents);
+    _listen(blocks?.heldChanged, attention.askedAnew);
     homeservers = HomeserverForwards(settings);
     // One that cannot be raised is said under Needs you.
     attention.homeservers = homeservers;
   }
 
-  final _naming = <Machine>{};
+  /// The machines asked for their agents' names since they last connected.
+  final _namesAsked = <Machine>{};
   bool _disposed = false;
 
-  /// Asks a machine whose message waits what its agents are called, once: the row names the one that wrote it.
-  void _nameTheWriters() {
+  /// Asks a machine that shows a task, a start or a message what its agents are called, once for each connection: the
+  /// rows call them so. Until it answers, and where it cannot, they keep the agent's own word.
+  void _nameTheAgents() {
+    _namesAsked.removeWhere((machine) => machines.watching(machine)?.reachability != Reachability.connected);
     for (final machine in machines.all) {
       final fleet = machines.watching(machine);
-      if (fleet == null || fleet.mailboxes.waiting.isEmpty) continue;
-      final inventory = watch.toolsFor(machine).inventory;
-      if (inventory.asked || inventory.busy || inventory.problem != null || !_naming.add(machine)) continue;
+      if (fleet == null || fleet.reachability != Reachability.connected) continue;
+      if (fleet.tasks.isEmpty && (fleet.starts ?? const []).isEmpty && fleet.mailboxes.waiting.isEmpty) continue;
+      final tools = watch.toolsFor(machine);
+      final inventory = tools.inventory;
+      final read = inventory.asked && inventory.problem == null;
+      // The page of the agents reads them itself.
+      final asks = !read && !inventory.busy && _namesAsked.add(machine);
       // After this turn: the row may be drawn right now, and what it shows must not change meanwhile.
       scheduleMicrotask(() async {
-        if (_disposed) return;
-        await inventory.load(fleet.backend);
-        _naming.remove(machine);
-        attention.writersNamed();
+        if (_disposed || tools.released) return;
+        // Held while it is read: a machine forgotten meanwhile lets go of its tools only after.
+        if (asks) await tools.run(() => inventory.load(fleet.backend));
+        if (_disposed || !identical(machines.watching(machine), fleet)) return;
+        fleet.nameAgents(inventory.agents);
+        if (asks) attention.askedAnew();
       });
     }
   }

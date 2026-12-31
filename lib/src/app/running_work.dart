@@ -12,6 +12,7 @@ import 'machines.dart';
 import 'mailboxes.dart';
 import 'narrowing.dart';
 import 'shell_model.dart';
+import 'start_refusals.dart' show TaskCalled;
 import 'start_terminals.dart' show StartTerminal;
 import 'tell_words.dart';
 import 'widening.dart';
@@ -22,6 +23,7 @@ typedef ShowPeers = Future<void> Function({
   required Task task,
   required Mailboxes mailboxes,
   required Set<String> sameProject,
+  required TaskCalled called,
 });
 
 /// Shows what [Narrowing] or [Widening] has worked out, and takes what the person chooses.
@@ -134,7 +136,7 @@ class RunningWork {
     final said = await fleet.backend.setClearance(task.name, chosen);
     // Refreshed first, then said: a refresh announces itself.
     await fleet.refresh();
-    fleet.say(whatEnforcementDid(said, task.name));
+    fleet.say(whatEnforcementDid(said, task.shown));
   }
 
   /// Opens the chat of [task]'s plan, on the machine acted on.
@@ -156,6 +158,7 @@ class RunningWork {
           for (final each in fleet.tasks)
             if (each.project == task.project) each.name,
         },
+        called: fleet.calledIn(task.project),
       ),
     );
   }
@@ -180,7 +183,7 @@ class RunningWork {
     if (fleet == null) return notWatchedYet();
     String said;
     try {
-      said = (await fleet.backend.refreshTask(task.name)).wordsFor(task.name);
+      said = (await fleet.backend.refreshTask(task.name)).wordsFor(task.shown);
     } on DaemonRefusal catch (refusal) {
       said = '${task.shown} was not brought up to its source: ${refusal.name}.';
     } on Disconnected catch (lost) {

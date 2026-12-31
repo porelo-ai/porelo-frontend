@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porelo_block/porelo_block.dart' show BlockTask;
+import 'package:porelo_frontend/client.dart' show taskNameShown;
 
 import '../../app/console_panel.dart';
 import '../../app/machines.dart';
@@ -51,9 +52,11 @@ class ConsolePanelActs {
   /// Shows [task]'s console, its [agent]'s terminal, in the panel; [machine] is null where the window no longer lists
   /// it. Where it cannot open, says why on every page and opens nothing.
   void show(Machine? machine, BlockTask task, String agent) {
-    String notOpened(String why) => 'The console of ${task.name} was not opened: $why';
+    final watched = machine == null ? null : machines.watching(machine);
+    String notOpened(String why) =>
+        'The console of ${watched?.shownOf(task.name) ?? taskNameShown([task.name])} was not opened: $why';
     if (machine == null) return sayEverywhere(notOpened('this window no longer lists ${task.machine}.'));
-    final fleet = machines.watching(machine);
+    final fleet = watched;
     if (fleet == null) return sayEverywhere(notOpened('${machine.name} is not answering yet.'));
     final listed = fleet.tasks.where((each) => each.project == task.project && each.name == task.name).firstOrNull;
     if (listed == null) return sayEverywhere(notOpened('${machine.name} does not list it.'));
@@ -61,10 +64,16 @@ class ConsolePanelActs {
     if (panel.shows(task) && session != null) return _toTheTerminal();
     final before = sessions.current;
     final returnTo = panel.isOpen ? null : FocusManager.instance.primaryFocus;
-    sessions.openOn(listed.name, machine, startedAt: listed.running ? listed.startedAt : null, home: SessionHome.panel);
+    sessions.openOn(
+      listed.name,
+      machine,
+      called: () => fleet.shownOf(listed.name),
+      startedAt: listed.running ? listed.startedAt : null,
+      home: SessionHome.panel,
+    );
     fleet.terminalOpened(listed);
     if (before != null && !identical(before, sessions.current)) {
-      machines.watching(before.machine)?.say('Left the session in ${before.task}; the work there carries on.');
+      machines.watching(before.machine)?.say('Left the session in ${before.shown}; the work there carries on.');
     }
     panel.open(machine, task, agent, returnTo: returnTo);
     _toTheTerminal();

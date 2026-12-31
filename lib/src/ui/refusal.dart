@@ -38,7 +38,9 @@ class RefusalView extends StatelessWidget {
               children: <Widget>[
                 Icon(Icons.pan_tool_outlined, color: scheme.onErrorContainer),
                 const SizedBox(width: Space.small),
-                Expanded(child: Text('$task was not removed', style: Theme.of(context).textTheme.titleMedium)),
+                Expanded(
+                  child: Text('${refusal.shown} was not removed', style: Theme.of(context).textTheme.titleMedium),
+                ),
               ],
             ),
             const SizedBox(height: Space.normal),

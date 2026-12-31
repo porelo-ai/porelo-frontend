@@ -3,6 +3,7 @@ import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 
 import 'credentials.dart';
 import 'start_sources.dart';
+import 'task_names.dart';
 import 'tasks.dart';
 import 'wire.dart';
 import 'work_target.dart';
@@ -315,9 +316,13 @@ class RunPlace {
 
   /// The place in words, after "at": a pull request by its repository and number, so two of the same number on
   /// different repositories are told apart, or by its address where the machine did not say the number.
-  String get words {
+  String get words => wordsCalling((task) => taskNameShown([task]));
+
+  /// [words], the task a gate push is named after called as [called] says.
+  String wordsCalling(String Function(String task) called) {
     if (gatePush case final push?) {
-      return 'the gate push ${push.repository == null ? push.name : '${push.repository}/${push.name}'}';
+      final name = called(push.name);
+      return 'the gate push ${push.repository == null ? name : '${push.repository}/$name'}';
     }
     if (pullRequest case final address?) {
       final repository = _repositoryOf(address, pullRequestNumber);

@@ -181,7 +181,7 @@ void main() {
     });
     testWidgets('''Dropping on a working state opens its proposal''', (tester) async {
       await bddSetUp(tester);
-      await iDropStoryOnWorkingState(tester, 'ST291', 'In analysis');
+      await iDropStoryOnWorkingState(tester, 'ST291', 'Implementing');
       await storyWorkProves(tester, 'drop dialog visible');
     });
     testWidgets('''Selecting a machine reads its own proposal''', (tester) async {

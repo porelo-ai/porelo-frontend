@@ -209,7 +209,7 @@ class AuthorizationRow extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(headline(needed), style: const TextStyle(fontWeight: FontWeight.bold)),
+            Text(headline(needed, fleet), style: const TextStyle(fontWeight: FontWeight.bold)),
             NeedsMachine(machine.name),
             const SizedBox(height: Space.tight),
             Text(standing(needed.state)),
@@ -231,10 +231,10 @@ class AuthorizationRow extends StatelessWidget {
     );
   }
 
-  /// Which credential and work; the machine has its own line.
-  static String headline(AuthorizationNeeded needed) {
+  /// Which credential and work, as [fleet]'s machine lists it; the machine has its own line.
+  static String headline(AuthorizationNeeded needed, FleetModel? fleet) {
     final forWhat = needed.task.isNotEmpty
-        ? ' for ${needed.task}'
+        ? ' for ${fleet?.shownOf(needed.task) ?? taskNameShown([needed.task])}'
         : needed.project.isNotEmpty
         ? ' for work in ${needed.project}'
         : '';

@@ -303,6 +303,7 @@ class StartForm {
     },
     say: (words) => say(words, on: machine),
     pickAtAForge: () => pickAtAForge(machine),
+    called: (container) => machines.watching(machine)?.shownOf(container) ?? taskNameShown([container]),
   );
 
   /// Shows the form, on the machine it was opened on and no other, and lets go of its sign-in once it is closed.

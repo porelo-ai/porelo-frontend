@@ -759,6 +759,23 @@ asked first who the account is; one that is neither root nor in a group that may
 - Leaving asks only about what the person gave (`StartWork.givenByThePerson`), never about what the machine's answers
   filled in.
 
+### Names of tasks
+
+- **A person reads a task's readable name everywhere** (`Task.shown`; `RunningStart.shown` for a start): its caption, else
+  the machine's `display`, else its container's name, on one line of at most 200 characters with unseen characters
+  written out. The name of a key certified ahead (`ahead-` and eight hexadecimal digits), alone or at the end of a
+  container's name, says nothing to a person: with nothing else to show, the task is *Task without a name*.
+- **The container's name is what the window works with**: calls, keys, callbacks, log lines and commands to copy take it,
+  each with its own machine, so an action reaches the task it was pressed for where two read alike. It is shown as *Its
+  name* in the details, where it differs, and in an unfolded row.
+- **A name that comes alone is looked up, by what it is**: a container's by `FleetModel.shownOf`, a name within a project by
+  `FleetModel.shownOfTask`, never by a caption. What is said after an action takes the name read before it, since the
+  action may take the task off the list.
+- *Sorted by name* sorts by the readable name, equal ones by machine and container.
+- **A certificate that is meant to end** (`certificateMeantToEnd`) is announced by no line before its end, and after it
+  only by *Its certificate has ended, so its commits and pushes are refused.*, since it is not certified again. The
+  machine says so; the window never reads it from a name.
+
 ### Stopped messages
 
 - The dialog names the agent, task, project and peer using the task list and agent inventory of the message's own
@@ -896,6 +913,12 @@ organization's host adds its own signal, waits and menu entries to the same page
 
 Stopping everything on every machine stands once, in the title bar, at every width; stopping everything on one machine
 stands once, on that machine's page.
+
+### What the menu counts
+
+The number beside *Work* and the one beside each machine's *Tasks* are the rows of the page they open
+(`Attention.rowsOn`): the starts that have a row, and the work no start of these brings up. The menu leaves the number
+beside *Tasks* out while the machine's list is not read; *Work* shows a `?` then.
 
 ### Which server to rent
 

@@ -46,7 +46,7 @@ class _VmLifeDialogState extends State<VmLifeDialog> {
       final life = widget.life;
       final fleet = life.machines.watching(life.machine);
       final tasks =
-          _tasks ?? fleet?.tasks.where((task) => task.running).map((task) => task.name).toList() ?? const <String>[];
+          _tasks ?? fleet?.tasks.where((task) => task.running).map((task) => task.shown).toList() ?? const <String>[];
       final tasksRead = _tasksRead ?? (fleet?.reachability == Reachability.connected && (fleet?.listRead ?? false));
       final noun = life.what;
       final verb = life.start ? 'Start' : 'Stop';

@@ -159,7 +159,7 @@ Feature: Start and decide story work from the planning board
 
     # Harm: a dropped story moves to a working state without choosing its work.
     Scenario: Dropping on a working state opens its proposal
-        When I drop story {'ST291'} on working state {'In analysis'}
+        When I drop story {'ST291'} on working state {'Implementing'}
         Then story work proves {'drop dialog visible'}
 
     # Harm: selecting another machine starts its work with the previous machine's proposal.

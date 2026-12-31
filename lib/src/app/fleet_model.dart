@@ -14,7 +14,7 @@ import 'lost_contact.dart';
 import 'outcome_words.dart';
 import 'shown_address.dart' show saidShown;
 import 'shown_text.dart' show lineShownWithin;
-import 'start_refusals.dart' show isStartRefusal, startRefusalWords;
+import 'start_refusals.dart' show TaskCalled, isStartRefusal, startRefusalWords;
 import 'window_log.dart';
 
 /// What is said of a server prepared with no project, wherever its reach would be.
@@ -104,10 +104,13 @@ class ProjectOnScreen {
 @immutable
 class Refusal {
   /// Constructor taking which task refused and what it answered.
-  const Refusal({required this.task, required this.result});
+  const Refusal({required this.task, required this.shown, required this.result});
 
-  /// The task that was left exactly as it was.
+  /// The task that was left exactly as it was, by the name a call takes.
   final String task;
+
+  /// What that task was called for a person when it was asked for.
+  final String shown;
 
   /// What `Remove` answered, including what the task holds.
   final Removed result;
@@ -281,7 +284,7 @@ class FleetModel extends ChangeNotifier {
   ///
   /// Per machine and not per selection: a question has a deadline and is never asked twice, so a
   /// machine somebody happens not to be looking at is exactly the one whose work expires unseen.
-  final clearance = Clearance();
+  late final clearance = Clearance(called: shownOf);
 
   /// Messages on this machine that wait for a person, asked of the machine for as long as it is
   /// watched: a held message waits for somebody, and the machine nobody looks at is where it waits.
@@ -699,21 +702,23 @@ class FleetModel extends ChangeNotifier {
 
   /// Stops a task, keeping it: its container is its workspace, and removing is [removeWork].
   Future<void> stopWork(String task) async {
+    final shown = shownOf(task);
     await _acting(about: task, () async {
-      _sayStopped(task, await backend.stopTask(task));
+      _sayStopped(shown, await backend.stopTask(task));
       await _readOnce();
     });
   }
 
   /// Ends the open view of [task], whoever opened it: its viewer closes, the task goes on. Its row tells that it did.
   Future<void> closeView(String task) async {
+    final shown = shownOf(task);
     await _acting(() async {
       try {
         await backend.closeView(task);
       } on DaemonRefusal catch (refused) {
         if (refused.name != 'ViewNotClosed') rethrow;
         _say(
-          'The view of $task did not end in time and may still be open. Close it again.',
+          'The view of $shown did not end in time and may still be open. Close it again.',
           log: (LogLevel.warn, 'A view was not closed.'),
           error: refused,
         );
@@ -727,13 +732,15 @@ class FleetModel extends ChangeNotifier {
   /// [rescue] pushes what it holds into the mirror first; [force] stops it if it runs and
   /// discards what never reached the gate. Neither is a default.
   Future<void> removeWork(String task, {bool rescue = false, bool force = false}) async {
+    // Taken before the task leaves the list.
+    final shown = shownOf(task);
     await _acting(about: task, () async {
       final result = await backend.removeTask(task, rescue: rescue ? true : null, force: force ? true : null);
       _say(
-        removeWords(task, result),
+        removeWords(shown, result),
         log: result.removed ? (LogLevel.info, 'A task was removed.') : (LogLevel.warn, 'A task was not removed.'),
       );
-      _refusal = result.removed ? null : Refusal(task: task, result: result);
+      _refusal = result.removed ? null : Refusal(task: task, shown: shown, result: result);
       if (result.removed) onRemoved?.call(task);
       await _readOnce();
     });
@@ -766,17 +773,18 @@ class FleetModel extends ChangeNotifier {
   /// The point of recreating is a **newly built environment**: a task keeps the image it started
   /// with, so picking up a new one means being created again rather than started again.
   Future<bool> clearTheWayToRecreate(String task) async {
+    final shown = shownOf(task);
     var cleared = false;
     await _acting(about: task, () async {
       if (_tasks.any((each) => each.name == task && each.running)) {
-        _sayStopped(task, await backend.stopTask(task));
+        _sayStopped(shown, await backend.stopTask(task));
       }
       final removed = await backend.removeTask(task);
       _say(
-        removeWords(task, removed),
+        removeWords(shown, removed),
         log: removed.removed ? (LogLevel.info, 'A task was removed.') : (LogLevel.warn, 'A task was not removed.'),
       );
-      _refusal = removed.removed ? null : Refusal(task: task, result: removed);
+      _refusal = removed.removed ? null : Refusal(task: task, shown: shown, result: removed);
       cleared = removed.removed;
       await _readOnce();
     });
@@ -844,13 +852,14 @@ class FleetModel extends ChangeNotifier {
         if (!isStartRefusal(refused)) rethrow;
         // In the words every start path says a refusal in, never the wire's type name.
         _say(
-          '${task.name} was not started: ${startRefusalWords(refused, machine: machine ?? 'the machine')}',
+          '${task.shown} was not started: '
+          '${startRefusalWords(refused, machine: machine ?? 'the machine', called: calledIn(task.project), agentCalled: agentShown)}',
           log: (LogLevel.warn, 'A task was not started.'),
           error: refused,
         );
         return;
       }
-      _say(startWords(task.name, started, afterARestart: task.takenDownByARestart), log: _startLevel(started));
+      _say(startWords(task.shown, started, afterARestart: task.takenDownByARestart), log: _startLevel(started));
       await _readOnce();
     });
   }
@@ -1100,6 +1109,45 @@ class FleetModel extends ChangeNotifier {
       ?.where((each) => each.failed == failed && each.isOf(name: task.name, project: task.project, task: task.task))
       .firstOrNull;
 
+  /// What to call the task whose container is [name] for a person: as the machine lists it or its start, else as it was
+  /// last listed here, else [name] by the rules of [taskNameShown]. **Never what a call takes**, and never asked with a
+  /// task's name within its project: that is [shownOfTask].
+  String shownOf(String name) =>
+      _tasks.where((each) => each.name == name).firstOrNull?.shown ??
+      _starts?.where((each) => each.container == name).firstOrNull?.shown ??
+      _lastShown[name] ??
+      taskNameShown([name]);
+
+  /// What to call the task named [task] within [project] for a person: as the machine lists it or its start, else that
+  /// name by the rules of [taskNameShown]. **Never asked with a container's name**: that is [shownOf].
+  String shownOfTask({required String project, required String task}) =>
+      _tasks.where((each) => each.project == project && each.task == task).firstOrNull?.shownInItsProject ??
+      _starts?.where((each) => each.project == project && each.task == task).firstOrNull?.shown ??
+      taskNameShown([task]);
+
+  /// [shownOfTask] for words that name tasks of the project [home] unless they say another.
+  TaskCalled calledIn(String home) =>
+      (task, {project}) => shownOfTask(project: project ?? home, task: task);
+
+  /// What each task that left the list was called while it stood there: what is said of it afterwards names it so.
+  final _lastShown = <String, String>{};
+
+  Map<String, String> _agentNames = const {};
+
+  /// Takes what the machine calls its [agents], for whoever shows one.
+  void nameAgents(List<Agent> agents) {
+    final names = {
+      for (final each in agents)
+        if (each.label.trim().isNotEmpty) each.name: lineShownWithin(each.label.trim(), 200),
+    };
+    if (mapEquals(names, _agentNames)) return;
+    _agentNames = names;
+    _notify();
+  }
+
+  /// What to call [agent] for a person: the name its machine gives it, else the word itself.
+  String agentShown(String agent) => _agentNames[agent] ?? lineShownWithin(agent, 200);
+
   /// Whether [task] is being started now, so that it is not up yet, though its container may be.
   bool isStarting(Task task) => _startOf(task, failed: false) != null;
 
@@ -1142,7 +1190,7 @@ class FleetModel extends ChangeNotifier {
 
   /// Ends [start] on this machine, whoever began it, and says what became of it.
   Future<void> stopStart(RunningStart start) async {
-    final name = lineShownWithin(start.display.isEmpty ? start.task : start.display, 80);
+    final name = lineShownWithin(start.shown, 80);
     await _acting(() async {
       final said = await switch (backend) {
         final ReadsStarts reads => reads.stopStart(start.id),
@@ -1177,6 +1225,9 @@ class FleetModel extends ChangeNotifier {
                 final ended => ended && task.activity != Activity.ended,
               },
         );
+    for (final each in _tasks) {
+      if (!tasks.any((task) => task.name == each.name)) _lastShown[each.name] = each.shown;
+    }
     _adoptStarts(tasks);
     _tasks = tasks;
     _listRead = true;
@@ -1271,10 +1322,10 @@ class FleetModel extends ChangeNotifier {
   void say(String words) => _say(words);
 
   /// Says what a stop did: at WARN unless it stopped the task and left nothing running.
-  void _sayStopped(String task, Stopped result) {
+  void _sayStopped(String shown, Stopped result) {
     final clean = result.outcome == Outcome.stopped && (result.surviving ?? 0) == 0 && result.survivors.isEmpty;
     _say(
-      stopWords(task, result),
+      stopWords(shown, result),
       log: clean ? (LogLevel.info, 'A task was stopped.') : (LogLevel.warn, 'A task was not stopped whole.'),
     );
   }

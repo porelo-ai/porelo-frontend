@@ -148,7 +148,7 @@ class WorkDetail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: Listenable.merge(<Listenable?>[held, handing, handIns, blockTasks]),
+    animation: Listenable.merge(<Listenable?>[held, handing, handIns, blockTasks, fleet]),
     builder: (context, _) => _detail(context),
   );
 
@@ -159,6 +159,7 @@ class WorkDetail extends StatelessWidget {
     final ungated =
         task.running && task.helpers == 0 && (hasPart(fleet, MachinePart.gate) || hasPart(fleet, MachinePart.egress));
     final blockTask = BlockTask(machine: machine, project: task.project, name: task.name);
+    final agent = fleet?.agentShown(task.agent) ?? task.agent;
 
     return Column(
       children: <Widget>[
@@ -187,7 +188,7 @@ class WorkDetail extends StatelessWidget {
               _Field(name: 'Security class', value: task.securityClass.isEmpty ? '—' : task.securityClass),
               if (runtimeWords(task) case final words?)
                 _Field(key: const Key('task-runtime'), name: 'Container runtime', value: words),
-              _Field(name: 'Agent', value: task.agent.isEmpty ? '—' : task.agent),
+              _Field(name: 'Agent', value: task.agent.isEmpty ? '—' : agent),
               // Where its model traffic went, from the task's own record: what a person asks
               // afterwards, and the machine answers once rather than this end guessing.
               _Field(name: 'Provider', value: task.provider.isEmpty ? '—' : task.provider),
@@ -201,7 +202,7 @@ class WorkDetail extends StatelessWidget {
                       ? '${task.modelLabel} ($model)'
                       : model,
                 ),
-              _Field(name: 'Mode', value: task.mode.wordsWith(task.agent.isEmpty ? 'the agent' : task.agent)),
+              _Field(name: 'Mode', value: task.mode.wordsWith(task.agent.isEmpty ? 'the agent' : agent)),
               _Field(name: 'Branch', value: task.branch.isEmpty ? '—' : task.branch),
               // **Answered by the task, never joined.** `Task.name` is a container name and a
               // pending push carries a task name, and several containers over time share one
@@ -216,7 +217,11 @@ class WorkDetail extends StatelessWidget {
                 _Field(name: 'At the gate', value: task.atTheGate),
               ...blockTaskElements(blockTasks, blockTask, BlockSlot.detailFields),
               // What it was started with, as the machine recorded it: never derived here.
-              _Field(key: const Key('task-workspace'), name: 'Workspace', value: workspaceWords(task)),
+              _Field(
+                key: const Key('task-workspace'),
+                name: 'Workspace',
+                value: workspaceWords(task, called: fleet?.calledIn(task.project)),
+              ),
               _Field(key: const Key('task-equipment'), name: 'Equipment', value: equipmentWords(task)),
               _Field(key: const Key('task-rights'), name: 'Rights', value: rightsWords(task)),
               // **The other half of the same question, and it costs a call.** What is waiting at
@@ -448,9 +453,8 @@ class _WhatItReadsAsState extends State<_WhatItReadsAs> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
-            'Its name stays ${widget.task.name}. That is what every other action takes, and '
-            'what you would type on the machine — a caption sits in front of it in lists, '
-            'never in place of it.',
+            'This only changes what ${widget.task.shown} is called in lists. Its own name stays: that is what every '
+            'other action takes, and what you would type on the machine.',
             key: const Key('name-does-not-move'),
             style: Theme.of(context).textTheme.bodySmall,
           ),

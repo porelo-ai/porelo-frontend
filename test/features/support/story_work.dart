@@ -36,18 +36,6 @@ Finder workKey(String key) => switch (key) {
   _ => find.byKey(Key(key)),
 };
 
-/// Types a latest end into the step that asks for one and has none: the fake stories carry no minutes to propose one
-/// from, so the person sets it, as the step's own words say.
-Future<void> _setAnEnd(WidgetTester tester) async {
-  final field = workKey('story-work-until');
-  if (field.evaluate().isEmpty) return;
-  if (tester.widget<TextFormField>(field).controller?.text.trim().isNotEmpty ?? false) return;
-  final end = DateTime.now().add(const Duration(days: 2));
-  String two(int value) => value.toString().padLeft(2, '0');
-  await tester.enterText(field, '${end.year}-${two(end.month)}-${two(end.day)} ${two(end.hour)}:${two(end.minute)}');
-  await tester.pump();
-}
-
 /// Walks Start work to the step that shows [key]: forward while Next goes on, then back; to the review for its start.
 /// Answers what is found, or, for the start of a frame that cannot reach its review, the Next that holds it.
 Future<Finder> workSee(WidgetTester tester, String key) async {
@@ -72,7 +60,6 @@ Future<Finder> _workSeen(WidgetTester tester, String key) async {
   final back = workKey('story-work-back');
   Future<bool> step(Finder control) async {
     if (control.evaluate().isEmpty) return false;
-    await _setAnEnd(tester);
     if (tester.widget<ButtonStyleButton>(control).onPressed == null) return false;
     await tester.ensureVisible(control);
     await tester.tap(control);
@@ -142,7 +129,7 @@ Future<void> openNarrowWork(WidgetTester tester) async {
   final board = ProjectBoard(World.planning, 'checkout');
   board.runs.planner = World.planning;
   await World.settle(tester);
-  final work = planningStoryWork(board, board.stories.firstWhere((story) => story.id == 'ST291'), 'In analysis');
+  final work = planningStoryWork(board, board.stories.firstWhere((story) => story.id == 'ST291'), 'Implementing');
   addTearDown(() {
     work.dispose();
     board.dispose();
@@ -189,7 +176,7 @@ Future<void> prepareWork(WidgetTester tester, String condition) async {
       final proposed = World.planning.work.call('ProposeStoryWork', {
         'project': 'checkout',
         'story': 'ST291',
-        'to': 'In analysis',
+        'to': 'Implementing',
       });
       World.planning.work.proposals['ST291'] = {
         ...proposed,
@@ -199,7 +186,7 @@ Future<void> prepareWork(WidgetTester tester, String condition) async {
       final proposed = World.planning.work.call('ProposeStoryWork', {
         'project': 'checkout',
         'story': 'ST291',
-        'to': 'In analysis',
+        'to': 'Implementing',
       });
       World.planning.work.proposals['ST291'] = {
         ...proposed,
@@ -209,7 +196,7 @@ Future<void> prepareWork(WidgetTester tester, String condition) async {
       };
     case 'second machine proposal':
       final proposed = World.planningOn(World.elsewhere).work
-          .call('ProposeStoryWork', {'project': 'checkout', 'story': 'ST291', 'to': 'In analysis'});
+          .call('ProposeStoryWork', {'project': 'checkout', 'story': 'ST291', 'to': 'Implementing'});
       final repos = (proposed['repositories'] as List).cast<Map<String, dynamic>>();
       World.planningOn(World.elsewhere).work.proposals['ST291'] = {
         ...proposed,
@@ -242,7 +229,7 @@ Future<void> prepareWork(WidgetTester tester, String condition) async {
       );
     case 'ended blocked':
       final board = planningFixture();
-      planningStoryStands(board, 'ST291', 'In analysis');
+      planningStoryStands(board, 'ST291', 'Implementing');
       World.planning.giveStoryWork('checkout', 'ST291', {
         'atWork': false,
         'tasks': [
@@ -436,11 +423,11 @@ Future<void> proveWork(WidgetTester tester, String proof) async {
       expect(tester.widget<EditableText>(model).controller.text, 'other-machine-model');
     case 'drop dialog visible':
       expect(workKey('story-work-dialog'), findsOneWidget);
-      expect(find.textContaining('Backlog to In analysis'), findsOneWidget);
+      expect(find.textContaining('Backlog to Implementing'), findsOneWidget);
     case 'nothing started':
       expect(workKey('story-work-dialog'), findsNothing);
       expect(cardIn('Backlog'), findsOneWidget);
-      expect(cardIn('In analysis'), findsNothing);
+      expect(cardIn('Implementing'), findsNothing);
     case 'start unavailable':
       expect(menuEntryEnabled(tester, workKey('planning-start ST291')), isFalse);
       expect(find.text('Unavailable: work status not reported'), findsOneWidget);
@@ -543,7 +530,7 @@ Future<void> proveWork(WidgetTester tester, String proof) async {
     case 'refusal and original board':
       expect(find.text('The repository cannot start on this machine.'), findsOneWidget);
       expect(cardIn('Backlog'), findsOneWidget);
-      expect(cardIn('In analysis'), findsNothing);
+      expect(cardIn('Implementing'), findsNothing);
       expect(workKey('story-work-dialog'), findsOneWidget);
     case 'stopped where it stands':
       expect(cardIn('Backlog'), findsOneWidget);

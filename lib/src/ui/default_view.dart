@@ -12,16 +12,23 @@ import 'tokens.dart';
 
 /// Shows the repositories a machine works on in the Default project, to look at and to take out. Work starts on one
 /// from the start form alone.
-Future<void> showTheDefault(BuildContext context, {required FleetBackend machine, required String machineName}) =>
-    showDialog<void>(
-      context: context,
-      builder: (_) => DefaultDialog(machine: machine, machineName: machineName),
-    );
+Future<void> showTheDefault(
+  BuildContext context, {
+  required FleetBackend machine,
+  required String machineName,
+  String Function(String container)? called,
+}) => showDialog<void>(
+  context: context,
+  builder: (_) => DefaultDialog(machine: machine, machineName: machineName, called: called),
+);
 
 /// `default`: what a machine works on in the Default project, with Porelo's own settings, fixed.
 class DefaultDialog extends StatefulWidget {
   /// Constructor taking the machine and what it is called.
-  const DefaultDialog({required this.machine, required this.machineName, super.key});
+  const DefaultDialog({required this.machine, required this.machineName, this.called, super.key});
+
+  /// What a person calls the task whose container is named; null where the machine's tasks are not known.
+  final String Function(String container)? called;
 
   /// The machine whose `default` this is.
   final FleetBackend machine;
@@ -51,7 +58,7 @@ class _DefaultDialogState extends State<DefaultDialog> {
   });
 
   Future<void> _remove(DefaultRepository repository) => _asking(() async {
-    final done = await takeOutOfDefault(widget.machine, widget.machineName, repository.name);
+    final done = await takeOutOfDefault(widget.machine, widget.machineName, repository.name, called: widget.called);
     if (done.refused) {
       _said = null;
       _problem = done.words;

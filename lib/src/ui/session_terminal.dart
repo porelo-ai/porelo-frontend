@@ -127,7 +127,7 @@ class _Ask extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           Text(
-            '${session.task} wants to put ${copy.size} on this computer’s clipboard. Check it before you paste it '
+            '${session.shown} wants to put ${copy.size} on this computer’s clipboard. Check it before you paste it '
             'anywhere: a line break runs what is before it in a shell.',
             key: const Key('terminal-copy-size'),
           ),
@@ -170,7 +170,7 @@ class _Ask extends StatelessWidget {
   void _showWhole(BuildContext context, CopyPreview copy) => showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      title: Text('What ${session.task} would copy: ${copy.size}'),
+      title: Text('What ${session.shown} would copy: ${copy.size}'),
       content: SizedBox(
         width: Sizes.heldCopyWhole,
         child: SingleChildScrollView(

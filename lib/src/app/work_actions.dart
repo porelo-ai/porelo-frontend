@@ -59,7 +59,9 @@ class WorkActions {
     if (task == null) return;
     shell.openDetail();
     // Asked when the detail opens, for this one task: it runs git inside the container.
-    hasPart(fleet, MachinePart.heldWork) ? unawaited(held.look(fleet.backend, task.name)) : held.letItBe();
+    hasPart(fleet, MachinePart.heldWork)
+        ? unawaited(held.look(fleet.backend, task.name, shown: task.shown))
+        : held.letItBe();
     hasPart(fleet, MachinePart.handedIn) ? unawaited(handIns.look(fleet.backend, task.name)) : handIns.letItBe();
   }
 
@@ -184,7 +186,7 @@ class WorkActions {
     // The command line of this computer's Lima VM certifies its own tasks, as this computer's does on Linux.
     final elsewhere = machine.needsATunnel && !machine.isHere;
     if (elsewhere && task.project.isEmpty) {
-      fleet.say('${task.name} names no project, so nothing here can certify it on ${machine.name}.');
+      fleet.say('${task.shown} names no project, so nothing here can certify it on ${machine.name}.');
       return;
     }
     final arguments = certifyAgainArguments(

@@ -43,6 +43,14 @@ class MachineClearing extends ChangeNotifier with QuietAfterDispose {
     null => null,
   };
 
+  /// What [cleared] says, in words, its tasks called as they were before they went.
+  ClearingWords? get clearedWords => switch (cleared) {
+    final answer? => ClearingWords(answer, machineName: machineName, project: project, tasks: _tasksBefore),
+    null => null,
+  };
+
+  List<Task> _tasksBefore = const [];
+
   /// Additional completion details, when supplied.
   final List<String> done = <String>[];
 
@@ -70,6 +78,7 @@ class MachineClearing extends ChangeNotifier with QuietAfterDispose {
         return;
       }
     }
+    _tasksBefore = List.of(tasks());
     final answer = await _machine.clear(project: project, force: shown.refused);
     if (answer.refused) {
       preview = await _machine.clear(project: project, dryRun: true);
