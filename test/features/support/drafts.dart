@@ -2,9 +2,40 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart' as crypto;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/desk.dart';
+import 'package:porelo_frontend/src/ui/panes.dart';
+import 'package:porelo_frontend/src/ui/task_drafts_view.dart';
+
+import 'world.dart';
+
+/// The open task's page, which builds only what is in view.
+Finder get _scrolls => find.descendant(of: find.byType(WorkDetail), matching: find.byType(Scrollable));
+Finder get _page => _scrolls.first;
+
+/// Scrolls the open task's page to its drafts, as a person does.
+Future<void> toTheDrafts(WidgetTester tester) async {
+  await tester.scrollUntilVisible(find.byType(TaskDraftsView), 200, scrollable: _page, maxScrolls: 20);
+  await World.settle(tester);
+}
+
+/// Calls [look] at every place of the open task's page, top to end, and leaves it where it stood; once where no task's
+/// page is open.
+Future<void> downTheTasksPage(WidgetTester tester, void Function() look) async {
+  if (_scrolls.evaluate().isEmpty) return look();
+  final at = tester.state<ScrollableState>(_page).position;
+  final stood = at.pixels;
+  at.jumpTo(at.minScrollExtent);
+  await World.settle(tester);
+  for (look(); at.pixels < at.maxScrollExtent; look()) {
+    at.jumpTo((at.pixels + 200).clamp(at.minScrollExtent, at.maxScrollExtent));
+    await World.settle(tester);
+  }
+  at.jumpTo(stood);
+  await World.settle(tester);
+}
 
 /// A one-pixel PNG.
 final onePixelPng = base64.decode(

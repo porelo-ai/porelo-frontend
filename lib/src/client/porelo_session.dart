@@ -118,7 +118,7 @@ class _Named implements Transport {
   @override
   Future<WireResponse> send(WireRequest request) {
     _call = request.call;
-    if (_offered case final said? when !said.offers(request.contract)) {
+    if (_offered case final said? when !said.offersCall(request.contract, request.call)) {
       PoreloSession.notSent?.call(_call);
       return Future.error(FeatureNotSupported(_call), StackTrace.current);
     }

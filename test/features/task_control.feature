@@ -145,6 +145,31 @@ Feature: Stopping, removing, renaming and recreating work, and what it costs
         And I agree to recreate it
         Then the launch was in the repository {'payments-api'}
 
+    # Harm: the task is given the person's folder again without a word, or comes back without it.
+    Scenario: recreating work with a folder of its machine shows the reminder and gives the folder again
+        Given the machine gives a task a folder of its own
+        And the work {'porelo-checkout-shell'} was given the folder {'/home/me/exchange'}
+        When I ask to recreate the selected work
+        Then it says {'This is potentially insecure'}
+        And it says {'picks up a newly built environment'}
+        And the work was not removed
+        When I choose {'Cancel'}
+        Then the work was not removed
+        And nothing was started
+        When I ask to recreate the selected work
+        And I agree to recreate it
+        Then the removal asked for {'porelo-checkout-shell'}
+        And the start gave the folder {'/home/me/exchange'} with its acceptance
+
+    Scenario: recreating work without a folder of its machine asks as ever and gives none
+        Given the machine gives a task a folder of its own
+        When I ask to recreate the selected work
+        Then it says {'picks up a newly built environment'}
+        And it does not say {'This is potentially insecure'}
+        When I agree to recreate it
+        Then the removal asked for {'porelo-checkout-shell'}
+        And the start gave no folder
+
     # Recreated on the machine it is on: another chosen while it is confirmed changes nothing.
     Scenario: recreating goes to the machine the work is on, not to one chosen while it is confirmed
         When I watch another machine called {'elsewhere'}

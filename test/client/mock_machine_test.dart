@@ -7,7 +7,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_contracts_daemon/task_control.dart' as contract;
-import 'package:porelo_contracts_wire/wire.dart' show Caller;
+import 'package:porelo_contracts_wire/wire.dart' show Caller, ContractError;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/wire/daemon_transport.dart';
 import 'package:porelo_frontend/src/app/device_key.dart';
@@ -346,6 +346,56 @@ void main() {
     expect(waiting.mode.recognized, isTrue);
     // A terminal attached means nothing on this side can see it, and that is its own answer.
     expect(tasks.map((task) => task.activity), contains(Activity.unknown));
+  });
+
+  // Harm: a stand-in that takes every folder hides that the window sends one without its acceptance.
+  test('a folder of the machine is given only with its acceptance, and only one that is there', () async {
+    await machineIn('empty');
+    final client = await connect();
+    Stream<StartProgress> start(String task, String folder) => client.start(
+      project: 'checkout',
+      task: task,
+      prompt: 'Look around',
+      hostDirectory: folder,
+      hostDirectoryAccepted: true,
+    );
+    final home = (await client.sources.folder()).path;
+
+    await start('exchange', '$home/src').toList();
+    expect((await client.tasks()).single.hostFolder, '$home/src');
+    await client.start(project: 'checkout', task: 'plain', prompt: 'Look around').toList();
+    expect((await client.tasks()).last.hostFolder, isEmpty);
+
+    Matcher refusedFor(String reason) => throwsA(
+      isA<DaemonRefusal>()
+          .having((it) => it.name, 'name', 'HostDirectoryRefused')
+          .having((it) => it.parameters['reason'], 'reason', reason),
+    );
+    await expectLater(start('gone', '$home/gone').toList(), refusedFor('NOT_THERE'));
+    await expectLater(start('closed', '$home/locked').toList(), refusedFor('KEPT_CLOSED'));
+    await expectLater(
+      start('exchange', '$home/src').toList(),
+      throwsA(isA<DaemonRefusal>().having((it) => it.parameters['parameter'], 'parameter', 'hostDirectory')),
+      reason: 'a task that is there keeps its own',
+    );
+    // Straight to the socket, as the client never sends one without the other.
+    final transport = DaemonTransport(
+      Backend(socketPath: daemon.socketPath, label: 'mock'),
+      within: const Duration(seconds: 10),
+    );
+    await expectLater(
+      contract.TaskControlClient(transport)
+          .startStream(contract.StartRequest(project: 'checkout', task: 'bare', hostDirectory: '$home/src'))
+          .toList(),
+      throwsA(isA<ContractError>().having((it) => it.parameters['reason'], 'reason', 'NOT_ACCEPTED')),
+    );
+    expect(await client.tasks(), hasLength(2));
+
+    // Brought back it keeps its folder, unless that is gone.
+    await client.start(project: 'checkout', task: 'exchange').toList();
+    expect((await client.tasks()).first.running, isTrue);
+    machine.tasks.last.hostDirectory = contract.MountedDirectory(path: '$home/gone');
+    await expectLater(client.start(project: 'checkout', task: 'plain').toList(), refusedFor('NOT_THERE'));
   });
 
   test('an activity from a later release renders rather than throwing', () async {

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/agent_sign_in.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
+import 'package:porelo_frontend/src/app/folder_choice.dart' show folderShown;
 import 'package:porelo_frontend/src/app/operations.dart';
 import 'package:porelo_frontend/src/app/start_refusals.dart';
 
@@ -59,6 +60,34 @@ void main() {
     for (final hidden in ['s3cret', 'abc', '\n']) {
       expect(words, isNot(contains(hidden)));
     }
+  });
+
+  // Harm: a person does not learn why the folder was not given, or looks for one by a name that is not its own.
+  test("each reason a machine's folder is not given is said in words, with the folder as it is", () {
+    String refused(Map<String, dynamic> parameters) => _words('HostDirectoryRefused', parameters);
+    final said = {
+      'NOT_ACCEPTED': 'was not accepted',
+      'NOT_THERE': 'not there any more',
+      'NO_FOLDER': 'is no folder',
+      'KEPT_CLOSED': 'keeps it closed to every task',
+      'NO_ACCESS_LISTS': 'keeps no access lists',
+      'REPLACED': 'another one stands in its place now',
+    };
+    for (final MapEntry(key: reason, value: words) in said.entries) {
+      final whole = refused({'path': '/srv/exchange', 'reason': reason});
+      expect(whole, startsWith('Nothing was started on build-host: the folder /srv/exchange cannot be given'));
+      expect(whole, contains(words));
+      expect(whole, isNot(contains(reason)));
+      expect(whole, isNot(contains('hoose')), reason: 'a stopped task started again has no folder to choose');
+    }
+    expect(refused({'path': '/srv/exchange', 'reason': 'ON_FIRE'}), contains('ON_FIRE'));
+    expect(refused({'path': '/srv/exchange'}), contains('gave no reason'));
+
+    final hidden = '/srv/ex${String.fromCharCode(0x202E)}change ';
+    final shown = refused({'path': hidden, 'reason': 'NOT_THERE'});
+    expect(shown, contains(folderShown(hidden)));
+    expect(shown, isNot(contains(String.fromCharCode(0x202E))));
+    expect(folderShown(hidden), isNot(folderShown(hidden.trimRight())), reason: 'the space at its end is seen');
   });
 
   // Harm: a person reads a type name and does not know that a sign-in is missing, or where; every other refusal of

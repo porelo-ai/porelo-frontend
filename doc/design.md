@@ -724,13 +724,35 @@ asked first who the account is; one that is neither root nor in a group that may
   named after the machine.
 - **A folder in the start is chosen in the window's own dialog, among the folders of the machine the work runs on**
   (`FolderChoice`, `choose_folder_dialog.dart`), the same on this computer, in a WSL distribution and on a host over
-  SSH. It chooses a checkout, whose path, branch and origin the machine names, or the folder a new checkout is made
-  in. No desktop dialog opens for it and no git runs on the window's computer. What belongs to the window's computer,
+  SSH. It chooses a checkout, whose path, branch and origin the machine names, the folder a new checkout is made
+  in, or the one given to the task. No desktop dialog opens for it and no git runs on the window's computer. What belongs to the window's computer,
   such as the clone a waiting push is fetched into, is still chosen with the desktop's dialog.
 - The dialog reads only the folder it opens, shows the first page at once and the further ones as they come, and drops
   an answer for a folder already left. Where the machine does not answer, the list says so by its name and offers
   *Try again*; it never reads as a folder with nothing in it. A name is shown with its control characters written
   out and with nothing taken from it.
+- **A folder of the machine is given to a task by one choice and one press** (`StartWork.giveHostFolder`,
+  `acceptTheRisk`, `host_folder_parts.dart`), and nothing but the dialog and the press writes the folder and the
+  acceptance in the window. The card under *More options* is there only where the machine named the function
+  `HostDirectory`, and is open whenever a folder is given. The reminder stands in it and again on *Check and start*,
+  where the button reads *Start it all the same*.
+- **The acceptance is for one start**: the attempt that takes it uses it up, whether it starts, is held or fails, and
+  without it nothing is sent. The folder comes back with *Try again*, the acceptance never. The folder belongs to the
+  very connection it was chosen on: another machine, or one that took its place under the same name, is given none.
+- ***Recreate* never loses the folder without a word**: its question shows the same reminder and its yes is the
+  acceptance. The task is held where a machine that offers `HostDirectory` does not say its folder, and where one that
+  does not offer it names one. After the yes, before the removal and before the start, the task listed must still have
+  the folder shown.
+- **The same dialog chooses the file that is downloaded out of a task** (`chooseAFileToTakeOut`), under a reminder that
+  this is potentially insecure. Until *Download it all the same…* is pressed nothing but the list is asked for. It shows
+  the first 10,000 entries of a folder and says where there are more; a typed path opens a folder and never chooses a
+  file. What the machine refuses stands in the dialog, and another file can be chosen at once. Where the window is too
+  low for a few rows of the list, the reminder scrolls with it and the buttons stay in sight.
+- **A download belongs to the task and the machine it was begun on** (`TakingOut`, `FileDownload`), whichever is
+  selected meanwhile, and ends where that machine is no longer watched or lists another task made under the name. One
+  goes on at a time in the whole window, from the press on; the task's page shows how much of it is there. Then the
+  desktop's save dialog and *Replace it?* follow, as for a building block. What came of it is said in the status line,
+  and the window never opens the file.
 - **Who chooses *Default* stays in *Default***: a checkout whose repository a project names starts there too, with
   Porelo's own settings, and nothing is asked about its `project.yml`. Only whether a new `porelo.yml` is written is
   asked, since its yes stays in *Default*. The window does not say that a project names such a repository.

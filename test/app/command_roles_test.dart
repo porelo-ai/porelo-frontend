@@ -379,6 +379,7 @@ void main() {
       'work.start',
       'work.stop',
       'work.takeBack',
+      'work.takeOut',
       'work.talk',
       'work.tell',
       'work.unlock',

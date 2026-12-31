@@ -120,6 +120,16 @@ const _served = [
 /// The contracts porelod serves, by name, each with its version.
 final Map<String, String> contractsServed = {for (final each in _served) each.name: '${each.major}.${each.minor}'};
 
+/// The function that offers both ways of taking a file out of a task, apart from the rest of their contract.
+const takeOutFunction = 'TakeOut';
+
+/// Every function porelod offers: its contracts, and those a contract offers apart.
+final Set<String> functionsOffered = {...contractsServed.keys, takeOutFunction};
+
+/// The function the call [name] of [contract] belongs to: its contract's own, or the one it is offered apart by.
+String functionOf(String contract, String name) =>
+    const {'TakeOut', 'FilesOf'}.contains(name) ? takeOutFunction : contract;
+
 final Map<String, ({String contract, bool streamsOnly})> _calls = {
   for (final each in _served)
     for (final call in each.calls) call.name: (contract: each.name, streamsOnly: call.streams == Streams.only),

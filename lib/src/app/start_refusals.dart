@@ -3,6 +3,7 @@ import 'package:porelo_frontend/client.dart';
 
 import 'agent_sign_in.dart';
 import 'fleet_backend.dart';
+import 'folder_choice.dart' show folderShown;
 import 'shown_address.dart';
 import 'shown_text.dart';
 
@@ -122,6 +123,24 @@ String startRefusalWords(
       '${task('task')} was not started: $container is held by '
           '${text('ownerTask').isEmpty ? 'something $machine cannot name' : 'the task ${task('ownerTask', project: text('ownerProject').isEmpty ? null : text('ownerProject'))}${text('ownerProject').isEmpty ? '' : ' of ${text('ownerProject')}'}'}. '
           'Choose another task name.',
+    DaemonRefusal(name: 'HostDirectoryRefused', :final parameters) =>
+      // The path untrimmed: a space at its end leads to another folder.
+      'Nothing was started on $machine: the folder${switch (parameters['path']) {
+            final String path when path.isNotEmpty => ' ${folderShown(path)}',
+            _ => '',
+          }} cannot be given to a task: '
+          '${switch (text('reason')) {
+            'NOT_ACCEPTED' => 'that it is potentially insecure was not accepted for this start',
+            'NOT_THERE' => 'it is not there any more',
+            'NO_FOLDER' => 'it is no folder',
+            'KEPT_CLOSED' => 'Porelo keeps it closed to every task',
+            'NO_ACCESS_LISTS' => 'its file system keeps no access lists, so the task could not be let in',
+            'REPLACED' => 'another one stands in its place now',
+            final other => switch (shownName(other)) {
+              '' => 'the machine gave no reason',
+              final name => 'the machine says $name, which this window does not know',
+            },
+          }}.',
     DaemonRefusal(name: 'AlreadyStarting') =>
       '${task('task')} is being started on $machine already; nothing more was started.',
     DaemonRefusal(name: 'MadeWithAnother') =>

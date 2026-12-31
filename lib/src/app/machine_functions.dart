@@ -11,6 +11,7 @@ import 'package:porelo_contracts_daemon/task_history.dart' show TaskHistoryContr
 import 'package:porelo_contracts_daemon/task_reports.dart' show TaskReportsContract;
 import 'package:porelo_contracts_daemon/vault.dart' show VaultContract;
 
+import '../client/models.dart' show PoreloFunction;
 import 'commands/command.dart';
 import 'fleet_model.dart';
 import 'shell_model.dart';
@@ -19,7 +20,10 @@ import 'shell_model.dart';
 //
 // The menu, the pages and the builders of commands ask it, so what a machine does not offer is left out everywhere
 // alike. A machine that never said what it offers is taken to offer everything: nothing is called missing before it
-// is known.
+// is known. A function that has to be said before it is offered is the exception, [_onceSaid].
+
+/// The functions offered only once a machine said that it has them.
+const _onceSaid = {PoreloFunction.takeOut};
 
 /// What a page shows or does that needs a function the rest of the page does not.
 enum MachinePart {
@@ -193,6 +197,7 @@ const functionsOfCommands = <String, Set<String>>{
   'work.certifyAgain': {TaskCertificatesContract.name},
   'work.handIn': {TaskFilesContract.name},
   'work.takeBack': {TaskFilesContract.name},
+  'work.takeOut': {PoreloFunction.takeOut},
   'work.widen': {EgressContract.name},
   'work.narrow': {EgressContract.name},
   'work.enforcement': {EgressContract.name},
@@ -316,7 +321,9 @@ Set<String>? functionsOfCommand(String id) {
   return null;
 }
 
-bool _offersAll(FleetModel? fleet, Set<String> functions) => fleet == null || functions.every(fleet.offers);
+bool _offersAll(FleetModel? fleet, Set<String> functions) => functions.every(
+  (each) => _onceSaid.contains(each) ? fleet?.capabilities?.offers(each) ?? false : fleet?.offers(each) ?? true,
+);
 
 /// Whether the machine [fleet] watches has the page [section]; true while it is not watched or never said.
 bool hasSection(FleetModel? fleet, MachineSection section) => _offersAll(fleet, functionsOfSection(section));
@@ -324,7 +331,8 @@ bool hasSection(FleetModel? fleet, MachineSection section) => _offersAll(fleet, 
 /// Whether the machine [fleet] watches has [part] of a page; true while it is not watched or never said.
 bool hasPart(FleetModel? fleet, MachinePart part) => _offersAll(fleet, functionsOfPart(part));
 
-/// Whether the machine [fleet] watches can serve the command [id]; true while it is not watched or never said.
+/// Whether the machine [fleet] watches can serve the command [id]; true while it is not watched or never said, but for
+/// one of a function that has to be said.
 bool servesCommand(FleetModel? fleet, String id) => _offersAll(fleet, functionsOfCommand(id) ?? const {});
 
 /// Leaves out the commands a machine cannot serve.

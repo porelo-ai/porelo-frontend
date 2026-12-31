@@ -332,6 +332,8 @@ abstract interface class StartsWork {
   /// With [noGate] the task gets an empty folder, no gate and no [repository]. [readOnly] and [allRepositories] name a
   /// task that only reads, which has no gate either and takes no [noGate].
   /// [conversation] is the chat the task talks in, by name; null for none.
+  /// [hostFolder] is a folder of the host the task runs on, by its whole path, given to the task. It is sent only with
+  /// [insecureAccepted], the person's word after the reminder, and that only with a folder.
   Stream<StartEvent> startTask({
     String? task,
     String? project,
@@ -353,6 +355,8 @@ abstract interface class StartsWork {
     bool readOnly = false,
     bool allRepositories = false,
     String? conversation,
+    String? hostFolder,
+    bool insecureAccepted = false,
   });
 
   /// Starts the review of the pull request at [url], open from the checkout at [checkout] on the machine, or runs the
@@ -491,6 +495,23 @@ abstract interface class HandsFilesIn {
 
   /// The hand-in record under a task's name, of every run that carried it.
   Future<List<HandInEvent>> handIns(String task);
+}
+
+/// A machine that gives a file out of a task to the person.
+///
+/// A role apart from [FleetBackend], so a stand-in that gives none out says so by not taking it.
+abstract interface class GivesFilesOut {
+  /// One page of the folders and files in the folder [path] of [task]; see [PoreloClient.filesOf].
+  Future<FolderListing> filesOf(String task, {String? path, bool hidden = false, int? from, Future<void>? left});
+
+  /// One part of the file at [path] in [task]; see [PoreloClient.takeOut].
+  Future<FilePart> takeOut(
+    String task, {
+    required String path,
+    required bool accepted,
+    required int offset,
+    String? copy,
+  });
 }
 
 /// The keyslots of a machine's vault, which belong to one node.
@@ -1034,7 +1055,8 @@ class PoreloBackend
         ReadsStarts,
         CertifiesStock,
         ReadsCapabilities,
-        SaysWhatItOffers {
+        SaysWhatItOffers,
+        GivesFilesOut {
   /// Constructor taking where the daemon is.
   PoreloBackend(this.backend, {this.certify = certifyHere, this.asksToCertify = true, this.machine});
 
@@ -1150,6 +1172,8 @@ class PoreloBackend
     bool readOnly = false,
     bool allRepositories = false,
     String? conversation,
+    String? hostFolder,
+    bool insecureAccepted = false,
   }) => _followed(
     () => _opened().start(
       task: task,
@@ -1172,6 +1196,8 @@ class PoreloBackend
       readOnly: readOnly ? true : null,
       allRepositories: allRepositories ? true : null,
       conversation: conversation,
+      hostDirectory: hostFolder,
+      hostDirectoryAccepted: insecureAccepted ? true : null,
       certify: asksToCertify && !dryRun,
     ),
     project: project,
@@ -1545,6 +1571,19 @@ class PoreloBackend
 
   @override
   Future<List<HandInEvent>> handIns(String task) => _opened().handIns(task);
+
+  @override
+  Future<FolderListing> filesOf(String task, {String? path, bool hidden = false, int? from, Future<void>? left}) =>
+      _opened().filesOf(task, path: path, hidden: hidden, from: from, left: left);
+
+  @override
+  Future<FilePart> takeOut(
+    String task, {
+    required String path,
+    required bool accepted,
+    required int offset,
+    String? copy,
+  }) => _opened().takeOut(task, path: path, accepted: accepted, offset: offset, copy: copy);
 
   @override
   Future<VaultState> credentials() => _opened().credentials();

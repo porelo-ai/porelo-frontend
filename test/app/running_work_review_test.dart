@@ -8,6 +8,7 @@ import 'package:porelo_frontend/src/app/narrowing.dart';
 import 'package:porelo_frontend/src/app/running_work.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
+import 'package:porelo_frontend/src/app/take_out.dart';
 import 'package:porelo_frontend/src/app/widening.dart';
 
 import '../features/support/world.dart';
@@ -62,8 +63,9 @@ void main() {
     final widening = Widening();
     final handing = HandingIn();
     final handIns = HandInRecord();
+    final takingOut = TakingOut();
     addTearDown(() {
-      for (final each in [gate, shell, narrowing, widening, handing, handIns]) {
+      for (final each in [gate, shell, narrowing, widening, handing, handIns, takingOut]) {
         each.dispose();
       }
       machines.dispose();
@@ -77,6 +79,9 @@ void main() {
       widening: widening,
       handing: handing,
       handIns: handIns,
+      takingOut: takingOut,
+      askWhichFileToTakeOut: (_, _, _) async => false,
+      chooseWhereToSave: (_, {required wanted}) async => null,
       notWatchedYet: ([_]) {},
       open: () => true,
       pickAFile: ({title}) async => null,

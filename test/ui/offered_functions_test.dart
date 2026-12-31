@@ -51,6 +51,7 @@ const _gone = <String, ({Set<MachineSection> pages, Set<String> actions})>{
     actions: {'machine.panic', 'machine.letRunOn', 'project.prepare', 'work.refresh', 'work.label'},
   ),
   'TaskFiles': (pages: {}, actions: {'work.handIn', 'work.takeBack'}),
+  'TakeOut': (pages: {}, actions: {'work.takeOut'}),
   'Messaging': (pages: {}, actions: {'work.tell', 'work.talk'}),
   'TaskCertificates': (pages: {}, actions: {'work.certifyAgain'}),
   'TaskHistory': (pages: {}, actions: {}),
@@ -59,7 +60,7 @@ const _gone = <String, ({Set<MachineSection> pages, Set<String> actions})>{
 };
 
 /// Every function a machine can offer beside the core.
-Set<String> get _functions => {...contractsServed.keys}..remove('TaskControl');
+Set<String> get _functions => {...functionsOffered}..remove('TaskControl');
 
 ServiceInfo _offering(Set<String> functions) => ServiceInfo(
   product: 'Porelo',

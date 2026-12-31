@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:porelo_block/porelo_block.dart' show BlockRefusal;
 import 'package:porelo_frontend/client.dart';
 
 import 'connections.dart' show onTheMachine;
@@ -14,6 +15,7 @@ import 'narrowing.dart';
 import 'shell_model.dart';
 import 'start_refusals.dart' show TaskCalled;
 import 'start_terminals.dart' show StartTerminal;
+import 'take_out.dart';
 import 'tell_words.dart';
 import 'widening.dart';
 
@@ -47,6 +49,9 @@ class RunningWork {
     required this.widening,
     required this.handing,
     required this.handIns,
+    required this.takingOut,
+    required this.askWhichFileToTakeOut,
+    required this.chooseWhereToSave,
     required this.notWatchedYet,
     required this.open,
     required this.pickAFile,
@@ -82,6 +87,17 @@ class RunningWork {
 
   /// What the open work's name has been handed.
   final HandInRecord handIns;
+
+  /// A file being taken out of work.
+  final TakingOut takingOut;
+
+  /// Reminds of the risk and asks for the file, which the download then begins; false where the person went back before
+  /// its first part came.
+  final Future<bool> Function(Task task, FleetBackend backend, FileDownload download) askWhichFileToTakeOut;
+
+  /// Asks where a file proposed under a name is saved and whether one standing there is replaced; null where the person
+  /// put it away, or where it is not wanted any more.
+  final Future<SavePlace?> Function(String suggestedName, {required bool Function() wanted}) chooseWhereToSave;
 
   /// Says [Machine] (the one acted on where none is named) is not watched yet, so nothing is done on it.
   final void Function([Machine? machine]) notWatchedYet;
@@ -205,6 +221,38 @@ class RunningWork {
     if (!open()) return;
     fleet.say(handing.said ?? '');
     unawaited(handIns.look(backend, task.name));
+  }
+
+  /// Downloads a file out of [task] to where the person chooses, after the reminder, and says what came of it.
+  Future<void> takeOut(Task task) async {
+    // Another machine may be selected at any moment from here on: the download stays with this one.
+    final machine = machines.current;
+    final fleet = machines.watching(machine);
+    if (fleet == null) return notWatchedYet();
+    final backend = fleet.backend;
+    if (takingOut.whyNot(task, backend) != null) return;
+    bool still() => open() && identical(machines.watching(machine), fleet);
+    final going = takingOut.of(
+      backend,
+      task,
+      still: still,
+      runNow: () => fleet.tasks.where((each) => each.name == task.name).firstOrNull?.run,
+    );
+    SavePlace? place;
+    String? why;
+    try {
+      if (await askWhichFileToTakeOut(task, backend, going) && still()) {
+        place = await chooseWhereToSave(going.name, wanted: still);
+      }
+    } on BlockRefusal catch (refusal) {
+      why = 'Not saved: ${refusal.words}';
+    } finally {
+      // Put away at any point, it keeps no other download out.
+      if (place == null || !still()) going.giveUp();
+    }
+    if (!still()) return;
+    if (place != null) why = await going.save(place);
+    if (why != null && still()) fleet.say(why);
   }
 
   /// A person's own words straight into the work's inbox, where its agent reads them.

@@ -872,3 +872,25 @@ Feature: Starting work with an agent, a mode and a credential
         And I choose the agent {'An Agent'}
         Then it says {'holds no credential for build at forgejo https://ci.example.org/, held by you'}
         And storing {'https://ci.example.org/'} on the host is not offered
+
+    # Harm: a task gets a person's folder without the reminder.
+    Scenario: a folder of the machine goes out only with the press beside its reminder
+        Given the machine gives a task a folder of its own
+        When I start work in this project
+        And I choose the agent {'An Agent'}
+        And I give the task the folder {'/home/me/exchange'} of the machine
+        And I go on to the review
+        Then it says {'This is potentially insecure'}
+        And nothing was started
+        When I press {'Start it all the same'}
+        Then the start gave the folder {'/home/me/exchange'} with its acceptance
+
+    Scenario: without a folder of the machine a start says none, reminds of nothing and gives none
+        Given the machine gives a task a folder of its own
+        When I start work in this project
+        And I choose the agent {'An Agent'}
+        And I go on to the review
+        Then it says {'Folder of the machine'}
+        And it does not say {'This is potentially insecure'}
+        When I press {'Start it'}
+        Then the start gave no folder

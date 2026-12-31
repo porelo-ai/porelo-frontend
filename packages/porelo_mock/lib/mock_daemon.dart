@@ -122,9 +122,9 @@ class MockDaemon {
   /// The contracts `Info` names, each with its version; a test takes one out to be a daemon that is no Porelo.
   Map<String, String> contracts = {...contractsServed};
 
-  /// The functions it offers, by their contracts' names, all of them unless a test takes some out: a call of any other
+  /// The functions it offers, most by their contracts' names, all of them unless a test takes some out: a call of any other
   /// is answered `MethodNotFound`, whatever is registered for it.
-  Set<String> offered = {...contractsServed.keys};
+  Set<String> offered = {...functionsOffered};
 
   /// The protections `Describe` names, all of them unless a test takes some out.
   List<String> protections = [...Protection.values];
@@ -283,7 +283,10 @@ class MockDaemon {
       request.headers.forEach((name, values) => headers[name] = values.join(','));
       (headersReceived[path.join('/')] ??= []).add(headers);
       final call = path.length == 2 ? callNamed(path.last) : null;
-      if (request.method != 'POST' || call == null || call.contract != path.first || !offered.contains(call.contract)) {
+      if (request.method != 'POST' ||
+          call == null ||
+          call.contract != path.first ||
+          !offered.contains(functionOf(call.contract, path.last))) {
         return await answer.refuse('MethodNotFound', {'method': path.join('/')});
       }
       final name = path.last;

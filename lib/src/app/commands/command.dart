@@ -80,6 +80,7 @@ class Command {
     this.checked,
     this.hidden = false,
     this.danger = false,
+    this.insecure = false,
     this.submenu,
     this.detail,
     // The public named argument remains compatible with existing const commands.
@@ -109,6 +110,9 @@ class Command {
 
   /// Whether it takes something away, which its entry in a menu shows by its color.
   final bool danger;
+
+  /// Whether what it brings may be insecure, which its entry in a menu and its button show by a sign.
+  final bool insecure;
 
   /// Whether this person is offered it.
   bool get visible => !hidden;
@@ -164,6 +168,7 @@ class Command {
     home: home,
     checked: checked,
     danger: danger,
+    insecure: insecure,
     submenu: submenu,
     run: run ?? this.run,
   );

@@ -6,6 +6,7 @@ import 'package:porelo_frontend/client.dart';
 import 'attention.dart';
 import 'central_release.dart';
 import 'commands.dart';
+import 'fleet_backend.dart';
 import 'fleet_model.dart';
 import 'host_progress.dart' show HostProgress;
 import 'host_runs.dart';
@@ -64,6 +65,8 @@ class ShellCommandPorts {
     required this.tellTheWork,
     required this.handInTo,
     required this.takeBackFrom,
+    required this.takeOutOf,
+    required this.whyNotTakeOut,
     required this.refreshFromItsSource,
     required this.certifyAgain,
     required this.openTheGate,
@@ -244,6 +247,12 @@ class ShellCommandPorts {
 
   /// Takes a work's result back.
   final Future<void> Function(Task task) takeBackFrom;
+
+  /// Downloads a file out of a work.
+  final Future<void> Function(Task task) takeOutOf;
+
+  /// Why no file of a work can be downloaded now, or null when one can.
+  final String? Function(Task? task, FleetBackend? on) whyNotTakeOut;
 
   /// Refreshes a work from its source.
   final Future<void> Function(Task task) refreshFromItsSource;

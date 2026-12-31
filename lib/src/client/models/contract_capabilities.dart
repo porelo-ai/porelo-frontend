@@ -22,6 +22,9 @@ abstract final class PoreloFunction {
   /// The git gate, its reviews and pull requests.
   static const gate = contract.GateContract.name;
 
+  /// A folder of the machine given to a task, which is offered apart from the start it belongs to.
+  static const hostDirectory = 'HostDirectory';
+
   /// The machine's own state: its limits, settings and checks.
   static const machine = contract.MachineContract.name;
 
@@ -36,6 +39,9 @@ abstract final class PoreloFunction {
 
   /// Files handed to a task.
   static const taskFiles = contract.TaskFilesContract.name;
+
+  /// A task's folders and taking a file out of it, offered apart from [taskFiles], whose contract has both calls.
+  static const takeOut = 'TakeOut';
 
   /// A task's earlier log lines and what it used.
   static const taskHistory = contract.TaskHistoryContract.name;
@@ -61,7 +67,7 @@ class ContractCapabilities {
   factory ContractCapabilities.from(contract.DescribeAnswer said) =>
       ContractCapabilities(functions: {...said.functions}, protections: {...said.protections});
 
-  /// The functions it offers, each by its contract's name.
+  /// The functions it offers, each by its contract's name or, offered apart from one, by its own.
   final Set<String> functions;
 
   /// The protections it keeps for a task that runs there now, a word this window does not know among them.
@@ -71,5 +77,11 @@ class ContractCapabilities {
   /// this window connects to nothing that does not serve it.
   bool offers(String contract) => contract == _core || functions.contains(contract);
 
+  /// Whether [call] of the contract named [contract] is there: by the function it is offered apart by, or by its
+  /// contract's.
+  bool offersCall(String contract, String call) =>
+      offers(contract == PoreloFunction.taskFiles && _ofTakeOut.contains(call) ? PoreloFunction.takeOut : contract);
+
+  static const _ofTakeOut = {'TakeOut', 'FilesOf'};
   static const _core = contract.TaskControlContract.name;
 }

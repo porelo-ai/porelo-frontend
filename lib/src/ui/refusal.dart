@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app/fleet_model.dart';
+import 'dialog_scroll.dart';
+import 'host_folder_parts.dart';
 import 'tokens.dart';
 
 /// What `Remove` refused to do, and the choice about it.
@@ -135,19 +137,32 @@ Future<bool> confirmRemove(BuildContext context, {required String task, required
 ///
 /// It is the same destruction a removal is, and the same refusal protects it — work that never
 /// reached the gate stops this and says so.
-Future<bool> confirmRecreate(BuildContext context, {required String task, required int helpers}) async =>
+///
+/// A task that was given a folder of its machine, [hostFolder] on [machine], gets it again: the question then shows the
+/// reminder of every start with a folder, and its yes is the acceptance for this one start.
+Future<bool> confirmRecreate(
+  BuildContext context, {
+  required String task,
+  required int helpers,
+  String? hostFolder,
+  String machine = '',
+}) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text('Recreate $task from scratch?'),
-        content: Text(
-          'A task keeps the image it started with, so this is how it picks up a newly built '
-          'environment: it is removed and created again rather than started again.\n\n'
-          'The container goes and so ${helpers == 1 ? 'does the helper' : 'do the $helpers '
-                    'helpers'} beside it. Whatever the agent installed inside — packages, caches, '
-          'anything it built — goes with it and exists nowhere else.\n\n'
-          'Work it holds that never reached the gate will stop this, and say so, rather than '
-          'being destroyed. Nothing is started again until the removal has gone through.',
+        content: _withTheReminder(
+          hostFolder,
+          machine,
+          Text(
+            'A task keeps the image it started with, so this is how it picks up a newly built '
+            'environment: it is removed and created again rather than started again.\n\n'
+            'The container goes and so ${helpers == 1 ? 'does the helper' : 'do the $helpers '
+                      'helpers'} beside it. Whatever the agent installed inside — packages, caches, '
+            'anything it built — goes with it and exists nowhere else.\n\n'
+            'Work it holds that never reached the gate will stop this, and say so, rather than '
+            'being destroyed. Nothing is started again until the removal has gone through.',
+          ),
         ),
         actions: <Widget>[
           TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
@@ -160,3 +175,21 @@ Future<bool> confirmRecreate(BuildContext context, {required String task, requir
       ),
     ) ??
     false;
+
+/// [words] as they stand, or under the reminder of the folder given to the task, where it has one.
+Widget _withTheReminder(String? hostFolder, String machine, Widget words) => hostFolder == null || hostFolder.isEmpty
+    ? words
+    : SizedBox(
+        width: Sizes.dialog,
+        child: DialogScroll(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: Space.normal,
+            children: <Widget>[
+              HostFolderReminder(folder: hostFolder, machine: machine),
+              words,
+            ],
+          ),
+        ),
+      );

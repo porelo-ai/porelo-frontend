@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/client.dart';
 
+import '../fleet_backend.dart';
 import '../fleet_model.dart';
 import '../hand_in.dart';
 import '../machine_functions.dart';
@@ -72,6 +73,8 @@ List<Command> workCommands({
   void Function(Task task)? tellTheWork,
   void Function(Task task)? handInTo,
   void Function(Task task)? takeBackFrom,
+  void Function(Task task)? takeOutOf,
+  String? Function(Task? task, FleetBackend? on)? whyNotTakeOut,
   void Function(Task task)? refreshFromItsSource,
   VoidCallback? unlockTheVault,
   void Function(Task task)? certifyAgain,
@@ -216,6 +219,18 @@ List<Command> workCommands({
       submenu: 'Write and hand over',
       run: () => takeBackFrom!(task!),
       unavailable: takeBackFrom == null ? 'not offered here' : HandingIn.whyNotTakeBack(task),
+    ),
+    Command(
+      id: 'work.takeOut',
+      label: 'Download a file out of it',
+      group: 'Work',
+      home: Home.tileMenu,
+      submenu: 'Write and hand over',
+      insecure: true,
+      run: () => takeOutOf!(task!),
+      unavailable: takeOutOf == null || whyNotTakeOut == null
+          ? 'not offered here'
+          : whyNotTakeOut(task, fleet?.backend),
     ),
     Command(
       id: 'work.widen',

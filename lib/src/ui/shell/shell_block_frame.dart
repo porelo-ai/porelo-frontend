@@ -14,6 +14,7 @@ import '../../app/machines.dart';
 import '../../app/organization_source.dart';
 import '../../app/shell_model.dart';
 import '../../app/shown_text.dart' show lineWhole;
+import '../../app/take_out.dart' show SavePlace;
 import '../../app/this_computer.dart';
 import '../../app/window_log.dart' show windowLog;
 import '../block_shell.dart';
@@ -367,12 +368,17 @@ class ShellBlockFrame implements BlockFrame {
   });
 
   @override
-  Future<String?> chooseSaveLocation(String suggestedName, {required bool Function() wanted}) => _asked(() async {
+  Future<String?> chooseSaveLocation(String suggestedName, {required bool Function() wanted}) async =>
+      (await chooseSavePlace(suggestedName, wanted: wanted))?.path;
+
+  /// Asks where a file proposed as [suggestedName] is saved, and for a place where one stands whether it is replaced;
+  /// null where the person put either away, or where it is not [wanted] any more.
+  Future<SavePlace?> chooseSavePlace(String suggestedName, {required bool Function() wanted}) => _asked(() async {
     final path = await placeABlocksFile(suggestedName: suggestedName);
     if (path == null) return null;
-    if (!wouldReplaceAFile(path)) return path;
+    if (!wouldReplaceAFile(path)) return (path: path, replace: false);
     if (!wanted() || !mounted()) return null;
-    return await _replaces(path) ? path : null;
+    return await _replaces(path) ? (path: path, replace: true) : null;
   });
 
   static void _refuseBesideAnother() {
@@ -381,7 +387,7 @@ class ShellBlockFrame implements BlockFrame {
 
   /// Runs [ask] as the window's one file dialog, its question about a file that stands there included; a dialog the
   /// desktop could not open is said to the block in words.
-  Future<String?> _asked(Future<String?> Function() ask) async {
+  Future<T?> _asked<T>(Future<T?> Function() ask) async {
     _refuseBesideAnother();
     try {
       return await oneFileDialog(ask);

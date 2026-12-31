@@ -128,6 +128,90 @@ void main() {
     expect(asked.single.keys, isNot(contains('noGate')));
   });
 
+  // Harm: a task runs without the folder the window shows it has, or with it and without the reminder.
+  test('a folder of the machine and its acceptance both reach it, as it named the folder', () async {
+    final gives = await on({'Gate', 'HostDirectory'});
+    await gives
+        .startTask(project: 'checkout', repository: 'one', hostFolder: '/srv/exchange ', insecureAccepted: true)
+        .toList();
+    expect((asked.single['hostDirectory'], asked.single['hostDirectoryAccepted']), ('/srv/exchange ', true));
+
+    await expectLater(
+      gives.startTask(project: 'checkout', repository: 'one', hostFolder: '/srv/exchange').toList(),
+      throwsA(anything),
+    );
+    expect(asked, hasLength(1), reason: 'without the acceptance nothing leaves the window');
+  });
+
+  // Harm: a start that offers no such choice gives a folder nobody chose for it, or is refused for one.
+  test('every other start names neither, also after one with a folder', () async {
+    final gives = await on({'Gate', 'Projects', 'HostDirectory'});
+    await gives
+        .startTask(project: 'checkout', repository: 'one', hostFolder: '/srv/exchange', insecureAccepted: true)
+        .toList();
+    asked.clear();
+    daemon.stream('StartReview', (parameters) async* {
+      asked.add(parameters);
+      yield <String, dynamic>{
+        'task': 'review-1',
+        'start': <String, dynamic>{'exitCode': 0},
+      };
+    });
+
+    // A start of the form without a folder, one of several agents, a dry run, a stopped task's, a planner's order and
+    // a review.
+    await gives.startTask(project: 'checkout', repository: 'one').toList();
+    await gives.startTask(project: 'checkout', repository: 'one', agent: 'an-agent', now: true).toList();
+    await gives.startTask(project: 'checkout', repository: 'one', dryRun: true).toList();
+    await gives.startAgain(project: 'checkout', task: 'work', repository: 'one');
+    await gives.startOrdered(
+      project: 'checkout',
+      repository: 'one',
+      agent: 'an-agent',
+      model: 'big-model',
+      mode: Mode.agent,
+      prompt: 'Work on it',
+      parts: const StartParts(rights: [], projectServices: false),
+    );
+    await gives.startReview(checkout: '/home/me/shop', url: 'https://git.example.org/a/shop/pulls/1').toList();
+    expect(asked, hasLength(6));
+    for (final each in asked) {
+      expect(each.keys, isNot(anyOf(contains('hostDirectory'), contains('hostDirectoryAccepted'))));
+    }
+  });
+
+  // Harm: a machine that knows no such folder starts the task, and it runs without what it was given.
+  test('a machine that does not say it gives folders is sent no start with one', () async {
+    final older = await on({'Gate'});
+    await expectLater(
+      older
+          .startTask(project: 'checkout', repository: 'one', hostFolder: '/srv/exchange', insecureAccepted: true)
+          .toList(),
+      throwsA(isA<FeatureNotSupported>()),
+    );
+    expect(daemon.asked.keys, isNot(contains('TaskControl/Start')));
+  });
+
+  // Harm: a task's folder is taken for none, or for one beside it, and is lost when the task is made again.
+  test('a task keeps its folder as the machine says it, apart from none and from not said', () async {
+    final gives = await on(null);
+    for (final (named, kept) in [
+      ({'path': '/srv/exchange ', 'place': '/porelo/exchange'}, '/srv/exchange '),
+      ({'path': ''}, ''),
+      (null, null),
+    ]) {
+      daemon.method(
+        'List',
+        (_) => said(contract.ListAnswer.fromJson, <String, dynamic>{
+          'tasks': [
+            <String, dynamic>{'name': 'work', 'hostDirectory': ?named},
+          ],
+        }).toJson(),
+      );
+      expect((await gives.tasks()).single.hostFolder, kept);
+    }
+  });
+
   // Harm: the machine is asked for what it said it does not have.
   test('a call of a function that is not offered is answered here, and never reaches the machine', () async {
     final core = await on({});

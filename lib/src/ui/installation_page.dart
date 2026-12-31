@@ -11,6 +11,7 @@ import '../app/machines.dart';
 import '../app/step_times.dart';
 import 'dialog_scroll.dart';
 import 'expandable_list_row.dart';
+import 'explanation_dialog.dart';
 import 'filtered_list_section.dart';
 import 'setup_parts.dart';
 import 'tokens.dart';
@@ -321,36 +322,11 @@ class _FeatureExplanation extends StatelessWidget {
       (title: 'When you take it out', words: words.takenOut),
       if (words.whyNotOn(kind) case final here?) (title: 'On this machine', words: here),
     ];
-    return AlertDialog(
+    return ExplanationDialog(
       key: ValueKey<String>('feature-explanation $feature'),
-      title: Text(featureTitle(feature)),
-      content: SizedBox(
-        width: Sizes.dialog,
-        child: DialogScroll(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.small,
-            children: <Widget>[
-              for (final part in parts)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(part.title, style: Theme.of(context).textTheme.titleSmall),
-                    Text(part.words),
-                  ],
-                ),
-            ],
-          ),
-        ),
-      ),
-      actions: <Widget>[
-        TextButton(
-          key: const Key('feature-close'),
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Close'),
-        ),
-      ],
+      title: featureTitle(feature),
+      parts: parts,
+      closeKey: const Key('feature-close'),
     );
   }
 }

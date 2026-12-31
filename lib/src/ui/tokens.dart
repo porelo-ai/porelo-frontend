@@ -631,6 +631,12 @@ abstract final class Sizes {
   /// A row in [folderList], its own edges taken off.
   static const folderRow = placeRow - Space.small * 2;
 
+  /// The least of [folderList] where a file is chosen: with less room it scrolls with what stands above it.
+  static const folderListLow = folderRow * 4;
+
+  /// The path of a file chosen, before it scrolls.
+  static const chosenPath = 72.0;
+
   /// A branch in a repository's row.
   static const branchField = 170.0;
 

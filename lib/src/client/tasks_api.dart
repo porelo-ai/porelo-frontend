@@ -226,6 +226,9 @@ class TasksApi {
   /// person is driving a run nobody is attached to.
   ///
   /// Without a prompt nothing changed: the container comes up and the call returns.
+  ///
+  /// [hostDirectory] is a folder of the host given to the task, sent only together with [hostDirectoryAccepted], the
+  /// person's word after the reminder; a machine that gives none refuses it by name.
   Stream<StartProgress> start({
     String? task,
     String? project,
@@ -261,8 +264,17 @@ class TasksApi {
     NewCheckout? checkout,
     bool? online,
     String? conversation,
+    String? hostDirectory,
+    bool? hostDirectoryAccepted,
   }) async* {
     _onlyWholeSources(sources, checkout, repository ?? from);
+    if ((hostDirectory != null) != (hostDirectoryAccepted ?? false)) {
+      throw ArgumentError('A folder of the host goes with its acceptance, and neither without the other.');
+    }
+    // One that does not know the folder could start the task without it, and say nothing.
+    if (hostDirectory != null && !(_session.offered?.offers(PoreloFunction.hostDirectory) ?? false)) {
+      throw const FeatureNotSupported(PoreloFunction.hostDirectory);
+    }
     // Only what the caller named is sent, so the backend's own defaults stay the only defaults.
     // Restating them here would be a second place for them to drift.
     final request = _asOffered(
@@ -307,6 +319,9 @@ class TasksApi {
         sources: sources?.map((each) => each.toWire()).toList(),
         checkout: checkout?.toWire(),
         conversation: conversation,
+        // Exactly as the machine named it: a space at its end leads to another folder.
+        hostDirectory: hostDirectory,
+        hostDirectoryAccepted: hostDirectory == null ? null : hostDirectoryAccepted,
         // Only a help to find the task again.
         callerKey: callerKey,
       ).toJson(),
@@ -527,6 +542,46 @@ class TasksApi {
     );
     return HandedFile.from(said.file);
   }
+
+  /// How long a task's folder, or a part of a file of it, may take: a part is twice a hand-in's.
+  static const _readsInATask = Duration(seconds: 60);
+
+  /// The folders and files in the folder [path] of [task], running or stopped, or in its working folder for null; those
+  /// whose name begins with a dot only where [hidden]. [from] is an earlier page's [FolderListing.next]. Once [left]
+  /// completes the machine is told that nobody waits for it.
+  Future<FolderListing> filesOf(String task, {String? path, bool hidden = false, int? from, Future<void>? left}) async {
+    try {
+      return FolderListing.ofATask(
+        await _session.call(
+          (transport) =>
+              contract.TaskFilesClient(transport)
+                  .filesOf(contract.FilesOfRequest(task: task, path: path, hidden: hidden ? true : null, from: from)),
+          within: _readsInATask,
+          abandoned: left,
+        ),
+        from: from ?? 0,
+      );
+    } on DaemonRefusal catch (refusal, trace) {
+      Error.throwWithStackTrace(sourceRefusal(refusal), trace);
+    }
+  }
+
+  /// One part of the file at [path] in [task], running or stopped, from [offset] on. [accepted] is the person's yes to
+  /// the reminder, for this file alone. The first part has no [copy]; every other is of the copy the first one named.
+  Future<FilePart> takeOut(
+    String task, {
+    required String path,
+    required bool accepted,
+    required int offset,
+    String? copy,
+  }) async => FilePart.from(
+    await _session.call(
+      (transport) =>
+          contract.TaskFilesClient(transport)
+              .takeOut(contract.TakeOutRequest(task: task, path: path, accepted: accepted, offset: offset, copy: copy)),
+      within: _readsInATask,
+    ),
+  );
 
   /// Every hand-in, replacement and removal under [task]'s name, oldest first, of every run that
   /// carried it - also after the task is gone.

@@ -48,6 +48,8 @@ class MockMachine {
       );
     }
     daemon.version = '0.1.0+mock';
+    // A function without a contract of its own.
+    daemon.offered = {...daemon.offered, 'HostDirectory'};
     daemon.method('List', (_) => _listAnswer.toJson());
     _answers('LiftStartsHold', LiftStartsHoldRequest.fromJson, (asked) => _liftStartsHold(asked).toJson());
     daemon.method('Agents', (_) => _agents.toJson());
@@ -165,6 +167,8 @@ class MockMachine {
     _answers('Label', LabelRequest.fromJson, (asked) => _label(asked).toJson());
     _answers('HandIn', HandInRequest.fromJson, (asked) => _handIn(asked).toJson());
     _answers('TakeBack', TakeBackRequest.fromJson, (asked) => _takeBack(asked).toJson());
+    _answers('FilesOf', FilesOfRequest.fromJson, (asked) => _filesOf(asked).toJson());
+    _answers('TakeOut', TakeOutRequest.fromJson, (asked) => _takeOut(asked).toJson());
     _answers('HandIns', HandInsRequest.fromJson, (asked) => _handIns(asked).toJson());
     _answers('CanStart', CanStartRequest.fromJson, (asked) => _canStart(asked).toJson());
     daemon.method('Credentials', (_) => _credentials.toJson());
@@ -2099,6 +2103,19 @@ class MockMachine {
     return MockRefusal('FolderRefused', <String, dynamic>{'path': path, 'reason': there ? 'NO_ACCESS' : 'NOT_THERE'});
   }
 
+  static MockRefusal _notGiven(String path, String reason) =>
+      MockRefusal('HostDirectoryRefused', <String, dynamic>{'path': path, 'reason': reason});
+
+  /// Refuses a folder that cannot be given to a task: one that is not among this machine's, or that it cannot open.
+  static void _canGive(String path) {
+    if (!path.startsWith('/')) {
+      throw const MockRefusal('InvalidParameter', <String, dynamic>{'parameter': 'hostDirectory'});
+    }
+    if (_folders.containsKey(path)) return;
+    final there = _folders[_above(path)]?.contains(path.split('/').last) ?? false;
+    throw _notGiven(path, there ? 'KEPT_CLOSED' : 'NOT_THERE');
+  }
+
   static String _absolute(String path) =>
       path.startsWith('/') ? path : throw const MockRefusal('InvalidParameter', <String, dynamic>{'parameter': 'path'});
 
@@ -2635,11 +2652,15 @@ class MockMachine {
             ? 'NEEDS_VAULT'
             : 'RESUME',
         handInLimit: handInLimit,
+        takeOutLimit: takeOutLimit,
       ),
   ];
 
   /// The bytes one file handed to a task may have, as a project's `limits.hand_in` sets it.
   int handInLimit = 64 * 1024 * 1024;
+
+  /// The bytes one file taken out of a task may have, as a project's `limits.take_out` sets it.
+  int takeOutLimit = 64 * 1024 * 1024;
 
   final Map<String, ({int bytes, String sha256, List<int> got})> _incoming =
       <String, ({int bytes, String sha256, List<int> got})>{};
@@ -2690,6 +2711,108 @@ class MockMachine {
     _changes.add(_snapshot);
     (_handInRecord[name] ??= []).add(HandIn(event: event, file: placed));
     return HandInAnswer(received: bytes, file: placed);
+  }
+
+  /// The most entries one page of a task's folder holds.
+  int entriesOfAPage = 1000;
+
+  /// The most bytes one part of a file taken out of a task holds.
+  int takeOutPart = 2 * 1024 * 1024;
+
+  /// The copies made for the files being taken out, by the name each was answered with; one taken out here is gone.
+  final Map<String, ({MockTask of, String path, Uint8List whole})> copies = {};
+  int _copiesMade = 0;
+
+  /// What lies at [path] in [task]; null for nothing. The folders above each thing are there with it.
+  static MockInside? _insideAt(MockTask task, String path) {
+    if (task.inside[path] case final there?) return there;
+    final under = path == '/' ? '/' : '$path/';
+    final folder = path == '/' || path == '/workspace' || task.inside.keys.any((each) => each.startsWith(under));
+    return folder ? const MockInside.folder() : null;
+  }
+
+  /// One folder of a task, running or stopped, page by page.
+  FilesOfAnswer _filesOf(FilesOfRequest asked) {
+    final task = _named(asked.task) ?? (throw MockRefusal('NoSuchTask', <String, dynamic>{'task': asked.task}));
+    final path = _absolute(asked.path ?? '/workspace');
+    final there = _insideAt(task, path);
+    if (there == null || there.kind != 'FOLDER' || !there.readable) {
+      throw MockRefusal('FolderRefused', <String, dynamic>{
+        'path': path,
+        'reason': there == null
+            ? 'NOT_THERE'
+            : there.kind != 'FOLDER'
+            ? 'NO_FOLDER'
+            : 'NO_ACCESS',
+      });
+    }
+    final under = path == '/' ? '/' : '$path/';
+    final names = {
+      if (path == '/') 'workspace',
+      for (final each in task.inside.keys)
+        if (each.startsWith(under)) each.substring(under.length).split('/').first,
+    }.where((each) => asked.hidden == true || !each.startsWith('.')).toList()..sort();
+    final from = asked.from ?? 0;
+    return FilesOfAnswer.fromJson(<String, Object?>{
+      'path': path,
+      if (path != '/') 'parent': _above(path) ?? '/',
+      'home': '/workspace',
+      'entries': [
+        for (final name in names.skip(from).take(entriesOfAPage))
+          if (_insideAt(task, '$under$name') case final each?)
+            <String, Object?>{
+              'name': each.named ? name : name.replaceAll(RegExp('[\x00-\x1f]'), String.fromCharCode(0xfffd)),
+              if (each.named) 'path': '$under$name',
+              'folder': each.kind == 'FOLDER',
+              'link': false,
+              'readable': each.readable,
+              if (each.whole case final whole?) 'bytes': whole.length,
+            },
+      ],
+      if (from + entriesOfAPage < names.length) 'next': from + entriesOfAPage,
+    });
+  }
+
+  /// One part of a file of a task, running or stopped. The first is given after the person's yes alone and makes the
+  /// copy every other part is of; one asked for at the end lets it go.
+  TakeOutAnswer _takeOut(TakeOutRequest asked) {
+    final task = _named(asked.task) ?? (throw MockRefusal('NoSuchTask', <String, dynamic>{'task': asked.task}));
+    final path = _absolute(asked.path);
+    if (asked.accepted != true) throw MockRefusal('ReminderNotAccepted', <String, dynamic>{'path': path});
+    final copy = asked.copy ?? _copyOf(task, path);
+    final kept = copies[copy];
+    // A copy is of one task, that very run of it, and one path.
+    if (kept == null || !identical(kept.of, task) || kept.path != path) {
+      throw MockRefusal('CopyGone', <String, dynamic>{'copy': copy});
+    }
+    final offset = asked.offset;
+    final whole = kept.whole;
+    if (offset < 0 || offset > whole.length) {
+      throw const MockRefusal('InvalidParameter', <String, dynamic>{'parameter': 'offset'});
+    }
+    if (asked.copy != null && offset == whole.length) copies.remove(copy);
+    final end = offset + takeOutPart;
+    return TakeOutAnswer(
+      copy: copy,
+      name: path.split('/').last,
+      bytes: whole.length,
+      sha256: crypto.sha256.convert(whole).toString(),
+      offset: offset,
+      part: base64.encode(Uint8List.sublistView(whole, offset, end > whole.length ? whole.length : end)),
+    );
+  }
+
+  String _copyOf(MockTask task, String path) {
+    final there =
+        _insideAt(task, path) ?? (throw MockRefusal('NoSuchPath', <String, dynamic>{'task': task.name, 'path': path}));
+    final whole = there.whole;
+    if (whole == null) throw MockRefusal('NotAPlainFile', <String, dynamic>{'path': path, 'kind': there.kind});
+    if (whole.length > takeOutLimit) {
+      throw MockRefusal('FileTooLarge', <String, dynamic>{'bytes': whole.length, 'limit': takeOutLimit});
+    }
+    final copy = 'copy-${++_copiesMade}';
+    copies[copy] = (of: task, path: path, whole: Uint8List.fromList(whole));
+    return copy;
   }
 
   /// Takes a handed-in file out of a running task again.
@@ -2934,8 +3057,17 @@ class MockMachine {
     // A listed task is started again rather than built beside itself: same project, same name.
     final existing = tasks.where((task) => task.task == asked.task && task.project == asked.project).firstOrNull;
     if (existing != null) {
+      // As Porelo does: a task keeps the folder it was made with, and none is named for it again.
+      if (asked.hostDirectory != null) {
+        throw const MockRefusal('InvalidParameter', <String, dynamic>{'parameter': 'hostDirectory'});
+      }
+      if (existing.hostDirectory?.path case final given? when given.isNotEmpty) _canGive(given);
       yield _startAgain(existing);
       return;
+    }
+    if (asked.hostDirectory case final given?) {
+      if (asked.hostDirectoryAccepted != true) throw _notGiven(given, 'NOT_ACCEPTED');
+      _canGive(given);
     }
     // As Porelo does: an upstream it cannot read, with no mirror to start from, refuses before anything.
     if (situation == 'upstream-unreadable') {
@@ -3058,6 +3190,7 @@ class MockMachine {
         : 'own';
     final gated = workspace == 'own' || workspace == 'foreign';
     task
+      ..hostDirectory = MountedDirectory(path: asked.hostDirectory ?? '')
       ..workspace = workspace
       // As Porelo does: only own work has a default set; any other kind without rights named holds none.
       ..rights = asked.rights ?? (workspace == 'own' ? const ['push', 'reply'] : const [])
@@ -3160,6 +3293,30 @@ deleted file mode 100644
   ];
 }
 
+/// One thing in a task's container.
+class MockInside {
+  /// A plain file with these bytes; one not [named] has a name that is no valid text.
+  const MockInside.file(List<int> this.whole, {this.named = true}) : kind = 'FILE', readable = true;
+
+  /// A folder, listed where it is [readable].
+  const MockInside.folder({this.readable = true}) : kind = 'FOLDER', whole = null, named = true;
+
+  /// A pipe, a device or a link that leads nowhere, by its [kind].
+  const MockInside.special(this.kind) : whole = null, readable = false, named = true;
+
+  /// What it is.
+  final String kind;
+
+  /// The bytes of a file; null for anything else.
+  final List<int>? whole;
+
+  /// Whether it can be read.
+  final bool readable;
+
+  /// Whether its name is valid text, so that it is said with its path.
+  final bool named;
+}
+
 /// One task of a [MockMachine], as the machine keeps it between answers.
 class MockTask {
   /// Constructor taking its container's name and its project, and whatever is not a guarded run at work.
@@ -3242,6 +3399,12 @@ class MockTask {
   /// The files handed to it.
   List<HandedFile> files = const [];
 
+  /// What lies in its container, by its path.
+  final Map<String, MockInside> inside = {};
+
+  /// The folder of the machine it was given: an empty path for none, null where its record cannot be read.
+  MountedDirectory? hostDirectory = const MountedDirectory(path: '');
+
   /// The kind of workspace it has.
   String workspace = 'own';
 
@@ -3270,7 +3433,7 @@ class MockTask {
   }
 
   /// Its row as the machine lists it. What this machine never records is empty.
-  Task listed({required String startAction, required int handInLimit}) => Task(
+  Task listed({required String startAction, required int handInLimit, required int takeOutLimit}) => Task(
     name: name,
     project: project,
     repository: '',
@@ -3329,6 +3492,8 @@ class MockTask {
     parameters: const {},
     run: '$name-run-1',
     handInLimit: handInLimit,
+    takeOutLimit: takeOutLimit,
+    hostDirectory: hostDirectory,
     files: files,
     // No forge follows this machine's work, which is a state, not an older machine.
     builds: const [],

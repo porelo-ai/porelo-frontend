@@ -5,6 +5,7 @@ import 'package:porelo_frontend/client.dart';
 import '../wire/limit_factors.dart';
 import 'commands/command.dart';
 import 'fleet_model.dart';
+import 'folder_choice.dart' show folderShown;
 import 'machine_tools.dart';
 import 'machines.dart';
 import 'operations.dart';
@@ -334,6 +335,9 @@ class DaemonLife {
   /// the way is clear; [windowHere] says whether the window is still there, and [openOperation] shows the start.
   /// **Nothing is started after a refused removal** — that would lose the reason — and nothing is removed, nor asked,
   /// where the machine could not make it again: why is said instead.
+  ///
+  /// The yes is for the folder of the machine [task] names, on the machine watched as [fleet]: where either is another
+  /// one by then, nothing more is removed or started.
   Future<void> recreate(
     Task task, {
     required Machine machine,
@@ -342,18 +346,37 @@ class DaemonLife {
     required bool Function() windowHere,
     required void Function(String operation) openOperation,
   }) async {
-    bool lost() {
-      final why = fleet.whyNotRecreated(task);
-      if (why != null) fleet.say('${task.shown} was not removed: $why.');
+    // As the question shows it.
+    final folder = task.hostFolder ?? '';
+
+    String? whyNot({bool removed = false}) {
+      if (!identical(machines.watching(machine), fleet)) {
+        return '${machine.name} was connected anew meanwhile, and the yes was for the one before';
+      }
+      final now = fleet.tasks.where((each) => each.name == task.name).firstOrNull;
+      if (now == null) return removed || folder.isEmpty ? null : '${machine.name} does not list it any more';
+      final lost = fleet.whyNotRecreated(now);
+      if (lost != null) return lost;
+      final given = now.hostFolder ?? '';
+      if (given == folder) return null;
+      return given.isEmpty
+          ? '${machine.name} says now that it was given no folder'
+          : '${machine.name} says now that it was given the folder ${folderShown(given)}, which the question did not '
+                'show';
+    }
+
+    bool held(String? why, String what) {
+      if (why != null) (machines.watching(machine) ?? fleet).say('${task.shown} $what: $why.');
       return why != null;
     }
 
-    if (lost()) return;
+    if (held(fleet.whyNotRecreated(task), 'was not removed')) return;
     final agreed = await confirm();
     // Asked again: the machine may have been exchanged while the person read.
-    if (!agreed || !windowHere() || !listed(machine) || lost()) return;
-    final clear = await fleet.clearTheWayToRecreate(task.name);
+    if (!agreed || !windowHere() || !listed(machine) || held(whyNot(), 'was not removed')) return;
+    final clear = await fleet.clearTheWayToRecreate(task.name, whyNot: whyNot);
     if (!clear || !windowHere() || !listed(machine)) return;
+    if (held(whyNot(removed: true), 'was removed and was not started again')) return;
 
     final project = fleet.projects
         .where((each) => each.name == task.project)
@@ -376,6 +399,9 @@ class DaemonLife {
         noGate: again.noGate,
         readOnly: again.readOnly,
         allRepositories: again.allRepositories,
+        // The yes above stood under the reminder that named this folder.
+        hostFolder: folder.isEmpty ? null : folder,
+        insecureAccepted: folder.isNotEmpty,
       ),
     );
     openOperation(operation.id);

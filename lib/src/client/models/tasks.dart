@@ -456,6 +456,7 @@ class Task {
   /// Constructor taking every field.
   const Task({
     required this.name,
+    this.hostFolder,
     this.label = '',
     this.display,
     this.short,
@@ -512,6 +513,7 @@ class Task {
     this.readLanded,
     this.projectServices,
     this.handInLimit,
+    this.takeOutLimit,
     this.files,
     this.builds,
     this.buildReader,
@@ -649,6 +651,10 @@ class Task {
   /// **Null is not own work**: the machine did not say.
   final String? workspace;
 
+  /// The folder of its machine it was given, by its whole path; empty where it was given none. **Null is not none**: the
+  /// machine did not say.
+  final String? hostFolder;
+
   /// Whether it was started without a gate and without a repository, in an empty folder; false where the machine did
   /// not say, as that is not known.
   bool get madeWithoutAGate => workspace == contract.TaskWorkspace.none;
@@ -675,6 +681,9 @@ class Task {
   /// The bytes one file handed to this task may have. Null from a machine without hand-in, which
   /// is no limit of zero.
   final int? handInLimit;
+
+  /// The bytes one file downloaded out of this task may have. Null where it is not known, which is no limit of zero.
+  final int? takeOutLimit;
 
   /// What the task has been handed, oldest first. **Null is not empty**: a machine without hand-in
   /// cannot say, and a person must not read that as *nothing was handed in*.
@@ -714,6 +723,7 @@ class Task {
   /// Reads one from a reply.
   factory Task.from(contract.Task said) => Task(
     name: said.name,
+    hostFolder: said.hostDirectory?.path,
     label: said.label,
     display: said.display,
     short: said.short,
@@ -774,6 +784,7 @@ class Task {
     readLanded: said.readLanded,
     projectServices: said.projectServices,
     handInLimit: said.handInLimit,
+    takeOutLimit: said.takeOutLimit,
     files: said.files.map(HandedFile.from).toList(),
     builds: said.builds.map(Build.from).toList(),
     buildReader: said.buildReader,

@@ -9,6 +9,7 @@ import 'commands/machines.dart';
 import 'commands/projects.dart';
 import 'commands/work.dart';
 import 'desk.dart';
+import 'fleet_backend.dart';
 import 'fleet_model.dart';
 import 'host_runs.dart';
 import 'machine_functions.dart';
@@ -70,6 +71,8 @@ List<Command> commandsFor({
   void Function(Task task)? tellTheWork,
   void Function(Task task)? handInTo,
   void Function(Task task)? takeBackFrom,
+  void Function(Task task)? takeOutOf,
+  String? Function(Task? task, FleetBackend? on)? whyNotTakeOut,
   void Function(Task task)? refreshFromItsSource,
   void Function(Task task)? certifyAgain,
   VoidCallback? unlockTheVault,
@@ -329,6 +332,8 @@ List<Command> commandsFor({
       tellTheWork: tellTheWork,
       handInTo: handInTo,
       takeBackFrom: takeBackFrom,
+      takeOutOf: takeOutOf,
+      whyNotTakeOut: whyNotTakeOut,
       refreshFromItsSource: refreshFromItsSource,
       certifyAgain: certifyAgain,
       unlockTheVault: unlockTheVault,

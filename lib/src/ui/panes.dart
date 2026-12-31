@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porelo_block/porelo_block.dart' show BlockSlot, BlockTask;
 import 'package:porelo_frontend/client.dart';
@@ -5,21 +8,27 @@ import 'package:porelo_frontend/client.dart';
 import '../app/block_tasks.dart';
 import '../app/builds.dart';
 import '../app/fleet_backend.dart';
+import '../app/commands.dart';
 import '../app/fleet_model.dart';
+import '../app/folder_choice.dart' show folderShown;
 import '../app/hand_in.dart';
+import '../app/take_out.dart';
 import '../app/machine_functions.dart';
 import '../app/task_parts.dart';
 import '../app/work_held.dart';
 import '../app/missing_credentials.dart' show MissingCredentialWords;
 import '../telemetry/press_binding.dart';
+import 'explanation_dialog.dart';
 import 'field_column.dart';
 import 'block_task_elements.dart';
 import 'how_long.dart';
 import 'missing_credentials_view.dart';
 import 'page_explanation.dart';
+import 'project_part_row.dart' show ProjectPartsSection;
 import 'protection_mark.dart';
 import 'task_drafts_view.dart';
 import 'task_sources_view.dart';
+import 'told_parts.dart' show PotentiallyInsecureSign;
 import 'tokens.dart';
 
 /// The heading over a pane, so a pane is identifiable when it is the only one on screen.
@@ -99,6 +108,8 @@ class WorkDetail extends StatelessWidget {
     this.repository,
     this.handing,
     this.handIns,
+    this.takingOut,
+    this.fileCommands,
     this.machine = '',
     this.onStoreTheBuildsCredential,
     this.onOpenTheReview,
@@ -134,6 +145,12 @@ class WorkDetail extends StatelessWidget {
   /// What work of this name has been handed, asked when this opened.
   final HandInRecord? handIns;
 
+  /// A file being taken out of work, or null where this frame takes none out.
+  final TakingOut? takingOut;
+
+  /// Handing a file to it and downloading one out of it, each a button here.
+  final List<Command> Function()? fileCommands;
+
   /// What is open.
   final Task task;
 
@@ -148,7 +165,7 @@ class WorkDetail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: Listenable.merge(<Listenable?>[held, handing, handIns, blockTasks, fleet]),
+    animation: Listenable.merge(<Listenable?>[held, handing, handIns, takingOut, blockTasks, fleet]),
     builder: (context, _) => _detail(context),
   );
 
@@ -180,6 +197,8 @@ class WorkDetail extends StatelessWidget {
                 machine: machine,
                 padding: const EdgeInsets.only(bottom: Space.wide),
               ),
+              if (_files(context) case final rows when rows.isNotEmpty)
+                ProjectPartsSection(key: const Key('task-files'), title: 'Files', rows: rows),
               // The container's name, here and only here: the heading is what a person calls it, and
               // the identity has to be somewhere — it is what every other call takes.
               if (task.shown != task.name) _Field(name: 'Its name', value: task.name),
@@ -232,21 +251,6 @@ class WorkDetail extends StatelessWidget {
               // different, and only one of them makes it safe to remove a task without asking.
               if (held.words(task.name).isNotEmpty) _Field(name: 'Never pushed', value: held.words(task.name)),
               _Field(name: 'Doing', value: task.endedForMemory ? task.endWords : task.activity.label),
-              // Absent from a machine without hand-in, rather than *nothing*: it cannot say.
-              if (hasPart(fleet, MachinePart.handedIn) && (task.files != null || _sending(task) != null))
-                _Field(
-                  key: const Key('handed-in'),
-                  name: 'Handed in',
-                  value: <String>[
-                    ?_sending(task),
-                    if (task.files case final files?)
-                      if (files.isEmpty)
-                        'nothing, under /porelo/files'
-                      else
-                        for (final file in files)
-                          '${file.name}, ${HandingIn.inWords(file.bytes)}, ${handedInHow(file)}',
-                  ].join('\n'),
-                ),
               if (TaskSourcesView.shows(task))
                 TaskSourcesView(
                   task: task,
@@ -270,8 +274,6 @@ class WorkDetail extends StatelessWidget {
                     onStore: onStoreTheBuildsCredential,
                   ),
                 ),
-              if (handIns?.lines(task.name) case final lines? when lines.isNotEmpty)
-                _Field(key: const Key('hand-in-record'), name: 'Hand-in record', value: lines.join('\n')),
               // Its own for each machine and task: a draft of one is never listed as another's.
               if (backend case final backend? when hasPart(fleet, MachinePart.drafts))
                 TaskDraftsView(
@@ -339,6 +341,102 @@ class WorkDetail extends StatelessWidget {
 }
 
 extension on WorkDetail {
+  /// What was handed to the task, what is being downloaded out of it, and the buttons for both.
+  List<Widget> _files(BuildContext context) => <Widget>[
+    // Only of a task that has one, as the line of its repository.
+    if (task.hostFolder case final folder? when folder.isNotEmpty)
+      _Field(
+        key: const Key('task-host-folder'),
+        space: Space.small,
+        name: 'Machine folder',
+        value: folderShown(folder),
+      ),
+    // Absent from a machine without hand-in, rather than *nothing*: it cannot say.
+    if (hasPart(fleet, MachinePart.handedIn) && (task.files != null || _sending(task) != null))
+      _Field(
+        key: const Key('handed-in'),
+        space: Space.small,
+        name: 'Handed in',
+        value: <String>[
+          ?_sending(task),
+          if (task.files case final files?)
+            if (files.isEmpty)
+              'nothing, under /porelo/files'
+            else
+              for (final file in files) '${file.name}, ${HandingIn.inWords(file.bytes)}, ${handedInHow(file)}',
+        ].join('\n'),
+      ),
+    if (handIns?.lines(task.name) case final lines? when lines.isNotEmpty)
+      _Field(key: const Key('hand-in-record'), space: Space.small, name: 'Hand-in record', value: lines.join('\n')),
+    if (takingOut?.comingFrom(task, backend) case final out?)
+      _Field(
+        key: const Key('taking-out'),
+        space: Space.small,
+        name: 'Downloading',
+        value: '${out.name}: ${HandingIn.inWords(out.received)} of ${HandingIn.inWords(out.bytes)}',
+      ),
+    if (fileCommands?.call() case final commands? when commands.isNotEmpty)
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: Space.small),
+        child: LayoutBuilder(
+          builder: (context, room) => Wrap(
+            spacing: Space.normal,
+            runSpacing: Space.small,
+            children: <Widget>[
+              for (final command in commands) _fileButton(context, command, alone: room.maxWidth < Sizes.dialogMedium),
+            ],
+          ),
+        ),
+      ),
+  ];
+
+  /// The button of [command], with its sign and the `i` that explains it, and under it why it cannot be pressed: as wide
+  /// as the button, so that the next one keeps its place, or as the card where it stands [alone] in its line.
+  Widget _fileButton(BuildContext context, Command command, {required bool alone}) {
+    final press = command.available ? command.run : null;
+    final key = ValueKey<String>('detail ${command.id}');
+    final why = switch (command.unavailable) {
+      final why? => Padding(
+        padding: const EdgeInsets.only(top: Space.tight),
+        child: Text('Unavailable: $why', style: Theme.of(context).textTheme.bodySmall),
+      ),
+      null => null,
+    };
+    final column = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            // Large letters wrap in the button rather than leave the card.
+            Flexible(
+              child: command.insecure
+                  ? OutlinedButton.icon(
+                      key: key,
+                      onPressed: press,
+                      icon: const PotentiallyInsecureSign(),
+                      label: Text(command.label),
+                    )
+                  : OutlinedButton(key: key, onPressed: press, child: Text(command.label)),
+            ),
+            if (command.insecure)
+              IconButton(
+                key: const Key('task-download-why'),
+                tooltip: 'Why this is potentially insecure',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.info_outline, size: Sizes.pageInfo),
+                onPressed: () => unawaited(
+                  showDialog<void>(context: context, builder: (context) => const _WhyADownloadIsInsecure()),
+                ),
+              ),
+          ],
+        ),
+        if (why != null) alone ? why : _AsWideAsTheRest(child: why),
+      ],
+    );
+    return alone ? column : IntrinsicWidth(child: column);
+  }
+
   /// The file on its way to [task], as a line, or null when none is.
   String? _sending(Task task) {
     final going = handing;
@@ -354,15 +452,60 @@ String _grantedBy(Authorization? grant) => grant == null
     : ', granted by ${grant.grantedBy.isEmpty ? 'an account not recorded' : grant.grantedBy}'
           '${grant.grantedAt.isEmpty ? '' : ' at ${grant.grantedAt}'}';
 
+/// Asks for no width of its own, so that what stands above it says how wide both are.
+class _AsWideAsTheRest extends SingleChildRenderObjectWidget {
+  const _AsWideAsTheRest({super.child});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderAsWideAsTheRest();
+}
+
+class _RenderAsWideAsTheRest extends RenderProxyBox {
+  @override
+  double computeMinIntrinsicWidth(double height) => 0;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) => 0;
+}
+
+class _WhyADownloadIsInsecure extends StatelessWidget {
+  const _WhyADownloadIsInsecure();
+
+  @override
+  Widget build(BuildContext context) => const ExplanationDialog(
+    key: Key('task-download-explanation'),
+    title: 'Why a file out of a task is potentially insecure',
+    closeKey: Key('task-download-explanation-close'),
+    parts: <({String title, String words})>[
+      (
+        title: 'Where it comes from',
+        words:
+            'The file comes out of the task, and nobody has reviewed it. It does not pass the gate, where work is '
+            'otherwise reviewed before it leaves.',
+      ),
+      (
+        title: 'What it can do',
+        words:
+            'The agent, or anything it loaded, may have made it to harm this computer. Saving it does not run it, but '
+            'opening it may. Open it only if you trust it.',
+      ),
+      (title: 'Secrets in the file', words: 'It may hold secrets, such as keys, tokens or passwords.'),
+    ],
+  );
+}
+
 class _Field extends StatelessWidget {
-  const _Field({required this.name, required this.value, super.key});
+  const _Field({required this.name, required this.value, this.space = Space.tight, super.key});
+
+  /// The space above and below it, more between the lines of a card.
+  final double space;
 
   final String name;
   final String value;
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: Space.tight),
+    padding: EdgeInsets.symmetric(vertical: space),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[

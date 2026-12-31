@@ -63,6 +63,8 @@ class _Wedged implements FleetBackend {
     bool readOnly = false,
     bool allRepositories = false,
     String? conversation,
+    String? hostFolder,
+    bool insecureAccepted = false,
   }) => const Stream<StartEvent>.empty();
 
   @override
@@ -648,6 +650,8 @@ class _Machine implements FleetBackend {
     bool readOnly = false,
     bool allRepositories = false,
     String? conversation,
+    String? hostFolder,
+    bool insecureAccepted = false,
   }) => const Stream<StartEvent>.empty();
 
   @override

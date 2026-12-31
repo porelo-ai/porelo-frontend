@@ -62,6 +62,8 @@ import '../app/window_log.dart' show LogLevel;
 import '../app/machines.dart';
 import '../app/vault_unlock.dart';
 import '../app/hand_in.dart';
+import '../app/take_out.dart';
+import 'choose_folder_dialog.dart';
 import '../app/ssh_console.dart';
 import '../app/work_actions.dart';
 import '../app/running_work.dart';
@@ -363,6 +365,7 @@ class _ShellState extends State<Shell> {
 
   /// A file being handed to work, and the last one's outcome.
   final _handing = HandingIn();
+  final _takingOut = TakingOut();
 
   /// What the open work's name has been handed, asked when it opens.
   final _handIns = HandInRecord();
@@ -715,6 +718,8 @@ class _ShellState extends State<Shell> {
     tellTheWork: (task) => _runningWork.tell(task),
     handInTo: (task) => _runningWork.handIn(task),
     takeBackFrom: (task) => _runningWork.takeBack(task),
+    takeOutOf: (task) => _runningWork.takeOut(task),
+    whyNotTakeOut: _takingOut.whyNot,
     refreshFromItsSource: (task) => _runningWork.refreshFromItsSource(task),
     certifyAgain: (task) => _workActions.certifyAgain(task, notWatchedYet: _notWatchedYet, stillThere: () => mounted),
     openTheGate: _openTheGate,
@@ -1569,6 +1574,17 @@ class _ShellState extends State<Shell> {
     widening: widget.services.widening,
     handing: _handing,
     handIns: _handIns,
+    takingOut: _takingOut,
+    askWhichFileToTakeOut: (task, backend, download) => chooseAFileToTakeOut(
+      context,
+      task: task.shown,
+      reads: ({path, hidden = false, from, left}) =>
+          (backend as GivesFilesOut).filesOf(task.name, path: path, hidden: hidden, from: from, left: left),
+      limit: task.takeOutLimit,
+      begin: download.begin,
+      giveUp: download.giveUp,
+    ),
+    chooseWhereToSave: _blockFrame.chooseSavePlace,
     notWatchedYet: _notWatchedYet,
     open: () => mounted,
     pickAFile: widget.services.pickAFile,
@@ -1869,7 +1885,13 @@ class _ShellState extends State<Shell> {
       task,
       machine: machine,
       fleet: fleet,
-      confirm: () => confirmRecreate(context, task: task.shown, helpers: task.helpers),
+      confirm: () => confirmRecreate(
+        context,
+        task: task.shown,
+        helpers: task.helpers,
+        hostFolder: task.hostFolder,
+        machine: machine.isThisComputer ? 'this machine' : machine.name,
+      ),
       windowHere: () => mounted,
       openOperation: widget.services.shell.openOperation,
     );
@@ -2995,6 +3017,13 @@ class _ShellState extends State<Shell> {
     OpenedViewPorts(
       handing: _handing,
       handIns: _handIns,
+      takingOut: _takingOut,
+      fileCommands: (machine, fleet, task) => [
+        for (final command in _commandBuilder.tileActions(
+          Tile(machine: machine, fleet: fleet, demand: Demand.unseen, task: task),
+        ))
+          if (command.id == 'work.handIn' || command.id == 'work.takeOut') command,
+      ].servedBy(fleet),
       blockTasks: _wiring.blockTasks,
       focusNode: _openedFocus,
       runs: _wiring.starts.runs,
@@ -3074,6 +3103,7 @@ class _ShellState extends State<Shell> {
     _openedFocus.dispose();
     _frameFocus.dispose();
     _handing.dispose();
+    _takingOut.dispose();
     _handIns.dispose();
     _startingAgents.dispose();
     super.dispose();

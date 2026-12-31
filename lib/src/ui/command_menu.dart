@@ -6,6 +6,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/commands.dart';
+import 'told_parts.dart' show PotentiallyInsecureSign;
 import 'tokens.dart';
 
 /// The commands one thing offers, as one menu.
@@ -404,6 +405,7 @@ List<Command> keptWhileOpen(List<Command> opened, List<Command> now) => [
           group: was.group,
           home: was.home,
           danger: was.danger,
+          insecure: was.insecure,
           submenu: was.submenu,
           checked: was.checked,
           unavailable: 'no longer offered here',
@@ -600,8 +602,11 @@ List<(String?, List<Command>)> commandMenuLayout(List<Command> commands) {
   ];
 }
 
-String _said(Command command) =>
-    [command.label, if (command.unavailable case final reason?) 'Unavailable: $reason'].join('\n');
+String _said(Command command) => [
+  command.label,
+  if (command.insecure) 'Potentially insecure',
+  if (command.unavailable case final reason?) 'Unavailable: $reason',
+].join('\n');
 
 Widget _entry(
   BuildContext context,
@@ -618,6 +623,7 @@ Widget _entry(
     focusNode: focusNode,
     overflowAxis: Axis.vertical,
     onPressed: command.available ? onPressed : null,
+    trailingIcon: command.insecure ? const PotentiallyInsecureSign() : null,
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: Sizes.menuEntry),
       child: Padding(

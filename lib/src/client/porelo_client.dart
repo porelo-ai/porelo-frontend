@@ -289,7 +289,11 @@ class PoreloClient {
     bool? projectServices,
     List<ChosenSource>? sources,
     NewCheckout? checkout,
+    String? hostDirectory,
+    bool? hostDirectoryAccepted,
   }) => _tasks.start(
+    hostDirectory: hostDirectory,
+    hostDirectoryAccepted: hostDirectoryAccepted,
     sources: sources,
     checkout: checkout,
     task: task,
@@ -399,6 +403,19 @@ class PoreloClient {
     required int offset,
     required List<int> part,
   }) => _tasks.handIn(task, name: name, bytes: bytes, sha256: sha256, offset: offset, part: part);
+
+  /// See [TasksApi.filesOf].
+  Future<FolderListing> filesOf(String task, {String? path, bool hidden = false, int? from, Future<void>? left}) =>
+      _tasks.filesOf(task, path: path, hidden: hidden, from: from, left: left);
+
+  /// See [TasksApi.takeOut].
+  Future<FilePart> takeOut(
+    String task, {
+    required String path,
+    required bool accepted,
+    required int offset,
+    String? copy,
+  }) => _tasks.takeOut(task, path: path, accepted: accepted, offset: offset, copy: copy);
 
   /// See [TasksApi.takeBack].
   Future<HandedFile> takeBack(String task, String name) => _tasks.takeBack(task, name);

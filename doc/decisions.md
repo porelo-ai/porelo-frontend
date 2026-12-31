@@ -80,6 +80,8 @@ taken, `git log` answers.
 | [A block reaches a machine's service through one more forward on the card's master](#a-block-reaches-a-machines-service-through-one-more-forward-on-the-cards-master) |
 | [A block reaches a service in WSL through a relay for each connection](#a-block-reaches-a-service-in-wsl-through-a-relay-for-each-connection) |
 | [The window sends its traces with code of its own](#the-window-sends-its-traces-with-code-of-its-own) |
+| [A folder of the machine is given to a task after a reminder, for one start at a time](#a-folder-of-the-machine-is-given-to-a-task-after-a-reminder) |
+| [A file out of a task is potentially insecure, and a person may download it all the same](#a-file-out-of-a-task-is-potentially-insecure) |
 
 ## The interface can do what a console can
 
@@ -1158,3 +1160,38 @@ person's words, and no pattern finds a name in them.
 
 **What it costs:** the protocol's form is held by this repository's tests alone, and who reads a line in a collector
 looks up its words in `frontend.log` by the trace's id.
+
+## A folder of the machine is given to a task after a reminder
+
+A person may give a task one folder of the machine it runs on. The window says that this is potentially insecure, names
+the folder and the machine, and lets the person do it all the same: it protects them from the task, not from their own
+choice.
+
+**The reminder comes each time a task is made with a folder, and its answer is never kept**: a remembered yes would be
+given to a folder or a machine it was not meant for. A stopped task that is started again keeps its folder and asks
+nothing. **The reminder says that Porelo changes the folder's access list**, since that change
+stays on the person's own files.
+
+***Recreate* gives the same folder again and asks with the same reminder.** Where the folder would be lost it holds the
+task instead of making it without one.
+
+**What it costs:** a person who starts many tasks on one folder reads the same reminder each time, and a task whose
+record the machine cannot read is not recreated from the window.
+
+## A file out of a task is potentially insecure
+
+A person may download one file out of a task, running or stopped, to this computer. It does not pass the gate, nobody
+reviewed it, and its name and content are the agent's. So a sign stands wherever it is offered, and a reminder before
+each file says why; the button under it is the answer for that one file, and nothing of the file is fetched before it.
+It is not refused, since Porelo protects a person from the agents and not from their own choices.
+
+**No "do not ask again":** each file is another one, and an answer kept would speak for files nobody has seen.
+**The window never opens the file:** saving runs nothing, opening may.
+
+**The file stands at its place only once it is whole.** Its parts go into a folder beside that place, of a random name
+and closed to every other account, and it is moved once its size and SHA-256 are the ones first named. The move itself
+refuses a file that came meanwhile, unless the person had agreed to replace one. **Not a file of a known name beside the
+place:** another program could wait for it, or a link of that name lead elsewhere.
+
+**What it costs:** a window that is killed leaves that folder with what had come. Some file systems, a network's among
+them, know no move that refuses; there the window looks right before it, and a file made in that moment is replaced.

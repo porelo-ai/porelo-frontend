@@ -7,6 +7,7 @@ import 'clearance.dart';
 import 'authorizations.dart';
 import 'mailboxes.dart';
 import 'fleet_backend.dart';
+import 'folder_choice.dart' show folderShown;
 import 'host_pull_requests.dart';
 import '../telemetry/apart.dart';
 import '../wire/limit_factors.dart';
@@ -15,6 +16,7 @@ import 'outcome_words.dart';
 import 'shown_address.dart' show saidShown;
 import 'shown_text.dart' show lineShownWithin;
 import 'start_refusals.dart' show TaskCalled, isStartRefusal, startRefusalWords;
+import 'start_work.dart' show StartWork;
 import 'window_log.dart';
 
 /// What is said of a server prepared with no project, wherever its reach would be.
@@ -772,13 +774,19 @@ class FleetModel extends ChangeNotifier {
   ///
   /// The point of recreating is a **newly built environment**: a task keeps the image it started
   /// with, so picking up a new one means being created again rather than started again.
-  Future<bool> clearTheWayToRecreate(String task) async {
+  ///
+  /// [whyNot] is asked right before the removal, on the list as it was read after a stop: where it says why, nothing is
+  /// removed and that is said.
+  Future<bool> clearTheWayToRecreate(String task, {String? Function()? whyNot}) async {
     final shown = shownOf(task);
     var cleared = false;
     await _acting(about: task, () async {
       if (_tasks.any((each) => each.name == task && each.running)) {
         _sayStopped(shown, await backend.stopTask(task));
+        // Not read, nobody knows whether it can be made again: why it was not read is said, and nothing is removed.
+        if (!await _readOnce()) return;
       }
+      if (whyNot?.call() case final why?) return _say('$shown was not removed: $why.');
       final removed = await backend.removeTask(task);
       _say(
         removeWords(shown, removed),
@@ -808,6 +816,7 @@ class FleetModel extends ChangeNotifier {
   /// Why [task] is not taken down to be made again, or null where it can be: a machine without a gate makes only a task
   /// that has none, one without projects of its own none that only reads, and removing any other would lose it.
   String? whyNotRecreated(Task task) {
+    if (_whyItsFolderIsLost(task) case final why?) return why;
     if (task.madeWithoutAGate) return null;
     final here = machine ?? 'the machine';
     if (task.readsOneRepository || task.readsEveryRepository) {
@@ -817,6 +826,22 @@ class FleetModel extends ChangeNotifier {
     return task.workspace == null
         ? '$here offers no gate and does not say how it was made, so it may not start there again'
         : '$here offers no gate, so it could not start there again as it was made';
+  }
+
+  /// Why making [task] again could lose the folder of the machine it was given, or null where it cannot: a machine that
+  /// gives folders says of every task which one it has, or that it has none, unless it cannot read the task's record, and
+  /// one that gives none cannot give it again.
+  String? _whyItsFolderIsLost(Task task) {
+    final here = machine ?? 'the machine';
+    final gives = _capabilities?.offers(StartWork.hostFolderFunction) ?? false;
+    return switch (task.hostFolder) {
+      null when gives => '$here does not say whether it was given a folder, so it could start there again without it',
+      final folder? when folder.isNotEmpty && !folder.startsWith('/') =>
+        '$here does not say which folder it was given, so it could start there again without it',
+      final folder? when !gives && folder.isNotEmpty =>
+        'it was given the folder ${folderShown(folder)}, and $here does not offer to give it one again',
+      _ => null,
+    };
   }
 
   /// Why nothing here can name [task] to the machine for a start, or null where it can.

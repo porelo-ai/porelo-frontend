@@ -49,6 +49,11 @@ import './step/nothing_was_started.dart';
 import './step/the_project_has_the_repositories.dart';
 import './step/the_work_works_in_the_repository.dart';
 import './step/the_launch_was_in_the_repository.dart';
+import './step/the_machine_gives_a_task_a_folder_of_its_own.dart';
+import './step/the_work_was_given_the_folder.dart';
+import './step/the_start_gave_the_folder_with_its_acceptance.dart';
+import './step/it_does_not_say.dart';
+import './step/the_start_gave_no_folder.dart';
 import './step/i_watch_another_machine_called.dart';
 import './step/the_machine_is_chosen_behind_the_form.dart';
 import './step/nothing_reached_the_machine.dart';
@@ -215,6 +220,34 @@ void main() {
       await iAskToRecreateTheSelectedWork(tester);
       await iAgreeToRecreateIt(tester);
       await theLaunchWasInTheRepository(tester, 'payments-api');
+    });
+    testWidgets('''recreating work with a folder of its machine shows the reminder and gives the folder again''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await theMachineGivesATaskAFolderOfItsOwn(tester);
+      await theWorkWasGivenTheFolder(tester, 'porelo-checkout-shell', '/home/me/exchange');
+      await iAskToRecreateTheSelectedWork(tester);
+      await itSays(tester, 'This is potentially insecure');
+      await itSays(tester, 'picks up a newly built environment');
+      await theWorkWasNotRemoved(tester);
+      await iChoose(tester, 'Cancel');
+      await theWorkWasNotRemoved(tester);
+      await nothingWasStarted(tester);
+      await iAskToRecreateTheSelectedWork(tester);
+      await iAgreeToRecreateIt(tester);
+      await theRemovalAskedFor(tester, 'porelo-checkout-shell');
+      await theStartGaveTheFolderWithItsAcceptance(tester, '/home/me/exchange');
+    });
+    testWidgets('''recreating work without a folder of its machine asks as ever and gives none''', (tester) async {
+      await bddSetUp(tester);
+      await theMachineGivesATaskAFolderOfItsOwn(tester);
+      await iAskToRecreateTheSelectedWork(tester);
+      await itSays(tester, 'picks up a newly built environment');
+      await itDoesNotSay(tester, 'This is potentially insecure');
+      await iAgreeToRecreateIt(tester);
+      await theRemovalAskedFor(tester, 'porelo-checkout-shell');
+      await theStartGaveNoFolder(tester);
     });
     testWidgets('''recreating goes to the machine the work is on, not to one chosen while it is confirmed''', (
       tester,

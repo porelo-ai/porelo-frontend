@@ -7,6 +7,7 @@ import '../app/branch_review.dart';
 import '../app/checkout_subtrees.dart';
 import '../app/connections.dart' show quoteForAShell;
 import '../app/default_sources.dart';
+import '../app/folder_choice.dart' show folderShown;
 import '../app/source_problems.dart';
 import '../app/start_place.dart';
 import '../app/start_sources.dart';
@@ -20,6 +21,7 @@ import 'checkout_subtrees_view.dart';
 import 'choice_field.dart';
 import 'choose_folder_dialog.dart';
 import 'first_start_view.dart';
+import 'host_folder_parts.dart';
 import 'pull_request_field.dart';
 import 'reading.dart';
 import 'source_problems_view.dart';
@@ -307,9 +309,16 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
   /// review, whose marks lead to the step.
   Future<bool> _start() async {
     final starting = widget.starting;
-    await starting.confirm();
-    if (!mounted || !starting.ready || widget.place?.whyNot != null || _repositoriesProblem != null) return false;
-    if (!widget.onStart()) throw const StartHeld('nothing was sent, as this machine is not watched from here now.');
+    // The button pressed stands beside the reminder and says so.
+    if (starting.givesHostFolder) starting.acceptTheRisk();
+    try {
+      await starting.confirm();
+      if (!mounted || !starting.ready || widget.place?.whyNot != null || _repositoriesProblem != null) return false;
+      if (!widget.onStart()) throw const StartHeld('nothing was sent, as this machine is not watched from here now.');
+    } finally {
+      // It was for this press alone, whatever came of it.
+      starting.dropTheAcceptance();
+    }
     // Only now that it was sent: whoever leaves without a start leaves no repository behind.
     _default?.keep();
     return true;
@@ -337,6 +346,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
         review: _review,
         reviewWords: 'Check it before it starts. To change something, click its step above.',
         action: 'Start it',
+        actionWords: () => starting.givesHostFolder ? 'Start it all the same' : 'Start it',
         actionKey: const Key('start-go'),
         start: _start,
         goBackTo: _goBackTo,
@@ -423,7 +433,8 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
 
   /// Whether the step of more options is there: a review is given no credential beyond its own, and talks in no chat.
   bool get _moreOptions =>
-      (widget.starting.givesCredentials || widget.starting.offersChats) && widget.starting.reviewing == null;
+      (widget.starting.givesCredentials || widget.starting.offersChats || widget.starting.offersHostFolder) &&
+      widget.starting.reviewing == null;
 
   /// The answers as last drawn: they listen for themselves, and stay while the dialog fades, whose form is emptied by then.
   Widget? _answersShown;
@@ -451,6 +462,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       mainAxisSize: MainAxisSize.min,
       spacing: Space.normal,
       children: <Widget>[
+        if (starting.givesHostFolder) HostFolderReminder(folder: starting.hostFolder!, machine: _onMachine),
         ReviewedStep(answers: _whereAnswers(), notes: _whereNotes()),
         ReviewedStep(
           answers: _taskAnswers(),
@@ -471,10 +483,35 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
                             '${saidShown(given.key)} for ${saidShown(given.value)}',
                         ].join(', '),
                 ),
+              if (starting.offersHostFolder)
+                (
+                  asked: 'Folder of the machine',
+                  answer: starting.hostFolder == null ? 'None' : '${folderShown(starting.hostFolder!)} on $_onMachine',
+                ),
             ],
           ),
       ],
     );
+  }
+
+  /// The machine as the sentences about its folder name it.
+  String get _onMachine => widget.thisComputer || widget.machine.isEmpty ? 'this machine' : widget.machine;
+
+  /// Asks for the folder given to the task, among those of the machine the form is open on.
+  Future<void> _chooseTheHostFolder() async {
+    final starting = widget.starting;
+    final on = starting.openedOn;
+    final give = starting.asksForAHostFolder();
+    final watched = widget.place?.watched;
+    if (on == null || give == null) return;
+    final chosen = await chooseAFolderToGive(
+      context,
+      sources: on.sources,
+      machine: widget.machine,
+      thisComputer: widget.thisComputer,
+    );
+    // Of the machine asked alone: a path says nothing on another one.
+    if (chosen != null && mounted && identical(widget.place?.watched, watched)) give(chosen);
   }
 
   /// The branches of the one repository worked on, whose default one the work starts from; null where its branch is
@@ -899,6 +936,15 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
     children: <Widget>[
       if (widget.starting.offersChats) StartCard(child: ChatField(choice: widget.starting)),
       if (widget.starting.givesCredentials) StartCard(child: _MoreCredentials(starting: widget.starting)),
+      if (widget.starting.offersHostFolder)
+        HostFolderCard(
+          folder: widget.starting.hostFolder,
+          machine: _onMachine,
+          open: widget.starting.hostFolderOpen,
+          onFold: widget.starting.foldTheHostFolder,
+          onChoose: widget.starting.openedOn == null ? null : () => unawaited(_chooseTheHostFolder()),
+          onNone: () => widget.starting.giveHostFolder(null),
+        ),
     ],
   );
 }

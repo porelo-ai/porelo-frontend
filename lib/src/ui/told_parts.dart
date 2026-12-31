@@ -57,6 +57,27 @@ class ToldWarning extends StatelessWidget {
   }
 }
 
+/// The sign of a choice that is potentially insecure, which says so to a pointer and to a screen reader.
+class PotentiallyInsecureSign extends StatelessWidget {
+  /// The sign.
+  const PotentiallyInsecureSign({super.key});
+
+  static const _words = 'Potentially insecure';
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: _words,
+    // The sign says it itself, once.
+    excludeFromSemantics: true,
+    child: Icon(
+      Icons.warning_amber,
+      semanticLabel: _words,
+      size: Sizes.rowIcon,
+      color: Theme.of(context).colorScheme.error,
+    ),
+  );
+}
+
 class _Beside extends StatelessWidget {
   const _Beside({
     required this.icon,

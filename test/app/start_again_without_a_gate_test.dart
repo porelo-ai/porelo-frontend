@@ -14,25 +14,59 @@ import '../features/support/world.dart' show FakeBackend, World, wire;
 import '../support/said.dart';
 import '../support/signed_host.dart' show RecordingTunnels;
 
-/// A task made without a gate, in an empty folder, is started again as it was made; every other one as it stands.
+/// A machine on which something happens while a task is stopped, or once it is removed.
+class _Changing extends FakeBackend {
+  _Changing(super.tasks);
+
+  Future<void> Function()? whileStopping;
+  Future<void> Function()? onceRemoved;
+
+  /// Whether what it answers of its tasks cannot be read any more.
+  bool unreadable = false;
+
+  @override
+  Future<List<Task>> tasks() async =>
+      unreadable ? throw const UnreadableAnswer('its tasks could not be read') : await super.tasks();
+
+  @override
+  Future<Stopped> stopTask(String task) async {
+    final stopped = await super.stopTask(task);
+    await whileStopping?.call();
+    return stopped;
+  }
+
+  @override
+  Future<Removed> removeTask(String task, {bool? rescue, bool? force}) async {
+    final removed = await super.removeTask(task, rescue: rescue, force: force);
+    await onceRemoved?.call();
+    return removed;
+  }
+}
+
+/// A task made without a gate, in an empty folder, is started again as it was made; every other one as it stands, and
+/// none without the folder of its machine it was given.
 void main() {
   const vm = Machine(name: 'vm', kind: 'unix', socketPath: '/run/vm.sock');
 
-  /// A stopped task of the project checkout, which has two repositories, whose machine recorded [workspace] for it.
-  Task task(String? workspace) => Task.from(
+  /// A stopped task of the project checkout, which has two repositories, whose machine recorded [workspace] for it and
+  /// says it was given the folder [folder].
+  Task task(String? workspace, {String? folder, bool running = false}) => Task.from(
     said(contract.Task.fromJson, <String, dynamic>{
       ...wire(World.aTask('porelo-checkout-shell', 'checkout', mode: 'UNATTENDED'))..remove('workspace'),
-      'running': false,
+      'running': running,
       'repository': 'payments-api',
       'workspace': ?workspace,
+      if (folder != null) 'hostDirectory': {'path': folder},
     }),
   );
 
-  Future<({FakeBackend backend, Machines machines, FleetModel fleet, Operations operations, Task task})> on(
+  Future<({_Changing backend, Machines machines, FleetModel fleet, Operations operations, Task task})> on(
     String? workspace, {
     Set<String>? only,
+    String? folder,
+    bool running = false,
   }) async {
-    final backend = FakeBackend([task(workspace)]);
+    final backend = _Changing([task(workspace, folder: folder, running: running)]);
     if (only != null) backend.offersOnly(only);
     final settings = Settings(MemorySettingsStore());
     addTearDown(settings.dispose);
@@ -50,14 +84,18 @@ void main() {
 
   /// Recreates its one task, saying yes to whatever is asked; answers whether anything was.
   Future<bool> recreate(
-    ({FakeBackend backend, Machines machines, FleetModel fleet, Operations operations, Task task}) it,
-  ) async {
+    ({_Changing backend, Machines machines, FleetModel fleet, Operations operations, Task task}) it, {
+    Future<void> Function()? whileAsked,
+  }) async {
     var asked = false;
     await DaemonLife(machines: it.machines, operations: it.operations).recreate(
       it.task,
       machine: vm,
       fleet: it.fleet,
-      confirm: () async => asked = true,
+      confirm: () async {
+        await whileAsked?.call();
+        return asked = true;
+      },
       windowHere: () => true,
       openOperation: (_) {},
     );
@@ -153,5 +191,171 @@ void main() {
       expect(unattended.backend.starts.single.repository, noGate ? isNull : 'payments-api');
       expect(unattended.backend.startedNoGate, [noGate]);
     }
+  });
+
+  group('the folder of the machine a task was given', () {
+    const folder = '/srv/exchange ';
+    const every = {'Gate', 'Projects', 'HostDirectory'};
+    const workspaces = ['none', 'own', 'foreign', 'readOnly', 'allRepositories', null];
+
+    void nothingHappened(_Changing backend) {
+      expect(backend.stops, isEmpty);
+      expect(backend.removals, isEmpty);
+      expect(backend.starts, isEmpty);
+    }
+
+    // Harm: the task is made again without its folder, or the folder is given without the acceptance.
+    test('goes into the new start with the acceptance, exactly as the machine said it', () async {
+      for (final workspace in workspaces) {
+        final it = await on(workspace, only: every, folder: folder);
+        expect(await recreate(it), isTrue);
+        expect(it.backend.removals, hasLength(1));
+        expect(it.backend.startedHostFolders, [(folder: folder, accepted: true)]);
+      }
+    });
+
+    // Harm: the task is made again without its folder, and nobody is told.
+    test('holds the task where its machine gives folders and does not say this one\'s', () async {
+      for (final workspace in workspaces) {
+        final it = await on(workspace, only: every);
+        expect(await recreate(it), isFalse, reason: 'nothing to agree to: $workspace');
+        nothingHappened(it.backend);
+        expect(it.fleet.status, contains('was not removed'));
+        expect(it.fleet.status, contains('does not say'));
+      }
+    });
+
+    // Harm: the task is removed before the machine refuses to give the folder again.
+    test('holds the task where its machine names it and gives no folders now', () async {
+      for (final workspace in workspaces) {
+        final it = await on(workspace, only: {'Gate', 'Projects'}, folder: folder);
+        expect(await recreate(it), isFalse, reason: 'nothing to agree to: $workspace');
+        nothingHappened(it.backend);
+        expect(it.fleet.status, contains('was not removed'));
+        expect(it.fleet.status, contains(folder));
+      }
+    });
+
+    // Harm: every task of a machine that never gave a folder is held for one it cannot have.
+    test('not said is not known only of a machine that offers the function; of any other the task has none', () async {
+      final offering = await on('own', only: every);
+      expect(await recreate(offering), isFalse);
+      nothingHappened(offering.backend);
+      for (final workspace in ['none', 'own', 'foreign', 'readOnly', 'allRepositories']) {
+        final without = await on(workspace, only: {'Gate', 'Projects'});
+        expect(await recreate(without), isTrue, reason: workspace);
+        expect(without.backend.removals, hasLength(1));
+        expect(without.backend.startedHostFolders, [(folder: null, accepted: false)]);
+      }
+    });
+
+    test('is none where the machine says that the task has none', () async {
+      for (final only in [
+        every,
+        {'Gate', 'Projects'},
+      ]) {
+        final it = await on('own', only: only, folder: '');
+        expect(await recreate(it), isTrue);
+        expect(it.backend.removals, hasLength(1));
+        expect(it.backend.startedHostFolders, [(folder: null, accepted: false)]);
+      }
+    });
+
+    // Harm: the person accepted one folder, and another one is given, or the task is removed for one that is gone.
+    test('is the one shown in the question, else nothing is removed and why is said', () async {
+      for (final now in ['/srv/other', '', null]) {
+        final it = await on('own', only: every, folder: folder);
+        await recreate(
+          it,
+          whileAsked: () async {
+            it.backend.publish([task('own', folder: now)]);
+            await pumpEventQueue();
+          },
+        );
+        nothingHappened(it.backend);
+        expect(it.fleet.status, contains('was not removed'), reason: 'now $now');
+      }
+      final none = await on('own', only: every, folder: '');
+      await recreate(
+        none,
+        whileAsked: () async {
+          none.backend.publish([task('own', folder: folder)]);
+          await pumpEventQueue();
+        },
+      );
+      nothingHappened(none.backend);
+      expect(none.fleet.status, contains('was not removed'));
+    });
+
+    // Harm: the machine changed what it says while the task was being stopped, and the work is removed all the same.
+    test('is looked at again after the stop, before the removal', () async {
+      final it = await on('own', only: every, folder: folder, running: true);
+      it.backend.whileStopping = () async {
+        it.backend.publish([task('own', folder: '/srv/other')]);
+        await pumpEventQueue();
+      };
+      await recreate(it);
+      expect(it.backend.stops, hasLength(1));
+      expect(it.backend.removals, isEmpty);
+      expect(it.backend.starts, isEmpty);
+      expect(it.fleet.status, contains('was not removed'));
+    });
+
+    // Harm: the task is removed on what the machine said before the stop, which it may not say any more.
+    test('is not known where the list cannot be read after the stop, and nothing is removed', () async {
+      final it = await on('own', only: every, folder: folder, running: true);
+      it.backend.whileStopping = () async => it.backend.unreadable = true;
+      await recreate(it);
+      expect(it.backend.stops, hasLength(1));
+      expect(it.backend.removals, isEmpty);
+      expect(it.backend.starts, isEmpty);
+      expect(it.fleet.status, contains('could not be read'));
+    });
+
+    // Harm: the task is removed for a folder no machine can give, and the start that follows is refused.
+    test('holds the task where it is no whole path', () async {
+      final it = await on('own', only: every, folder: 'srv/exchange');
+      expect(await recreate(it), isFalse);
+      nothingHappened(it.backend);
+      expect(it.fleet.status, contains('does not say'));
+    });
+
+    // Harm: a task of the same name made elsewhere meanwhile is taken for the one the person said yes to.
+    test('is looked at once more before the start', () async {
+      final it = await on('own', only: every, folder: folder);
+      it.backend.onceRemoved = () async {
+        it.backend.publish([task('own', folder: '/srv/other')]);
+        await pumpEventQueue();
+      };
+      await recreate(it);
+      expect(it.backend.removals, hasLength(1));
+      expect(it.backend.starts, isEmpty);
+      expect(it.fleet.status, contains('was removed and was not started again'));
+    });
+
+    // Harm: the yes for one machine removes the work of the one that took its place.
+    test('counts for nothing once its machine was connected anew or forgotten', () async {
+      for (final forgotten in [true, false]) {
+        final it = await on('own', only: every, folder: folder);
+        await recreate(
+          it,
+          whileAsked: () async {
+            if (forgotten) return it.machines.forget(vm);
+            await it.machines.disconnect(vm);
+            await it.machines.reconnect(it.machines.all.firstWhere((each) => each.name == 'vm'));
+            await pumpEventQueue();
+          },
+        );
+        nothingHappened(it.backend);
+      }
+    });
+
+    // Harm: a stopped task is given its folder a second time without a reminder, which the machine refuses.
+    test('is not sent when the task is started again: the machine kept it', () async {
+      final it = await on('own', only: every, folder: folder);
+      await it.fleet.startAgain(it.task);
+      expect(it.backend.startedAgain, hasLength(1));
+      expect(it.backend.startedHostFolders, isEmpty);
+    });
   });
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/folder_choice.dart';
+import 'package:porelo_frontend/src/app/take_out.dart';
 
 import '../support/fake_sources.dart';
 
@@ -249,4 +250,209 @@ void main() {
     expect(folderShown('a${String.fromCharCode(0x202e)}b\nc'), r'a\u{202e}b\nc');
     expect(folderShown('me:x@forge'), 'me:x@forge');
   });
+
+  // Harm: the start in a machine's folder with more than a task may show leaves the wanted folder out.
+  test('a machine\'s folder is read to its end, however many it holds', () async {
+    machine
+      ..folders['/opt/all'] = [for (var at = 0; at < 10500; at++) FolderEntry(name: 'f$at', path: '/opt/all/f$at')]
+      ..rows = 1000;
+    final on = choice(ofACheckout: false);
+    await on.open('/opt/all');
+    expect(on.entries, hasLength(10500));
+    expect(on.more, isFalse);
+  });
+
+  group('a file of a task', () {
+    late _Inside task;
+
+    setUp(() => task = _Inside());
+
+    FolderChoice ofATask({int? limit}) {
+      final made = FolderChoice.ofATask(task.reads, machineName: 'shop-shell', limit: limit);
+      addTearDown(made.dispose);
+      return made;
+    }
+
+    FolderEntry file(String name, [int bytes = 10]) =>
+        FolderEntry(name: name, path: '/workspace/$name', kind: FolderEntryKind.file, bytes: bytes);
+
+    // Numbered at run time, so that no two are one and the same object.
+    FolderEntry unnamed(int bytes) => FolderEntry(name: 'x', path: null, kind: FolderEntryKind.file, bytes: bytes);
+
+    test('a file is chosen, and a folder is opened', () async {
+      task.folders['/workspace'] = [const FolderEntry(name: 'build', path: '/workspace/build'), file('a.txt', 12)];
+      task.folders['/workspace/build'] = [];
+      final on = ofATask();
+      await on.open(null);
+      on.press('/workspace/a.txt');
+      expect(on.usable, '/workspace/a.txt');
+      expect(on.file?.bytes, 12);
+      on.press('/workspace/build');
+      await pumpEventQueue();
+      expect(on.path, '/workspace/build');
+      expect(on.usable, isNull, reason: 'the file chosen lies elsewhere');
+      expect(on.steps, <FolderStep>[
+        (name: '/', path: '/'),
+        (name: 'workspace', path: '/workspace'),
+        (name: 'build', path: '/workspace/build'),
+      ]);
+    });
+
+    // Harm: the person downloads another file than the one the row shows, or presses one that can only fail.
+    test('an entry without a path or access is never chosen, by pointer or key, and each keeps its row', () async {
+      task.folders['/workspace'] = [
+        file('a.txt'),
+        unnamed(1),
+        unnamed(2),
+        const FolderEntry(name: 'locked', path: '/workspace/locked', kind: FolderEntryKind.file, readable: false),
+        const FolderEntry(name: 'pipe', path: '/workspace/pipe', kind: FolderEntryKind.other),
+      ];
+      final on = ofATask();
+      await on.open(null);
+      expect(on.entries, hasLength(5));
+      final rows = [for (final each in on.entries) each.row];
+      expect(rows.toSet(), hasLength(5));
+      for (final row in rows.skip(1)) {
+        on.press(rows.first);
+        on.press(row);
+        expect(on.usable, '/workspace/a.txt', reason: '$row does nothing');
+        on.moveTo(row);
+        expect(on.at, row);
+        expect(on.usable, isNull, reason: '$row is walked over and not chosen');
+      }
+    });
+
+    test('a file above the limit cannot be downloaded, one of exactly the limit can', () async {
+      task.folders['/workspace'] = [file('at', 100), file('above', 101)];
+      final on = ofATask(limit: 100);
+      await on.open(null);
+      on.press('/workspace/above');
+      expect(on.tooLarge, isTrue);
+      expect(on.usable, isNull);
+      expect(on.file?.name, 'above', reason: 'it is chosen all the same, so that both sizes can be said');
+      on.press('/workspace/at');
+      expect(on.tooLarge, isFalse);
+      expect(on.usable, '/workspace/at');
+      final unknown = ofATask();
+      await unknown.open(null);
+      unknown.press('/workspace/above');
+      expect(unknown.usable, '/workspace/above', reason: 'nothing is held back where the limit is not known');
+    });
+
+    // Harm: a task makes the window read for ever, or a part is shown as the whole.
+    test('more than 10,000 entries are read no further, and said', () async {
+      task.folders['/workspace'] = [for (var at = 0; at < 12000; at++) file('f$at')];
+      final on = ofATask();
+      await on.open(null);
+      expect(on.entries, hasLength(10000));
+      expect(on.more, isTrue);
+      expect(on.reading, isFalse);
+      expect(task.asked, 10);
+    });
+
+    test('short pages that come twice count by what arrived, not by what is shown', () async {
+      task
+        ..rows = 900
+        ..folders['/workspace'] = [for (var at = 0; at < 12000; at++) file('f${at % 100}')];
+      final on = ofATask();
+      await on.open(null);
+      expect(on.more, isTrue);
+      expect(task.asked, 12, reason: 'the twelfth page passes 10,000');
+      expect(on.entries, hasLength(100));
+    });
+
+    // Harm: a file of one folder stands in the list of another one, and is chosen there.
+    test('a page of another folder is refused, and nothing of it is shown', () async {
+      task.folders['/workspace'] = [for (var at = 0; at < 1500; at++) file('f$at')];
+      final on = FolderChoice.ofATask(({path, hidden = false, from, left}) async {
+        final page = await task.reads(path: path, hidden: hidden, from: from, left: left);
+        return from == null || from == 0
+            ? page
+            : FolderListing(
+                path: '/workspace/other',
+                home: page.home,
+                entries: const [
+                  FolderEntry(name: 'x', path: '/workspace/other/x', kind: FolderEntryKind.file, bytes: 1),
+                ],
+              );
+      }, machineName: 'a-task');
+      addTearDown(on.dispose);
+      await on.open(null);
+      expect(on.problem, contains('cannot read'));
+      expect(on.entries.where((each) => each.name == 'x'), isEmpty);
+    });
+
+    test('exactly 10,000 say nothing of more', () async {
+      task.folders['/workspace'] = [for (var at = 0; at < 10000; at++) file('f$at')];
+      final on = ofATask();
+      await on.open(null);
+      expect(on.entries, hasLength(10000));
+      expect(on.more, isFalse);
+    });
+
+    // Harm: the file chosen is forgotten or shown with no size, because another box was pressed.
+    test('hidden files shown and put away again leave the file chosen', () async {
+      task.folders['/workspace'] = [file('.env', 5)];
+      final on = ofATask();
+      await on.open(null);
+      await on.showHidden(shown: true);
+      on.press('/workspace/.env');
+      await on.showHidden(shown: false);
+      expect(on.entries, isEmpty);
+      expect(on.usable, '/workspace/.env');
+      expect(on.file?.bytes, 5);
+    });
+
+    test('a typed path opens a folder and never chooses a file', () async {
+      task.folders['/workspace'] = [file('a.txt')];
+      final on = ofATask();
+      await on.open(null);
+      on
+        ..type('/workspace/a.txt')
+        ..openTyped();
+      await pumpEventQueue();
+      expect(on.usable, isNull);
+      expect(on.typedProblem, '/workspace/a.txt is no folder.');
+    });
+
+    // Harm: the file lands in another folder, or under a name that says something else.
+    test('the name proposed never holds a path or unseen characters', () {
+      final turned = String.fromCharCode(0x202e);
+      expect(FileDownload.nameFor('report.pdf'), 'report.pdf');
+      expect(FileDownload.nameFor('../../.bashrc'), isNot(contains('/')));
+      expect(FileDownload.nameFor(r'a\b.txt'), isNot(contains(r'\')));
+      for (final bad in ['', '..', '.', 'a$turned.pdf', 'a\nb', 'x/']) {
+        expect(FileDownload.nameFor(bad), 'download', reason: bad);
+      }
+    });
+  });
+}
+
+/// The folders of a task, listed in pages of [rows].
+class _Inside {
+  final folders = <String, List<FolderEntry>>{};
+  int rows = 1000;
+  int asked = 0;
+
+  Future<FolderListing> reads({String? path, bool hidden = false, int? from, Future<void>? left}) async {
+    asked++;
+    final at = path ?? '/workspace';
+    final isAFile = folders.values.expand((each) => each).any((each) => each.path == at);
+    final there =
+        folders[at] ??
+        (throw FolderRefused(
+          DaemonRefusal('FolderRefused', <String, dynamic>{'path': at, 'reason': isAFile ? 'NO_FOLDER' : 'NOT_THERE'}),
+        ));
+    final all = [
+      for (final each in there)
+        if (hidden || !each.name.startsWith('.')) each,
+    ];
+    final next = (from ?? 0) + rows;
+    return FolderListing(
+      path: at,
+      home: '/workspace',
+      entries: all.skip(from ?? 0).take(rows).toList(),
+      next: next < all.length ? next : null,
+    );
+  }
 }

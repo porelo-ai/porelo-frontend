@@ -42,6 +42,12 @@ class StartPlace extends ChangeNotifier with QuietAfterDispose {
   /// The machine the work runs on; null until one is chosen.
   Machine? get machine => _machine;
 
+  /// The fleet that watches the machine chosen now, another one once it was connected anew; null where there is none.
+  FleetModel? get watched => switch (_machine) {
+    final on? when _machines.all.contains(on) => _machines.watching(on),
+    _ => null,
+  };
+
   /// Whether this computer's saved guest can be chosen here for an explicit start.
   bool stoppedVm(Machine machine) => _machines.controlsVm(machine) && _machines.stoppedVm(machine);
 

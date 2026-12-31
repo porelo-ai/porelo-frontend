@@ -99,8 +99,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
 
   bool _offers(String function) => _offered?.offers(function) ?? true;
 
-  void _takeWhatItOffers(FleetBackend backend) =>
-      _offered = backend is SaysWhatItOffers ? (backend as SaysWhatItOffers).offered : null;
+  void _takeWhatItOffers(FleetBackend backend) => _offered = _offeredNow(backend);
 
   /// Whether the work starts without a gate, in an empty folder and without a repository, as the machine offers none.
   bool get withoutAGate => !_offers(PoreloFunction.gate);
@@ -117,6 +116,78 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
 
   /// Whether the work can be given credentials beyond what its project names.
   bool get givesCredentials => _offers(PoreloFunction.vault);
+
+  /// Whether a folder of the host can be given to the task. **Only where the machine said so**: any other refuses the
+  /// start by name, so offering the choice there would only lead to that refusal. One given is always shown.
+  bool get offersHostFolder => _given != null || (_offered?.offers(hostFolderFunction) ?? false);
+
+  /// The function of a machine that gives a task a folder of its own.
+  static const hostFolderFunction = PoreloFunction.hostDirectory;
+
+  /// The folder of the machine given to the task, by its whole path as that machine said it; null for none. It is a path
+  /// on that machine alone, so it goes with the machine.
+  String? get hostFolder => _given?.path;
+
+  _HostFolder? _given;
+
+  /// The folder the person pressed for beside the reminder that named it, until the one start that takes it.
+  _HostFolder? _accepted;
+
+  /// Whether the person unfolded the card of the machine's folder in this form.
+  bool hostFolderOpen = false;
+
+  /// Whether the start gives the task a folder: a review is given none of what was chosen for work.
+  bool get givesHostFolder => _given != null && reviewing == null;
+
+  /// Gives the task the folder [path] of the machine the form is open on, or none.
+  void giveHostFolder(String? path) {
+    final on = _machine;
+    givenByThePerson = true;
+    _given = path == null || on == null ? null : _HostFolder(path, on: on, offered: _offeredNow(on));
+    _accepted = null;
+    // Taken back, the card stays as the person sees it.
+    hostFolderOpen = true;
+    notifyListeners();
+  }
+
+  /// Takes what a person chooses among the folders of the machine as it is now; null where the form is open on none. An
+  /// answer that comes once the form is on another machine, or its machine was exchanged, gives nothing.
+  void Function(String path)? asksForAHostFolder() {
+    final on = _machine;
+    if (on == null) return null;
+    final asked = _HostFolder('', on: on, offered: _offeredNow(on));
+    return (path) {
+      if (_machine case final now? when asked.isOf(now)) giveHostFolder(path);
+    };
+  }
+
+  /// Folds or unfolds the card of the machine's folder.
+  void foldTheHostFolder() {
+    hostFolderOpen = !hostFolderOpen;
+    notifyListeners();
+  }
+
+  /// Takes the press on the button beside the reminder as the person's word for the folder it names, for the one start
+  /// this press leads to.
+  void acceptTheRisk() => _accepted = _given;
+
+  /// Takes the person's word back: the press it came with started nothing.
+  void dropTheAcceptance() => _accepted = null;
+
+  _HostFolder? _takeTheAcceptance() {
+    final accepted = _accepted;
+    _accepted = null;
+    return accepted;
+  }
+
+  void _dropTheHostFolder() {
+    _given = null;
+    _accepted = null;
+    hostFolderOpen = false;
+  }
+
+  static ContractCapabilities? _offeredNow(FleetBackend on) =>
+      on is SaysWhatItOffers ? (on as SaysWhatItOffers).offered : null;
 
   /// How somebody is meant to be involved. **Null until chosen.**
   Mode? mode;
@@ -319,6 +390,9 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
     repository = choices._repository;
     agent = choices._agent;
     mode = choices._mode;
+    // The folder is there again, the word for it is not: the reminder stands before each start.
+    _dropTheHostFolder();
+    if (choices._hostFolder case final given? when given.isOf(backend)) _given = given;
     prompt = choices._prompt;
     name = choices._name;
     _named = name.isNotEmpty;
@@ -1130,7 +1204,28 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
   /// Completes when it answered, and [ready] then says whether it may start. Throws [StartHeld] where no answer about
   /// these choices came, or where it says a cost or a place its work goes to that the
   /// person has not seen: **nothing starts on an earlier answer**.
+  ///
+  /// Where it throws, the person's word for a folder of the machine is used up.
   Future<void> confirm() async {
+    try {
+      await _confirm();
+      final on = _machine;
+      final given = _given;
+      if (on == null || given == null || !givesHostFolder || given.isOf(on)) return;
+      _dropTheHostFolder();
+      hostFolderOpen = true;
+      notifyListeners();
+      throw const StartHeld(
+        'this machine was exchanged since the folder was chosen on it, so the task is not given that one. Choose a '
+        'folder again under More options, or start without one.',
+      );
+    } on Object {
+      dropTheAcceptance();
+      rethrow;
+    }
+  }
+
+  Future<void> _confirm() async {
     final on = _machine;
     if (on == null) throw const StartHeld('the machine this form was opened on is gone.');
     if (reviewing != null) {
@@ -1337,6 +1432,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
   Future<void> open(FleetBackend backend, Project project, {String? repository, bool namesFirst = false}) async {
     _takeWhatItOffers(backend);
     this.project = project;
+    _dropTheHostFolder();
     this.namesFirst = namesFirst && putsTogether;
     _defaultRepository = this.namesFirst && repository != null ? (machine: backend, name: repository) : null;
     _forgetTheWay();
@@ -1425,6 +1521,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
     givenByThePerson = true;
     _machine = null;
     project = null;
+    _dropTheHostFolder();
     chat = '';
     _listed = const <Task>[];
     namesFirst = false;
@@ -1486,6 +1583,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
     _forgetReadiness();
     _machine = null;
     project = null;
+    _dropTheHostFolder();
     repository = null;
     openedForRepository = null;
     checkout = null;
@@ -1596,8 +1694,13 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
     _ => 'Start work in ${startsIn ?? ''}',
   };
 
-  /// The stream the operation is built on. Empty when there is not enough to start with.
-  Stream<StartEvent> begin(FleetBackend backend) => ready ? _startOn(backend)() : const Stream<StartEvent>.empty();
+  /// The stream the operation is built on. Empty when there is not enough to start with, the person's word for a folder
+  /// of the machine included.
+  Stream<StartEvent> begin(FleetBackend backend) {
+    final accepted = _takeTheAcceptance();
+    final send = ready ? _startOn(backend, accepted) : null;
+    return send?.call() ?? const Stream<StartEvent>.empty();
+  }
 
   /// The start as the form holds it at the press, on the machine it was opened on; null when there is not enough to
   /// start with.
@@ -1605,10 +1708,16 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
   /// **Taken at the press**: the form closes as Start is pressed, and a question put before the start (the
   /// machine's proposal for a first task) is answered after that, so what is sent then is what was pressed, and
   /// never to the machine chosen meanwhile.
+  ///
+  /// With a folder of the machine it takes the person's word for it, whatever comes of the press: null without one, and
+  /// what it answers sends one start.
   StartPress? press() {
+    final accepted = _takeTheAcceptance();
     final on = _machine;
     final where = project;
     if (!ready || on == null || where == null) return null;
+    final send = _startOn(on, accepted);
+    if (send == null) return null;
     return StartPress(
       on: on,
       title: title,
@@ -1621,8 +1730,9 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
       repository: reviewing == null ? repository : null,
       agent: agentToRun,
       signsIn: signIn.served == true,
-      send: _labelled(_startOn(on)),
+      send: _labelled(send),
       choices: StartChoices._(this),
+      givesHostFolder: givesHostFolder,
     );
   }
 
@@ -1637,8 +1747,9 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
     );
   }
 
-  /// The `Start` of what the form holds now, sent to [backend] when called.
-  Stream<StartEvent> Function() _startOn(FleetBackend backend) {
+  /// The `Start` of what the form holds now, sent to [backend] when called; null where it gives a folder that [accepted]
+  /// is not the person's word for, or one of another machine.
+  Stream<StartEvent> Function()? _startOn(FleetBackend backend, _HostFolder? accepted) {
     if ((reviewing, _review) case (_?, (:final pullRequest, :final checkout))) {
       final added = this.prompt.trim();
       final agent = this.agent;
@@ -1666,6 +1777,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
     final noGate = withoutAGate;
     final online = _sendsOnline;
     final chat = chatNamed;
+    final given = _given;
+    if (given != null && !(identical(given, accepted) && given.isOf(backend))) return null;
     // Only when there is one: absent, the machine takes the provider's default or the agent's own.
     final model = this.model.isEmpty ? null : this.model;
     Stream<StartEvent> start() => backend.startTask(
@@ -1684,9 +1797,20 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
       noGate: noGate,
       online: online,
       conversation: chat,
+      hostFolder: given?.path,
+      insecureAccepted: given != null,
     );
-    if (chat == null) return start;
-    return () => start().transform(
+    var taken = false;
+    // The person's word is for one start: what was pressed is sent once.
+    Stream<StartEvent> once() {
+      if (taken) return Stream.error(const StartHeld('it was sent already, and each start with a folder is its own.'));
+      taken = true;
+      return start();
+    }
+
+    final send = given == null ? start : once;
+    if (chat == null) return send;
+    return () => send().transform(
       StreamTransformer<StartEvent, StartEvent>.fromHandlers(
         handleError: (error, stack, sink) =>
             sink.addError(error is OperationFailed ? error.ofANamedChat() : error, stack),
@@ -2007,6 +2131,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
 
   Future<void> _reading(FleetBackend backend) async {
     _machine = backend;
+    if (_given case final given? when !given.isOf(backend)) _dropTheHostFolder();
     final opening = _opening;
     // Every opening comes through here: what was given belongs to the work it was given to, and
     // is never carried into the next.
@@ -2111,7 +2236,11 @@ class StartPress {
     this.agent,
     this.signsIn = false,
     this.sources = const <ChosenSource>[],
+    this.givesHostFolder = false,
   });
+
+  /// Whether it gives the task a folder of the machine, and so goes to [on] alone, never to what took its place.
+  final bool givesHostFolder;
 
   /// Everything chosen, to open the form on it again.
   final StartChoices choices;
@@ -2173,7 +2302,8 @@ class StartChoices {
       _model = form.model,
       _modelChosen = form._modelChosen,
       _modelFor = form._modelFor,
-      _credentials = form.credentials;
+      _credentials = form.credentials,
+      _hostFolder = form._given;
 
   /// The project the form was opened in.
   final Project project;
@@ -2198,7 +2328,32 @@ class StartChoices {
   final String _modelFor;
   final Map<String, String> _credentials;
 
+  /// The folder alone: the person's word for it is never kept.
+  final _HostFolder? _hostFolder;
+
   String? _refusedForItsClass(Object error) => _review == null ? null : reviewClassRefusalWords(error, online: _online);
+}
+
+/// A folder chosen on one machine. Each choice is its own, also of the same path.
+class _HostFolder {
+  _HostFolder(this.path, {required this._on, required this._offered});
+
+  /// Its whole path, exactly as the machine said it.
+  final String path;
+
+  final FleetBackend _on;
+
+  /// What the machine offered when it was chosen; null while it did not say.
+  final ContractCapabilities? _offered;
+
+  /// Whether [backend] still is the machine it was chosen on: one that offers other functions than then was exchanged.
+  bool isOf(FleetBackend backend) {
+    if (!identical(backend, _on)) return false;
+    return switch ((StartWork._offeredNow(backend), _offered)) {
+      (final now?, final then?) => setEquals(now.functions, then.functions),
+      _ => true,
+    };
+  }
 }
 
 /// What the machine refused of [choices] while it started them.

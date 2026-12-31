@@ -152,6 +152,10 @@ import './step/starting_says_the_host_lacks_for_builds_stored_by.dart';
 import './step/the_machine_is_reached_over_ssh_as.dart';
 import './step/i_store_on_the_host_from_the_start.dart';
 import './step/storing_on_the_host_is_not_offered.dart';
+import './step/the_machine_gives_a_task_a_folder_of_its_own.dart';
+import './step/i_give_the_task_the_folder_of_the_machine.dart';
+import './step/the_start_gave_the_folder_with_its_acceptance.dart';
+import './step/the_start_gave_no_folder.dart';
 
 void main() {
   group('''Starting work with an agent, a mode and a credential''', () {
@@ -1096,6 +1100,31 @@ void main() {
       await iChooseTheAgent(tester, 'An Agent');
       await itSays(tester, 'holds no credential for build at forgejo https://ci.example.org/, held by you');
       await storingOnTheHostIsNotOffered(tester, 'https://ci.example.org/');
+    });
+    testWidgets('''a folder of the machine goes out only with the press beside its reminder''', (tester) async {
+      await bddSetUp(tester);
+      await theMachineGivesATaskAFolderOfItsOwn(tester);
+      await iStartWorkInThisProject(tester);
+      await iChooseTheAgent(tester, 'An Agent');
+      await iGiveTheTaskTheFolderOfTheMachine(tester, '/home/me/exchange');
+      await iGoOnToTheReview(tester);
+      await itSays(tester, 'This is potentially insecure');
+      await nothingWasStarted(tester);
+      await iPress(tester, 'Start it all the same');
+      await theStartGaveTheFolderWithItsAcceptance(tester, '/home/me/exchange');
+    });
+    testWidgets('''without a folder of the machine a start says none, reminds of nothing and gives none''', (
+      tester,
+    ) async {
+      await bddSetUp(tester);
+      await theMachineGivesATaskAFolderOfItsOwn(tester);
+      await iStartWorkInThisProject(tester);
+      await iChooseTheAgent(tester, 'An Agent');
+      await iGoOnToTheReview(tester);
+      await itSays(tester, 'Folder of the machine');
+      await itDoesNotSay(tester, 'This is potentially insecure');
+      await iPress(tester, 'Start it');
+      await theStartGaveNoFolder(tester);
     });
   });
 }

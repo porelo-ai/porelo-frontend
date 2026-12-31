@@ -311,6 +311,14 @@ The OpenAPI documents carry the detail, a comment per call and per field. The sh
 ### Running tasks
 
 - `Start` creates or brings back and streams the build; `Stop` keeps it; `Remove`.
+- `Start` takes `hostDirectory`, a folder of the machine by its whole path exactly as `Folder` named it, only together
+  with `hostDirectoryAccepted: true`. The form and *Recreate* send both or neither; a task started again, a review, the
+  starts of several agents, a dry run and a planner's order send neither. Both go by the function `HostDirectory`, which
+  counts as offered only where `Describe` named it. `HostDirectoryRefused` names the `path` and why: `NOT_ACCEPTED`,
+  `NOT_THERE`, `NO_FOLDER`, `KEPT_CLOSED`, `NO_ACCESS_LISTS` or `REPLACED`; it answers a task started again too.
+- `Task.hostDirectory` holds the `path` of the task's folder, empty for none. Left out it means *not known* only from a
+  machine that offers `HostDirectory`, and *Recreate* then holds the task; any other machine gives no folder, so there
+  the task has none.
 - `CheckoutPullRequests(checkout, branch, cursor)` gives the pull requests open from a checkout's branch, page after page
   until no `cursor` comes: a page may be empty and still have one, so that none is open is said only at the end. A
   cursor named twice ends the reading as a failure. A reading nobody waits for any more is given up.
@@ -475,6 +483,12 @@ unchanged:
 ### Files handed in
 
 - `HandIn` (in parts), `TakeBack`, `HandIns` (the record, also after the task is gone)
+
+### Files taken out
+
+- `FilesOf` lists one folder of a task in pages, `TakeOut` gives one file of it in parts; both also for a stopped task
+- Both belong to the contract `TaskFiles` and are offered together by the function `TakeOut` of `Describe`, apart from
+  the hand-in
 
 ### The gate
 
@@ -762,6 +776,24 @@ Worth knowing before designing around them:
 - `from` on a file is the https address the task's own MCP server said it fetched it from, never checked; it is absent
   for what a person or Porelo handed in. `by` names only the account the task runs as then, so the window says *fetched
   from* the address, without its user information, query and fragment, and never that the person gave the file.
+
+### Parts and lists of a file taken out
+
+- **`TakeOut` gives a file in parts of at most 2 MiB, each a call of its own.** The first call, at `offset` 0 without a
+  `copy`, has the machine keep a copy of the file and names it, with the file's size and SHA-256; every later one asks
+  for that `copy` where the parts received end. A reply that was lost is asked for again with the same `copy`.
+- `accepted` says that the person answered the reminder of the risk for this one file; without it the machine refuses as
+  `ReminderNotAccepted`.
+- **Every part is checked before a byte of it is written**: the same copy, size and SHA-256 as the first, the offset
+  asked for, no more than a part or the file may have, and none empty before the end. One that does not fit ends the
+  download and is never asked for again.
+- The copy is let go by a last call whose `offset` is the size. Nobody is told where that call fails, since the machine
+  drops a copy by itself; `CopyGone` ends the download, and no new copy is asked for in its place.
+- `takeOutLimit` of the task holds back a file listed as larger; the first part is held against it too.
+- An entry of `FilesOf` is a folder where it says `folder` and a file where it has `bytes`. One whose name cannot be
+  read has no `path`: it is shown and cannot be chosen. A page may be short. One that does not move on, or is empty and
+  promises more, is a failure.
+- A machine that never said what it offers is offered neither call.
 
 ### Output age and inbox count
 

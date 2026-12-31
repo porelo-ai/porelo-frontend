@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/block_tasks.dart';
 import '../../app/commands.dart';
+import '../../app/fleet_model.dart';
 import '../../app/desk.dart';
 import '../../app/fetch_here.dart' show reviewFetchConfig;
 import '../../app/hand_in.dart';
+import '../../app/take_out.dart';
 import '../../app/machines.dart';
 import '../../app/shell_model.dart';
 import '../../app/unattended_run.dart';
@@ -31,6 +33,8 @@ class OpenedViewPorts {
   const OpenedViewPorts({
     required this.handing,
     required this.handIns,
+    required this.takingOut,
+    required this.fileCommands,
     required this.blockTasks,
     required this.focusNode,
     required this.runs,
@@ -60,6 +64,12 @@ class OpenedViewPorts {
 
   /// What the open work's name has been handed.
   final HandInRecord handIns;
+
+  /// A file being taken out of work.
+  final TakingOut takingOut;
+
+  /// Handing a file to a work and downloading one out of it, as the row's menu offers them.
+  final List<Command> Function(Machine machine, FleetModel fleet, Task task) fileCommands;
 
   /// The building block's tasks, where this window has blocks.
   final BlockTasks? blockTasks;
@@ -156,6 +166,8 @@ Widget? openedView(ShellServices services, OpenedViewPorts ports, {Machine? on})
         held: services.held,
         handing: ports.handing,
         handIns: ports.handIns,
+        takingOut: ports.takingOut,
+        fileCommands: () => ports.fileCommands(machine, fleet, task),
         machine: machine.name,
         backend: fleet.backend,
         blockTasks: ports.blockTasks,

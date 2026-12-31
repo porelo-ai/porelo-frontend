@@ -100,6 +100,8 @@ class StartRun {
       notWatchedYet(machine);
       return false;
     }
+    // A folder is one of the machine it was chosen on, never of what took its place.
+    if (pressed.givesHostFolder && !identical(fleet.backend, pressed.on)) return false;
     final project = pressed.project;
     final named = pressed.named;
     late final Operation operation;

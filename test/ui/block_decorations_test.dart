@@ -11,6 +11,7 @@ import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/settings.dart' show Appearance;
 import 'package:porelo_frontend/src/app/shell_model.dart';
+import 'package:porelo_frontend/src/ui/panes.dart' show WorkDetail;
 
 import '../features/support/world.dart';
 import '../support/said.dart';
@@ -160,7 +161,9 @@ void main() {
     host.openTask(task(name));
     await World.settle(tester);
     expect(find.text('page pageHeader'), findsOneWidget);
-    await tester.scrollUntilVisible(find.text('page detailFields'), 200, scrollable: find.byType(Scrollable).last);
+    // The page's own: every selectable value on it scrolls too.
+    final page = find.descendant(of: find.byType(WorkDetail), matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(find.text('page detailFields'), 200, scrollable: page);
     expect(find.text('page detailFields'), findsOneWidget);
     expect(find.text('page rowLine'), findsNothing);
     block.decorations.clear();

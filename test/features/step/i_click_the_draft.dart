@@ -9,6 +9,7 @@ import '../support/world.dart';
 /// Clicks it and gives the copy its real time: rendering a drawing and keeping a file are no fake clock's.
 Future<void> iClickTheDraft(WidgetTester tester, num number) async {
   final row = find.byKey(ValueKey<String>('draft ${number.toInt()}'));
+  await toTheDrafts(tester);
   await tester.ensureVisible(row);
   await World.settle(tester);
   await tester.tap(row);

@@ -131,7 +131,7 @@ typedef AskedDeclaration = ({
   String? fromFile,
 });
 
-class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsStarts, SaysWhatItOffers {
+class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsStarts, SaysWhatItOffers, GivesFilesOut {
   /// Constructor taking what the machine has on it.
   FakeBackend(this._tasks);
 
@@ -175,8 +175,11 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
     capabilities: offersEverything,
   );
 
+  /// Whether it never said what it offers, as a machine that was not reached yet.
+  bool neverSaidWhatItOffers = false;
+
   @override
-  ContractCapabilities? get offered => whatItIs.capabilities;
+  ContractCapabilities? get offered => neverSaidWhatItOffers ? null : whatItIs.capabilities;
 
   /// Has it offer only [functions] beside the core.
   void offersOnly(Set<String> functions) => whatItIs = ServiceInfo(
@@ -774,7 +777,17 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
     bool readOnly = false,
     bool allRepositories = false,
     String? conversation,
+    String? hostFolder,
+    bool insecureAccepted = false,
   }) {
+    startedHostFolders.add((folder: hostFolder, accepted: insecureAccepted));
+    // As a machine does: refused before anything is made.
+    if (hostFolder != null && !whatItIs.capabilities.offers('HostDirectory')) {
+      return Stream.error(const DaemonRefusal('InvalidParameter', {'parameter': 'hostDirectory'}));
+    }
+    if (hostFolder != null && !insecureAccepted) {
+      return Stream.error(DaemonRefusal('HostDirectoryRefused', {'path': hostFolder, 'reason': 'NOT_ACCEPTED'}));
+    }
     if (project != null && !(sources != null && project == defaultProject)) mustBeAProject(project);
     startedSources.add(sources == null ? null : (sources: sources, checkout: newCheckout!));
     launched.add(dryRun);
@@ -799,6 +812,9 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
       },
     );
   }
+
+  /// The folder of the host each start gave its task, and whether the reminder was accepted.
+  final List<({String? folder, bool accepted})> startedHostFolders = [];
 
   /// Every stop asked for, by task.
   final List<String> stops = <String>[];
@@ -1306,6 +1322,107 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
     return Labelled(outcome: caption.isEmpty ? 'CLEARED' : 'LABELLED', label: caption);
   }
 
+  /// The files in every task, by path.
+  final Map<String, Uint8List> inTheTask = <String, Uint8List>{};
+
+  /// What the folders of every task hold, by the folder's path; an entry whose name begins with a dot is hidden.
+  final Map<String, List<FolderEntry>> foldersInTheTask = <String, List<FolderEntry>>{};
+
+  @override
+  Future<FolderListing> filesOf(String task, {String? path, bool hidden = false, int? from, Future<void>? left}) async {
+    _standing(task);
+    final open = path ?? '/workspace';
+    pagesOfATask++;
+    final there = foldersInTheTask[open];
+    if (there == null) {
+      throw FolderRefused(DaemonRefusal('FolderRefused', {'path': open, 'reason': 'NOT_THERE'}));
+    }
+    final all = [
+      for (final each in there)
+        if (hidden || !each.name.startsWith('.')) each,
+    ];
+    final start = from ?? 0;
+    return FolderListing(
+      path: open,
+      home: '/workspace',
+      entries: all.skip(start).take(1000).toList(),
+      next: start + 1000 < all.length ? start + 1000 : null,
+    );
+  }
+
+  /// How many pages of a task's folders were asked for.
+  int pagesOfATask = 0;
+
+  /// Every part of a file of a task that was asked for.
+  final List<({String task, String path, int offset, String? copy})> partsOut =
+      <({String task, String path, int offset, String? copy})>[];
+
+  /// Holds a file's first part until it completes.
+  Completer<void>? holdTheFirstPart;
+
+  /// Holds every part after the first until it completes.
+  Completer<void>? holdTheParts;
+
+  /// Throws in place of the next part, once.
+  Object? nextPartFails;
+
+  /// The copies made of files, by their name, and the task and path each is of.
+  final Map<String, ({String task, String path, Uint8List whole})> _copiesOut =
+      <String, ({String task, String path, Uint8List whole})>{};
+
+  Task _standing(String task) =>
+      _tasks.where((each) => each.name == task).firstOrNull ?? (throw DaemonRefusal('NoSuchTask', {'task': task}));
+
+  @override
+  Future<FilePart> takeOut(
+    String task, {
+    required String path,
+    required bool accepted,
+    required int offset,
+    String? copy,
+  }) async {
+    partsOut.add((task: task, path: path, offset: offset, copy: copy));
+    await (copy == null ? holdTheFirstPart : holdTheParts)?.future;
+    if (nextPartFails case final fails?) {
+      nextPartFails = null;
+      throw fails;
+    }
+    if (!accepted) throw const DaemonRefusal('ReminderNotAccepted', <String, dynamic>{});
+    final from = _standing(task);
+    final Uint8List whole;
+    final String called;
+    if (copy == null) {
+      final listed = [for (final each in foldersInTheTask.values) ...each]
+          .where((each) => each.path == path)
+          .firstOrNull;
+      if (listed != null && listed.kind != FolderEntryKind.file) {
+        throw DaemonRefusal('NotAPlainFile', {'path': path});
+      }
+      whole = inTheTask[path] ?? (throw DaemonRefusal('NoSuchPath', {'path': path}));
+      if (from.takeOutLimit case final limit? when whole.length > limit) {
+        throw DaemonRefusal('FileTooLarge', {'bytes': whole.length, 'limit': limit});
+      }
+      called = 'copy ${_copiesOut.length + 1}';
+      _copiesOut[called] = (task: task, path: path, whole: whole);
+    } else {
+      final kept = _copiesOut[copy];
+      if (kept == null || kept.task != task || kept.path != path) {
+        throw DaemonRefusal('CopyGone', {'path': path});
+      }
+      whole = kept.whole;
+      called = copy;
+    }
+    final end = offset + 2 * 1024 * 1024;
+    return FilePart(
+      copy: called,
+      name: path.split('/').last,
+      bytes: whole.length,
+      sha256: crypto.sha256.convert(whole).toString(),
+      offset: offset,
+      part: Uint8List.sublistView(whole, offset, end > whole.length ? whole.length : end),
+    );
+  }
+
   /// Every part of a hand-in that arrived: which task, which file, where it started and how long.
   final List<({String task, String name, int offset, int length})> parts =
       <({String task, String name, int offset, int length})>[];
@@ -1447,6 +1564,7 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
     String? buildProblem,
   }) => Task(
     name: task.name,
+    hostFolder: task.hostFolder,
     label: task.label,
     display: task.display,
     certified: task.certified,
@@ -1483,6 +1601,7 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
     helpersEnded: task.helpersEnded,
     run: run ?? task.run,
     handInLimit: limit ?? task.handInLimit,
+    takeOutLimit: task.takeOutLimit,
     files: files,
     builds: builds ?? task.builds,
     buildReader: buildReader ?? task.buildReader,
@@ -5284,6 +5403,7 @@ class World {
       'agent': agent,
       'workspace': 'own',
       'rights': <String>['push', 'reply'],
+      'takeOutLimit': 64 * 1024 * 1024,
     }),
   );
 
@@ -6362,6 +6482,8 @@ Map<String, dynamic> wire(Task task) => <String, dynamic>{
   'projectServices': ?task.projectServices,
   'run': ?task.run,
   'reports': ?task.reports,
+  'takeOutLimit': ?task.takeOutLimit,
+  if (task.hostFolder case final folder?) 'hostDirectory': {'path': folder},
   'credentials': task.credentials,
   'grants': <String, dynamic>{
     for (final each in task.grants.entries)

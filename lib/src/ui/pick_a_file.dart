@@ -36,7 +36,7 @@ var _stands = false;
 
 /// Runs [ask], which opens a file dialog, while no other of the window stands; null at once where one does, since a
 /// second dialog could take an answer meant for the first.
-Future<String?> oneFileDialog(Future<String?> Function() ask) async {
+Future<T?> oneFileDialog<T>(Future<T?> Function() ask) async {
   if (_stands) return null;
   _stands = true;
   try {
