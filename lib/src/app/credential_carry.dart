@@ -272,13 +272,21 @@ String? _whyItStays(String type, String hostName, {required bool signInThere}) =
 /// The host makes a one-use key, this computer seals the value to it, and the host opens it. The window holds only
 /// the ciphertext, for the one call that hands it on: never shown, logged or kept. A host's key is gone after one
 /// receipt, whatever its outcome, so asking again with [replace] seals afresh.
+///
+/// [wanted] is asked right before each step, and none starts once it says no; [handing] is told right before the host is
+/// given it, after which nothing here can take it back.
 Future<CarryOutcome> carry({
   required CarriesCredentials here,
   required CarriesCredentials host,
   required CarrySource source,
   required String provider,
   bool replace = false,
+  bool Function()? wanted,
+  void Function()? handing,
 }) async {
+  bool canceled() => !(wanted?.call() ?? true);
+  const nothing = CarryOutcome(stored: false, exists: false, words: 'Canceled. The host was not given it.');
+  if (canceled()) return nothing;
   final receiver = await host.credentialReceiver();
   // Nothing is taken from this computer for a host that could not store it.
   if (!receiver.isReady) {
@@ -290,6 +298,7 @@ Future<CarryOutcome> carry({
           : 'The host is not ready to take it: ${receiver.outcome}.',
     );
   }
+  if (canceled()) return nothing;
   final sealed = switch (source) {
     VaultEntrySource(:final name) => await here.sealCredential(key: receiver.key, name: name),
     AgentKeySource(:final agent) => await here.sealCredential(key: receiver.key, agent: agent, provider: provider),
@@ -303,6 +312,8 @@ Future<CarryOutcome> carry({
       signInInstead: sealed.signInInstead,
     );
   }
+  if (canceled()) return nothing;
+  handing?.call();
   final received = await host.receiveCredential(
     sealed: sealed.sealed,
     name: sealed.name,

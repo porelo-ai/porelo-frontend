@@ -4,6 +4,15 @@ import 'package:porelo_frontend/client.dart';
 import '../app/credential_carry.dart';
 import 'tokens.dart';
 
+/// Carries a source; [wanted] says until the host is given it whether the person still wants it, and [handing] is told
+/// right before that.
+typedef CarriesOne = Future<CarryOutcome> Function(
+  CarrySource source, {
+  required bool replace,
+  required bool Function() wanted,
+  required VoidCallback handing,
+});
+
 /// Lets a person carry one of this computer's credentials for [provider] to the host [hostName].
 ///
 /// [offers] reads what this computer offers; [carry] carries the one chosen. Neither shows a value: the rows say what
@@ -14,7 +23,7 @@ Future<HostSignIn?> showCarryCredential(
   required Provider provider,
   required String hostName,
   required Future<CarryOffers> Function() offers,
-  required Future<CarryOutcome> Function(CarrySource source, {required bool replace}) carry,
+  required CarriesOne carry,
 }) => showDialog<HostSignIn>(
   context: context,
   builder: (_) => CarryCredentialDialog(provider: provider, hostName: hostName, offers: offers, carry: carry),
@@ -42,7 +51,7 @@ class CarryCredentialDialog extends StatefulWidget {
   final Future<CarryOffers> Function() offers;
 
   /// Carries one.
-  final Future<CarryOutcome> Function(CarrySource source, {required bool replace}) carry;
+  final CarriesOne carry;
 
   @override
   State<CarryCredentialDialog> createState() => _CarryCredentialDialogState();
@@ -55,6 +64,15 @@ class _CarryCredentialDialogState extends State<CarryCredentialDialog> {
   CarryOutcome? _said;
   String? _failed;
 
+  /// Whether the dialog was put away. It stands for a moment more while it fades.
+  bool _left = false;
+
+  /// Whether the host was given the one carried, and did not answer yet.
+  bool _handed = false;
+
+  /// Whether the person wanted to cancel after that.
+  bool _tooLate = false;
+
   Future<void> _carry({required bool replace}) async {
     final chosen = _chosen;
     // A second tap before the first answered carries nothing more.
@@ -63,20 +81,48 @@ class _CarryCredentialDialogState extends State<CarryCredentialDialog> {
       _carrying = true;
       _said = null;
       _failed = null;
+      _tooLate = false;
     });
     try {
-      final said = await widget.carry(chosen, replace: replace);
+      final said = await widget.carry(
+        chosen,
+        replace: replace,
+        wanted: () => mounted && !_left,
+        handing: () => setState(() => _handed = true),
+      );
       if (mounted) setState(() => _said = said);
     } on Object catch (ex) {
       // A call that failed says so; it never leaves the person guessing whether it went.
-      if (mounted) setState(() => _failed = 'It could not be carried: $ex');
+      if (!mounted) return;
+      setState(
+        () => _failed = _handed && ex is Disconnected && ex is! NotNow
+            ? 'The host was given it and may hold it; its answer did not arrive: $ex'
+            : 'It could not be carried: $ex',
+      );
     } finally {
-      if (mounted) setState(() => _carrying = false);
+      if (mounted) setState(() => _carrying = _handed = false);
     }
+  }
+
+  /// Puts the dialog away, after which nothing more is carried, or says that it is too late for that.
+  void _leave() {
+    if (_handed) return setState(() => _tooLate = true);
+    if (_left) return;
+    _left = true;
+    Navigator.of(context).pop();
   }
 
   @override
   Widget build(BuildContext context) {
+    return PopScope<HostSignIn>(
+      // Always asked: the host may have been given it since the last frame.
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) => popped ? null : _leave(),
+      child: _dialog(context),
+    );
+  }
+
+  Widget _dialog(BuildContext context) {
     final theme = Theme.of(context);
     final said = _said;
     final stored = said?.stored ?? false;
@@ -130,11 +176,19 @@ class _CarryCredentialDialogState extends State<CarryCredentialDialog> {
                         'could not be renewed.',
                       ),
                     ),
+                  if (_handed && _tooLate)
+                    const Padding(
+                      padding: EdgeInsets.only(top: Space.normal),
+                      child: Text(
+                        'The host was given it already, so this cannot be canceled. Waiting for its answer…',
+                        key: Key('carry-says'),
+                      ),
+                    ),
                   if (said != null)
                     Padding(
                       padding: const EdgeInsets.only(top: Space.normal),
                       child: Text(
-                        said.words,
+                        stored && _tooLate ? 'Too late to cancel. ${said.words}' : said.words,
                         key: const Key('carry-says'),
                         style: said.stored || said.exists ? null : TextStyle(color: theme.colorScheme.error),
                       ),
@@ -156,7 +210,7 @@ class _CarryCredentialDialogState extends State<CarryCredentialDialog> {
         ),
       ),
       actions: <Widget>[
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(stored ? 'Close' : 'Cancel')),
+        TextButton(onPressed: _handed && _tooLate ? null : _leave, child: Text(stored ? 'Close' : 'Cancel')),
         if (!stored)
           FilledButton(
             key: const Key('carry-it'),

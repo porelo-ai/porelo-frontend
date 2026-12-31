@@ -59,9 +59,15 @@ Future<void> carryCredentialTo(
         hostAgents: (await hostAgents)?.agents,
       );
     },
-    carry: (source, {required replace}) async {
-      return carry(here: await ready(), host: receiver, source: source, provider: provider.name, replace: replace);
-    },
+    carry: (source, {required replace, required wanted, required handing}) async => carry(
+      here: await ready(),
+      host: receiver,
+      source: source,
+      provider: provider.name,
+      replace: replace,
+      wanted: wanted,
+      handing: handing,
+    ),
   );
   if (!stillWatching()) return;
   // What the host holds now decides which providers it reads as authenticated.

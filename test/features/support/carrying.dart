@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:porelo_frontend/client.dart';
@@ -17,6 +18,14 @@ class CarryingFakeBackend extends FakeBackend implements CarryingBackend {
   /// Keys it made and no receipt has ended yet.
   final Set<String> _liveKeys = <String>{};
   int _keysMade = 0;
+
+  /// How often a key to receive with was asked for.
+  int receiversAsked = 0;
+
+  /// Hold its answer until completed: to the key asked for, to a seal and to a receipt.
+  Completer<void>? receiverHeld;
+  Completer<void>? sealHeld;
+  Completer<void>? receiptHeld;
 
   /// Every seal asked of it, as asked: by vault name, or by agent and provider.
   final List<({String key, String? name, String? agent, String? provider})> sealsAsked =
@@ -73,6 +82,8 @@ class CarryingFakeBackend extends FakeBackend implements CarryingBackend {
 
   @override
   Future<CredentialReceiver> credentialReceiver() async {
+    receiversAsked++;
+    await receiverHeld?.future;
     if (!theStoreIs.readable) return const CredentialReceiver(outcome: 'VAULT_LOCKED', key: '', until: '');
     // Thirty-two bytes, as an X25519 public half is, and a different one each time.
     final key = base64.encode(List<int>.filled(32, ++_keysMade));
@@ -89,6 +100,7 @@ class CarryingFakeBackend extends FakeBackend implements CarryingBackend {
     String? configDirectory,
   }) async {
     sealsAsked.add((key: key, name: name, agent: agent, provider: provider));
+    await sealHeld?.future;
     SealedCredential refused(String outcome, {String named = '', String detail = ''}) =>
         SealedCredential(outcome: outcome, sealed: '', name: named, kind: '', detail: detail);
     const signIn = 'Sign in on the machine it was meant for.';
@@ -128,6 +140,7 @@ class CarryingFakeBackend extends FakeBackend implements CarryingBackend {
     required bool replace,
   }) async {
     receiptsAsked.add((name: name, replace: replace));
+    await receiptHeld?.future;
     final opened = jsonDecode(utf8.decode(base64.decode(sealed))) as Map<String, dynamic>;
     // A key opens one entry at most, whatever became of it.
     if (!_liveKeys.remove(opened['to'])) return const ReceivedCredential(outcome: 'NO_RECEIVER', detail: '');

@@ -32,7 +32,7 @@ Future<List<String>> _open(WidgetTester tester, List<CarryOutcome> answers) asyn
           provider: _provider,
           hostName: 'host-1',
           offers: () async => _offers,
-          carry: (source, {required replace}) async {
+          carry: (source, {required replace, required wanted, required handing}) async {
             carried.add('${source.id} replace=$replace');
             return answers.removeAt(0);
           },
@@ -88,7 +88,8 @@ void main() {
             provider: _provider,
             hostName: 'host-1',
             offers: () async => _offers,
-            carry: (source, {required replace}) async => throw StateError('lost contact'),
+            carry: (source, {required replace, required wanted, required handing}) async =>
+                throw StateError('lost contact'),
           ),
         ),
       ),
