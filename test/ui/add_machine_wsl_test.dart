@@ -252,6 +252,22 @@ void main() {
       expect(windows.changing, isEmpty);
     });
 
+    // Harm: the page shows two ways, one of which changes WSL's default for nothing, or offers to set Porelo up for root.
+    testWidgets('that starts with root and has another account offers that one alone', (tester) async {
+      await show(tester, {
+        name: DistributionStandIn(porelo: true, user: 'root', accounts: ['journey']),
+      });
+      await tap(tester, 'wizard-next');
+      expect(isAsked('wsl-elsewhere'), isTrue);
+      expect(isAsked('wsl-no-user'), isFalse);
+      expect(canPress(tester, 'wsl-other-account'), isTrue);
+      expect(isAsked('setup-look-again'), isTrue);
+      expect(isAsked('wsl-new-one'), isFalse, reason: 'none is set up for root');
+      await tap(tester, 'wsl-other-account');
+      expect(isAsked('wsl-elsewhere'), isTrue, reason: 'the question was left');
+      expect(isAsked('wsl-no-user'), isFalse);
+    });
+
     // Harm: a look that failed is taken for a distribution without another Porelo.
     testWidgets('is not gone on with where it does not say so', (tester) async {
       await show(tester, {name: DistributionStandIn(porelo: true, setUp: null)});

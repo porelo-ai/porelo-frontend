@@ -282,6 +282,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- On Windows, *Add a machine…* no longer advises making an account and naming it in `/etc/wsl.conf` where *Use another account…* is offered and the WSL distribution, which starts with `root`, has another account to choose. The Windows guide names the steps for an account in which Porelo was never set up.
 - A saved host that cannot be read, or a saved machine without a name, stays in the window's settings file whatever is added, connected or forgotten; a new machine of its name removed it without a word. *Add a machine* and the dialog for a further user do not take the name of such a host and say so: *A saved machine called build cannot be read. Choose another name.*
 - On Windows, *Add it* in *Add a machine* puts a WSL distribution into *My machines* also under the name *this computer*, in place of the entry that says *No Porelo*; it was dropped without a word. The same holds on a Mac for a Lima VM. After *Add it*, *Add a machine* no longer offers to go on with the setup that is finished. A machine that was not added, since its name, its distribution or its VM came onto the list meanwhile, is said with the reason.
 - *Certify again* works for a start that waited, such as for your identity card: its key is certified until the end it was made with. Before, a later end was asked for, and the machine refused it each time.

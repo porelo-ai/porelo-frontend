@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:porelo_frontend/src/app/lima.dart' show Lima;
@@ -15,6 +16,7 @@ class DistributionStandIn {
     this.porelo = false,
     this.daemon = false,
     this.user = 'rowan',
+    this.accounts,
     this.setUp = 'installed',
     this.system = ('ubuntu', '26.04', 'Ubuntu 26.04 LTS'),
   }) : _boots = systemd;
@@ -27,6 +29,22 @@ class DistributionStandIn {
   final bool porelo;
   final bool daemon;
   final String user;
+
+  /// The ordinary accounts in it, or null where it does not name its accounts.
+  List<String>? accounts;
+
+  /// Holds the answer that names [accounts] until [answersAccounts] completes; [askedForAccounts] completes once it is
+  /// asked for.
+  void holdAccounts() {
+    askedForAccounts = Completer<void>();
+    answersAccounts = Completer<void>();
+  }
+
+  /// See [holdAccounts]; null where nothing is held.
+  Completer<void>? askedForAccounts;
+
+  /// See [holdAccounts]; null where nothing is held.
+  Completer<void>? answersAccounts;
 
   /// What Porelo's setup question is answered for [user] where [porelo] is there, or null for no answer.
   final String? setUp;
@@ -90,6 +108,12 @@ class WslStandIn {
         ['-d', final name, '--exec', ...final command] => _inside(name, command, asRoot: false),
         _ => (code: 1, said: 'not known: $arguments'),
       };
+      if (arguments case ['-d', final name, '--exec', ...final command]
+          when command.join(' ') == Lima.accountsQuestion.join(' ')) {
+        final it = distributions[name]!;
+        it.askedForAccounts?.complete();
+        await it.answersAccounts?.future;
+      }
       return (code: code, printed: utf8.encode(said));
     },
   );
@@ -121,6 +145,17 @@ class WslStandIn {
       // wsl.exe prints its own warnings behind what the program said.
       'id -un' => (code: 0, said: '${it.user}\nwsl: a warning of its own\n'),
       'uname -m' => (code: 0, said: 'x86_64\n'),
+      _ when line == Lima.accountsQuestion.join(' ') => switch (it.accounts) {
+        final named? => (
+          code: 0,
+          said: [
+            it.user == 'root' ? '0' : '1000',
+            'root:x:0:0:root:/root:/bin/bash',
+            for (final (at, name) in named.indexed) '$name:x:${1001 + at}:${1001 + at}::/home/$name:/bin/bash',
+          ].join('\n'),
+        ),
+        null => (code: 1, said: ''),
+      },
       _ when command.last == Lima.whetherSetUp => switch (it.porelo ? it.setUp : 'none') {
         final said? => (code: 0, said: '$said\n'),
         null => (code: 1, said: ''),

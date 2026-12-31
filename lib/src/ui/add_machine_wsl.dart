@@ -132,7 +132,8 @@ Widget? wslButton(
     return Wrap(
       spacing: Space.small,
       children: <Widget>[
-        if (wsl.whyNoUser != null)
+        // For root none is set up.
+        if (wsl.user == 'root')
           TextButton(
             key: const Key('setup-look-again'),
             onPressed: () => unawaited(wsl.lookAtIt()),

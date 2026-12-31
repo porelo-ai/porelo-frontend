@@ -67,7 +67,12 @@ once you choose the distribution, and names both.
 - **You set it up in another account:** press *Use another account…*, choose the account and press *Yes, use this
   account*. The app does the rest. The distribution keeps running, and WSL goes on starting with the same account.
 - **You want a new one:** press *Set up a new one…*. It starts empty, and the other one stays as it is. Porelo is never
-  set up for `root`; if WSL starts with that account, the app says what to do first.
+  set up for `root`. If WSL starts with that account and the app finds no other one in the distribution, or cannot read
+  its accounts, *Add a machine…* says what to do first.
+- **The app refuses your other account, since Porelo was never set up in it:** make that account the default. Name it
+  under `[user]` in the distribution's `/etc/wsl.conf`, as `default=<account>`, restart the distribution with
+  `wsl --terminate <distribution>` and `wsl -d <distribution> --exec true`, then press *Check again* in *Add a
+  machine…*. Porelo can then be set up in it.
 
 ## Git, when you choose an organization
 

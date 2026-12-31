@@ -50,6 +50,7 @@ class WslAnswers extends ChangeNotifier with QuietAfterDispose {
   final _turnedOn = <String>{};
   final Set<String> _told;
   PoreloElsewhere? _elsewhere;
+  bool _knowsAnotherAccount = false;
 
   /// Whether WSL has any distribution, or null while it was not asked.
   bool? get hasAny => _found?.isNotEmpty;
@@ -102,12 +103,13 @@ class WslAnswers extends ChangeNotifier with QuietAfterDispose {
       whyNoUser != null ||
       elsewhere != null;
 
-  /// Why Porelo cannot be installed for the user of the distribution, or null.
+  /// Why Porelo cannot be installed for the user of the distribution and what to do, or null; null for root too where
+  /// [elsewhere] is said and another account is known to be there, since that one can be used.
   String? get whyNoUser => busy || !(_setup?.offersTheSetup ?? false)
       ? null
       : switch (_user) {
           '' => 'The user of $chosen is not known.',
-          'root' => rootIsTheUserOf(chosen!),
+          'root' when !_knowsAnotherAccount => rootIsTheUserOf(chosen!),
           _ => null,
         };
 
@@ -157,6 +159,7 @@ class WslAnswers extends ChangeNotifier with QuietAfterDispose {
     _user = '';
     _processor = '';
     _elsewhere = null;
+    _knowsAnotherAccount = false;
     _problem = null;
   }
 
@@ -200,11 +203,23 @@ class WslAnswers extends ChangeNotifier with QuietAfterDispose {
     final asks = setup.failed?.check == WslCheck.daemon && user.isNotEmpty;
     final has = asks ? await way.wsl.poreloIn(setup.distribution) : null;
     if (setup != _setup) return null;
+    final another = has == PoreloInVm.installed && user == 'root' && await _namesAnotherAccount(setup.distribution);
+    if (setup != _setup) return null;
     _user = user;
     _processor = processor;
     if (has == PoreloInVm.installed) _elsewhere = (vm: setup.distribution, account: user);
+    _knowsAnotherAccount = another;
     if (asks && has == null) return '${setup.distribution} did not say whether Porelo is set up in the account $user.';
     return null;
+  }
+
+  // Only its list of accounts is read. One that could not be read names none, so what to do without one stays said.
+  Future<bool> _namesAnotherAccount(String distribution) async {
+    try {
+      return (await way.wsl.otherAccounts(distribution)).isNotEmpty;
+    } on Exception {
+      return false;
+    }
   }
 
   // wsl.exe's own warnings follow what the program said.
