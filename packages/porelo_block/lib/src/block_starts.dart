@@ -145,14 +145,17 @@ class BlockHeldStart {
 }
 
 /// What [start] does now, for a person, as the window says it: `Getting the repositories`, with [readOnly]
-/// `Getting the repositories, read only`, and what it waits on where it does. A step this build does not know is said in
-/// the machine's words.
+/// `Getting the repositories, read only`, and what it waits on where it does. The files are prepared with a count only
+/// where repositories the machine has already are brought up to date, so a count there says that. A step this build does
+/// not know is said in the machine's words.
 String startStepWords(BlockStart start, {bool readOnly = false}) {
   final step = start.step;
   final words = switch (step?.name) {
-    'CHECKOUT' || 'SOURCE' => 'Getting the repositories${readOnly ? ', read only' : ''}',
+    'SOURCE' => 'Getting the project',
+    'CHECKOUT' => 'Getting the repositories${readOnly ? ', read only' : ''}',
     'CHECKS' => 'Checking the project',
     'CREDENTIALS' => 'Checking the credentials',
+    'WORKSPACE' when start.done != null && (start.of ?? 0) > 0 => 'Bringing the repositories up to date',
     'WORKSPACE' => 'Preparing the files',
     'CONVERSATION' => 'Joining the conversation',
     'IMAGE' => 'Preparing the image',
