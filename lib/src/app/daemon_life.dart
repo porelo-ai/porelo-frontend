@@ -354,8 +354,11 @@ class DaemonLife {
         return '${machine.name} was connected anew meanwhile, and the yes was for the one before';
       }
       final now = fleet.tasks.where((each) => each.name == task.name).firstOrNull;
-      if (now == null) return removed || folder.isEmpty ? null : '${machine.name} does not list it any more';
-      final lost = fleet.whyNotRecreated(now);
+      if (now == null) {
+        return fleet.whyNotNamed(task) ??
+            (removed || folder.isEmpty ? null : '${machine.name} does not list it any more');
+      }
+      final lost = fleet.whyNotNamed(now) ?? fleet.whyNotRecreated(now);
       if (lost != null) return lost;
       final given = now.hostFolder ?? '';
       if (given == folder) return null;
@@ -370,7 +373,7 @@ class DaemonLife {
       return why != null;
     }
 
-    if (held(fleet.whyNotRecreated(task), 'was not removed')) return;
+    if (held(fleet.whyNotNamed(task) ?? fleet.whyNotRecreated(task), 'was not removed')) return;
     final agreed = await confirm();
     // Asked again: the machine may have been exchanged while the person read.
     if (!agreed || !windowHere() || !listed(machine) || held(whyNot(), 'was not removed')) return;
@@ -378,10 +381,7 @@ class DaemonLife {
     if (!clear || !windowHere() || !listed(machine)) return;
     if (held(whyNot(removed: true), 'was removed and was not started again')) return;
 
-    final project = fleet.projects
-        .where((each) => each.name == task.project)
-        .map((each) => each.project.name)
-        .firstOrNull;
+    final project = fleet.projectNameOf(task);
     final again = fleet.againAs(task);
     final operation = operations.run(
       title: 'Recreate ${task.shown}',

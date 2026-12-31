@@ -193,6 +193,68 @@ void main() {
     }
   });
 
+  group('a task the window cannot name for the new start', () {
+    void nothingHappened(_Changing backend) {
+      expect(backend.stops, isEmpty);
+      expect(backend.removals, isEmpty);
+      expect(backend.starts, isEmpty);
+    }
+
+    Task unnamed(Map<String, dynamic> without, {bool running = false}) =>
+        Task.from(said(contract.Task.fromJson, <String, dynamic>{...wire(task('own', running: running)), ...without}));
+    const cases = {
+      'the machine does not say its name within the project': {'task': ''},
+      'the machine lists no project it could start in': {'project': 'gone'},
+    };
+
+    for (final MapEntry(key: why, value: without) in cases.entries) {
+      // Harm: the work is removed and nothing can be started in its place.
+      test('is held before anything is asked: $why', () async {
+        final it = await on('own');
+        it.backend.publish([unnamed(without)]);
+        await pumpEventQueue();
+        final asked = await recreate((
+          backend: it.backend,
+          machines: it.machines,
+          fleet: it.fleet,
+          operations: it.operations,
+          task: it.fleet.tasks.single,
+        ));
+        expect(asked, isFalse);
+        nothingHappened(it.backend);
+        expect(it.fleet.status, contains('was not removed: $why.'));
+      });
+
+      test('is held after the question: $why', () async {
+        final it = await on('own');
+        await recreate(
+          it,
+          whileAsked: () async {
+            it.backend.publish([unnamed(without)]);
+            await pumpEventQueue();
+          },
+        );
+        nothingHappened(it.backend);
+        expect(it.fleet.status, contains('was not removed: $why.'));
+      });
+    }
+
+    // Harm: the new start goes to a project nobody chose.
+    test('is not started where its project went with the removal, and that is said', () async {
+      final it = await on('own');
+      it.backend.onceRemoved = () async {
+        it.backend
+          ..theProjectsItHas = []
+          ..publish([]);
+        await pumpEventQueue();
+      };
+      await recreate(it);
+      expect(it.backend.removals, hasLength(1));
+      expect(it.backend.starts, isEmpty);
+      expect(it.fleet.status, contains('was removed and was not started again: the machine lists no project'));
+    });
+  });
+
   group('the folder of the machine a task was given', () {
     const folder = '/srv/exchange ';
     const every = {'Gate', 'Projects', 'HostDirectory'};
