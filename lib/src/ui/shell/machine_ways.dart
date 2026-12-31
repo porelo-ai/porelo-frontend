@@ -177,6 +177,7 @@ class MachineWays {
       wayAs: (login) => _wayAs(machine, login),
       setup: machines.setup,
       taken: machines.all.map((each) => each.name),
+      setAside: machines.namesSetAside,
       hostKeys: machines.hostKeys,
       pin: record == null ? machines.setup.pinWrittenFor(machine.host.split('@').last) : RootWay.pinOf(record),
       card: services().identity?.core.show,

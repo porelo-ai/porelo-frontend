@@ -113,4 +113,26 @@ void main() {
       expect(adding.whyNotName, here ? isNull : contains('on the list already'), reason: place.name);
     }
   });
+
+  // Harm: a new machine takes the name of a saved host that cannot be read, and the two are told apart by nothing.
+  test('the name of a saved machine that cannot be read is taken, on every way', () {
+    const words = 'A saved machine called build cannot be read. Choose another name.';
+    for (final place in MachinePlace.values) {
+      final adding = AddMachine(place: place, taken: const ['vm'], setAside: const ['build'])..name = 'build';
+      expect(adding.whyNotName, words, reason: place.name);
+      adding.name = 'Build';
+      expect(adding.whyNotName, words, reason: 'other capitals, ${place.name}');
+      adding.name = 'vm';
+      expect(adding.whyNotName, 'A machine called vm is on the list already.');
+      adding.name = 'build-2';
+      expect(adding.whyNotName, isNull);
+    }
+    final both = AddMachine(withoutPorelo: const ['build'], setAside: const ['build'])..name = 'build';
+    expect(both.whyNotName, 'A machine called build is on the list already.');
+  });
+
+  // Harm: the wizard proposes a name it then refuses.
+  test('the name proposed is none of a saved machine that cannot be read', () {
+    expect(AddMachine(taken: const ['Porelo 2'], setAside: const ['porelo']).name, 'Porelo 3');
+  });
 }

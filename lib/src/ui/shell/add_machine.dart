@@ -83,6 +83,7 @@ class AddMachineOpener {
         for (final each in listedMachines(machines))
           if (each.name != kept?.name && machines.lacksPorelo(each)) each.name,
       ],
+      setAside: machines.namesSetAside.where((each) => each != kept?.name),
     );
     if (host != null) {
       adding.takeKept({

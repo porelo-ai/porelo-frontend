@@ -192,7 +192,7 @@ void main() {
       expect((await settings.machines()).map((each) => each.name), <String>['kept']);
     });
 
-    test('a nameless machine is dropped: nothing could tell it from another', () async {
+    test('a nameless machine is not listed: nothing could tell it from another', () async {
       final settings = Settings(
         MemorySettingsStore(<String, Object?>{
           'machines': <Object?>[
@@ -202,6 +202,24 @@ void main() {
       );
 
       expect(await settings.machines(), isEmpty);
+    });
+
+    // Harm: a saved machine is not watched, and nothing says so.
+    test('one without a name is said to be set aside', () async {
+      final machines = Machines(
+        Settings(
+          MemorySettingsStore(<String, Object?>{
+            'machines': <Object?>[
+              <String, Object?>{'socket': '/tmp/nameless.sock'},
+            ],
+          }),
+        ),
+        reach: (_) => FakeBackend(const <Task>[]),
+        tunnels: FakeTunnels(),
+      );
+      addTearDown(machines.dispose);
+      await machines.load();
+      expect(machines.setAside, contains('(unnamed)'));
     });
   });
 
@@ -318,6 +336,38 @@ void main() {
       desk = previous;
       Backend.runtimeDirectory = runtime;
       Machine.thisComputersVm = null;
+    });
+
+    // Harm: the VM found takes the name of a saved host that cannot be read, which is then gone from the file.
+    test('a VM found by itself is named otherwise than a saved machine that cannot be read', () async {
+      // In other capitals, as *Add a machine* counts them, and the first name in its place is taken alike.
+      final unreadable = <Map<String, Object?>>[
+        for (final name in ['Build', 'lima-build'])
+          {
+            'name': name,
+            'host': 'build',
+            'hostCard': {'name': 'build', 'login': 'porelo_alice'},
+          },
+      ];
+      final store = MemorySettingsStore({
+        'form': settingsForm,
+        'machines': <Object?>[...unreadable],
+      });
+      final machines = Machines(
+        Settings(store),
+        reach: (_) => FakeBackend(const <Task>[]),
+        tunnels: FakeTunnels(),
+        lima:
+            (FakeLima()
+                  ..vms = {'build': 'Running'}
+                  ..withPorelo = {'build'})
+                .lima,
+        poreloIsInstalledHere: () => false,
+      );
+      addTearDown(machines.dispose);
+      await machines.load();
+      expect([for (final each in machines.all) (each.name, each.vm)], [('Lima build 2', 'build')]);
+      expect((await store.read())['machines'], [machines.all.single.stored, ...unreadable]);
     });
 
     // Harm: the VM a person added is gone without a word.

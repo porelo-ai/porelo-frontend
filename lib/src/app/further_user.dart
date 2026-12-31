@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:porelo_contracts_daemon/setup.dart' show BrokenAnswer, InspectAnswer;
 
 import 'account_setup.dart';
+import 'add_machine.dart' show AddMachine;
 import 'connection_trial.dart';
 import 'connections.dart' show inTheLoginShell, quoteForAShell;
 import 'host_keys.dart';
@@ -34,6 +35,7 @@ class FurtherUser extends SetupWork {
     required this.way,
     required this.setup,
     required this.taken,
+    this.setAside = const <String>[],
     this.hostKeys,
     this.pin,
     this.card,
@@ -65,6 +67,9 @@ class FurtherUser extends SetupWork {
 
   /// The names of the machines watched already.
   final Iterable<String> taken;
+
+  /// The names of saved machines that cannot be read and so are on no list.
+  final Iterable<String> setAside;
 
   /// Confirms the machine's host key; null where nothing can.
   final HostKeys? hostKeys;
@@ -180,7 +185,7 @@ class FurtherUser extends SetupWork {
     if (taken.any((each) => Machine.slug(each) == Machine.slug(name.trim()))) {
       return 'A machine of this name is on your list already.';
     }
-    return null;
+    return AddMachine.whyNotBeside(setAside, name.trim());
   }
 
   /// Names what is asked for; what was shown for another user no longer counts.

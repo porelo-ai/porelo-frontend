@@ -131,6 +131,20 @@ void main() {
       expect(Machine.thisComputersAccount, 'journey');
     });
 
+    // Harm: the distribution found takes the name of a saved host that cannot be read, which nobody was asked about.
+    test('names a distribution it finds otherwise than a saved machine that cannot be read', () async {
+      windows.porelo = {'root': 'set up'};
+      const unreadable = {
+        'name': 'ubuntu',
+        'host': 'build',
+        'hostCard': {'name': 'build', 'login': 'porelo_alice'},
+      };
+      final machines = listOf(const [unreadable]).machines;
+      await machines.load();
+      expect(machines.all.map((each) => (each.name, each.distribution)), [('WSL Ubuntu', 'Ubuntu')]);
+      expect(machines.current.name, 'WSL Ubuntu');
+    });
+
     // Harm: a person chooses an account in their second distribution, and from the next start all work goes there.
     test('stays with the first distribution where an account was chosen for another one', () async {
       windows

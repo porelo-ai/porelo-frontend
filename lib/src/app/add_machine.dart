@@ -90,6 +90,7 @@ class AddMachine extends ChangeNotifier {
     this._place = MachinePlace.overSsh,
     this.taken = const <String>[],
     this.withoutPorelo = const <String>[],
+    this.setAside = const <String>[],
   }) {
     _name = _firstFreeName();
   }
@@ -99,6 +100,9 @@ class AddMachine extends ChangeNotifier {
 
   /// The names there of this computer's entries that Porelo is still to be set up for: only this computer takes one.
   final Iterable<String> withoutPorelo;
+
+  /// The names of saved machines that cannot be read and so are on no list.
+  final Iterable<String> setAside;
 
   late String _name;
 
@@ -115,20 +119,28 @@ class AddMachine extends ChangeNotifier {
   /// Why the name cannot be taken, or null.
   String? get whyNotName => _name.isEmpty
       ? 'Type a name.'
-      : switch (_holderOf(_name)) {
-          null => null,
+      : switch (_holderAmong(_listed, _name)) {
+          null => whyNotBeside(setAside, _name),
           final holder => 'A machine called $holder is on the list already.',
         };
 
-  // Two names that make one file name are one name; a Mac's disk does not tell capitals apart.
-  String? _holderOf(String name) => [
+  /// Why no new machine is called [name] beside the saved machines called [setAside], which cannot be read, or null.
+  static String? whyNotBeside(Iterable<String> setAside, String name) => switch (_holderAmong(setAside, name)) {
+    null => null,
+    final holder => 'A saved machine called $holder cannot be read. Choose another name.',
+  };
+
+  Iterable<String> get _listed => [
     ...taken,
     if (_place == MachinePlace.overSsh || _place == MachinePlace.forwarded) ...withoutPorelo,
-  ].where((each) => Machine.slug(each).toLowerCase() == Machine.slug(name).toLowerCase()).firstOrNull;
+  ];
+
+  static String? _holderAmong(Iterable<String> names, String name) =>
+      names.where((each) => Machine.isOneName(each, name)).firstOrNull;
 
   String _firstFreeName() {
     var name = 'Porelo';
-    for (var next = 2; _holderOf(name) != null; next++) {
+    for (var next = 2; _holderAmong([..._listed, ...setAside], name) != null; next++) {
       name = 'Porelo $next';
     }
     return name;

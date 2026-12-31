@@ -402,7 +402,8 @@ class Settings extends ChangeNotifier {
   /// Whether [machines] has read the stored machines, so [machinesSetAside] is whole.
   bool get machinesRead => _machines.machinesRead;
 
-  /// The names of stored machines whose host card did not read at the last [machines], kept in the file unread.
+  /// The names of stored machines that did not read at the last [machines], kept in the file unread; empty for one
+  /// without a name.
   List<String> get machinesSetAside => _machines.machinesSetAside;
 
   /// Whether the last [machines] read a card an older build saved, so the list is saved again in today's form.

@@ -397,7 +397,7 @@ is; a second consumer of the client code is what would change that.
   in the organization.
 - A server that answers with another host key than its card names is not tried again by itself: only *Connect*, a plain
   button then, starts another ssh. Any other lost connection is raised again.
-- Other programs read what it writes, so that stays as it is: `frontend.json`'s `machines` with each machine's `host`,
+- What it writes keeps its place and its form: `frontend.json`'s `machines` with each machine's `host`,
   and `porelo/ssh/<host>.conf` and `<host>.known_hosts` beside it, `<host>` being one lowercase DNS label whatever the
   address.
 
@@ -1502,18 +1502,17 @@ The packages are:
 
 - The packages have one `SHA256SUMS` and the build's provenance attestation, in Artifactory's `porelo-dist-windows`.
 - The MSIX's writes to AppData are not redirected (`unvirtualizedResources`), so it reads the same `frontend.json` as
-  the ZIP and the IntelliJ plugin.
+  the ZIP.
 - The MSIX version takes four numbers: `0.4.2~snapshot.141` becomes `0.4.2.141`.
 - The packer and `tool/windows-install-check.ps1` take the app as parameters, written in their heads: another
   repository's Windows build calls them at a pinned commit, so a change to those parameters is a change it pins against.
 - Neither leaves a signing key's container or the started app's files behind; the Windows trial packs and installs a
   second app to prove both.
 
-### The machine file, which the IntelliJ plugin reads too
+### The machine file
 
-The interface keeps its machines in `frontend.json` (`$XDG_CONFIG_HOME/porelo/` on Linux), and
-`porelo-intellij` reads the same file, so a new kind of entry is a contract between the two
-repositories, changed only after agreement in both.
+The interface keeps its machines in `frontend.json` (`$XDG_CONFIG_HOME/porelo/` on Linux). What the list may hold is a
+contract with the daemon's repository, changed only after agreement in both.
 
 The contract is the versioned schema `machines-1.schema.json` and its cases file `machines-1-cases.json`, which the
 daemon's repository publishes in `wire`. `tool/pins/machines-schema` and `tool/pins/machines-cases` pin them by
@@ -1528,8 +1527,7 @@ edit `frontend.json`.
 - **A WSL entry:** `{"name": "<label>", "kind": "wsl", "distribution": "<WSL distribution name>"}`,
   with no `socket`: the socket inside the distribution is found on each connection, from the
   distribution's user id. An `account` names another account of the distribution than the one WSL starts with, and every
-  call into it names that one (`wsl.exe -u`). An older plugin drops an entry without `socket`, so it never opens a Linux
-  path on Windows.
+  call into it names that one (`wsl.exe -u`).
 - **A Lima entry:** `{"name": "<label>", "kind": "lima", "vm": "<VM name>", "hostKey": "ssh-ed25519 …"}`, with no
   `socket`: only the window's own connection makes one. An `account` names another account of the VM than the one Lima
   signs in with. The first in the list is this computer.
@@ -1543,8 +1541,11 @@ edit `frontend.json`.
   it, since the account that runs work may have neither `sudo` nor a password.
 - **`disconnected: true`:** the person disconnected this machine. The entry stays listed and nothing connects to it
   until they connect it again, also after a restart. Absent or anything else means connected. This computer's own entry
-  never carries it, as the plugin would add its own beside it.
+  never carries it.
 - **An unknown `kind`** is kept in the file and shown as not reachable by this version, never dropped.
+- **An entry that cannot be read**, for its host card or for want of a name, stays in the file as it is, whatever is
+  added or forgotten, and *Needs you* names it. *Add a machine* does not take its name; an organization's machine keeps
+  the name the organization gives it and stands beside it.
 - **`tresorFolders`:** a map from project name to the local Tresorit folder chosen in setups before the drive left
   the host's setup, checked on load and written in the same settings file, never in `project.yml`. It is read only
   for a host key such a folder may still hold, which the secrets file takes over; nothing chooses one any more.

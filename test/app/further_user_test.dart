@@ -89,6 +89,28 @@ void main() {
     return run..ask(user: 'rowan', name: 'build as rowan');
   }
 
+  // Harm: the new account's machine takes the name of a saved host that cannot be read.
+  test('the name of a saved machine that cannot be read is refused before anything runs', () async {
+    final run = FurtherUser(
+      machineName: 'build',
+      address: _machine.host,
+      way: RootWay.to(_machine).way!,
+      setup: setup,
+      taken: const ['build'],
+      setAside: const ['old box'],
+      start: start,
+    );
+    addTearDown(run.dispose);
+    for (final name in ['old box', ' Old-Box ']) {
+      run.ask(user: 'rowan', name: name);
+      expect(run.problem, 'A saved machine called old box cannot be read. Choose another name.', reason: name);
+    }
+    await run.add((_) async => true);
+    expect(done, isEmpty);
+    run.ask(name: 'old box 2');
+    expect(run.problem, isNull);
+  });
+
   bool made() => done.any((each) => each.endsWith('--user rowan'));
 
   // Harm: a user is made with other commands than the person read, or nobody can log in as it.

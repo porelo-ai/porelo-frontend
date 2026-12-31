@@ -263,6 +263,48 @@ void main() {
     );
   });
 
+  group('a saved host that cannot be read', () {
+    // Its login has an underscore, which no card of a host has.
+    Map<String, Object?> unreadable(String? name) => <String, Object?>{
+      'name': ?name,
+      'host': 'build',
+      'laterField': 1,
+      'hostCard': <String, Object?>{'name': 'build', 'login': 'porelo_alice'},
+    };
+
+    Future<List<Object?>> savedAfter(List<Object?> stored, {List<Machine> more = const []}) async {
+      final store = MemorySettingsStore(<String, Object?>{'machines': stored});
+      final settings = Settings(store);
+      addTearDown(settings.dispose);
+      await settings.load();
+      await settings.rememberMachines([...await settings.machines(), ...more]);
+      return (await store.read())['machines']! as List<Object?>;
+    }
+
+    const added = Machine(name: 'build', socketPath: '/tmp/build.sock');
+
+    // The harm: a host the person saved is gone from the file, and nobody asked them.
+    test('stays in the file as it was when a machine of its name is saved', () async {
+      expect(await savedAfter([unreadable('build')], more: [added]), [added.stored, unreadable('build')]);
+    });
+
+    // The harm: any change of the list takes it, whatever is added.
+    test('stays in the file beside a machine of its name that does read', () async {
+      const other = Machine(name: 'other', socketPath: '/tmp/other.sock');
+      expect(await savedAfter([unreadable('build'), added.stored], more: [other]), [
+        added.stored,
+        other.stored,
+        unreadable('build'),
+      ]);
+    });
+
+    // The harm: an entry the person can still mend by hand is gone at the next change, and nothing said so.
+    test('stays in the file and is set aside where it has no name, its card readable or not', () async {
+      final nameless = <String, Object?>{'socket': '/tmp/nameless.sock', 'laterField': 1};
+      expect(await savedAfter([nameless, unreadable(null)], more: [added]), [added.stored, nameless, unreadable(null)]);
+    });
+  });
+
   // The harm: what a later version or another reader of the file wrote at its top level was lost
   // at the next save.
   test('a key this version does not know is kept when the settings are written', () async {

@@ -13,11 +13,16 @@ void main() {
   // Whether every step's name has room depends on how wide words are.
   setUpAll(loadRealLetters);
 
-  Future<AddMachine> open(WidgetTester tester, Desk desk, {MachinePlace place = MachinePlace.overSsh}) async {
+  Future<AddMachine> open(
+    WidgetTester tester,
+    Desk desk, {
+    MachinePlace place = MachinePlace.overSsh,
+    List<String> setAside = const [],
+  }) async {
     tester.view.physicalSize = const Size(1280, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final adding = AddMachine(place: place);
+    final adding = AddMachine(place: place, setAside: setAside);
     addTearDown(adding.dispose);
     await tester.pumpWidget(
       MaterialApp(
@@ -95,6 +100,21 @@ void main() {
     await tester.pump();
     expect(canGoOn(tester), isTrue);
     expect(adding.steps, [AddStep.where, AddStep.machine]);
+  });
+
+  // Harm: a machine is added under the name of a saved host that cannot be read.
+  testWidgets('the name of a saved machine that cannot be read keeps the button gray and says why', (tester) async {
+    final adding = await open(tester, LinuxDesk(const {}), place: MachinePlace.forwarded, setAside: ['build']);
+    adding.socket = '/tmp/porelod-remote.sock';
+    await tester.pump();
+    await tester.tap(find.byKey(next));
+    await tester.pump();
+    bool canAdd() => tester.widget<FilledButton>(find.byKey(const Key('wizard-add'))).onPressed != null;
+    expect(canAdd(), isTrue, reason: 'the name proposed is free');
+    await tester.enterText(find.byKey(const Key('machine-name')), 'build');
+    await tester.pump();
+    expect(find.text('A saved machine called build cannot be read. Choose another name.'), findsOneWidget);
+    expect(canAdd(), isFalse);
   });
 
   // Harm: ssh is asked about a machine that is only a socket here, or the socket's own connection is taken over.

@@ -38,15 +38,14 @@ class MachineSettings {
       _machinesRead = true;
       return const <Machine>[];
     }
-    // One unusable entry is dropped and the rest are kept. A machine with no name cannot be told apart
-    // from another, and losing every
-    // other machine over it would be the worse answer. An entry with a kind is kept even without a
+    // One unusable entry never costs the rest. An entry with a kind is kept even without a
     // socket: a WSL distribution has none, and a kind this version does not know is not its to drop.
     // A second entry of a name already read is dropped too: every machine is told apart by its name,
     // and two of one would send one's calls through the other's way in.
     //
     // An entry whose host card does not read is set aside whole, kept in the file and said, never read as a machine:
-    // it names a host this build will not reach, and losing it, or every other machine, would be worse.
+    // it names a host this build will not reach, and losing it, or every other machine, would be worse. So is one
+    // without a name, which cannot be told apart from another.
     final machines = <Machine>[];
     final setAside = <Map<String, Object?>>[];
     var older = false;
@@ -60,7 +59,10 @@ class MachineSettings {
         continue;
       }
       // One with neither host nor socket is kept: its card names the missing field, which a silent drop could not.
-      if (machine.name.isEmpty) continue;
+      if (machine.name.isEmpty) {
+        setAside.add(each);
+        continue;
+      }
       if (machines.any((kept) => kept.name == machine.name)) continue;
       // A card saved by an older build, with its uid, its return socket or an account's own daemon socket.
       final card = each['hostCard'];
@@ -84,9 +86,10 @@ class MachineSettings {
   List<Map<String, Object?>> _setAside = const [];
   bool _olderMachines = false;
 
-  /// The names of stored machines whose host card did not read at the last [machines], kept in the file unread.
+  /// The names of stored machines that did not read at the last [machines], kept in the file unread; empty for one
+  /// without a name.
   List<String> get machinesSetAside => [
-    for (final each in _setAside) each['name'] is String ? each['name'] as String : '(unnamed)',
+    for (final each in _setAside) each['name'] is String ? each['name'] as String : '',
   ];
 
   /// The stored list's version as the file writes it, when it is not the one this window reads, else null: such a
@@ -118,9 +121,8 @@ class MachineSettings {
     }
     _machines = <Map<String, Object?>>[
       for (final machine in machines) machine.stored,
-      // What did not read stays as it was, unless a machine of its name took its place.
-      for (final each in _setAside)
-        if (!machines.any((machine) => machine.name == each['name'])) each,
+      // What did not read stays as it was, also beside a machine of its name: nobody was asked whether it may go.
+      ..._setAside,
     ];
     _olderMachines = false;
     await _link.write();

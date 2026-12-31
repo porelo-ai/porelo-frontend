@@ -41,4 +41,26 @@ void main() {
     expect(find.text('build was not added: a machine called build is on the list already.'), findsOneWidget);
     expect(World.machines.all.singleWhere((each) => each.name == 'build').socketPath, '/tmp/none/other.sock');
   });
+
+  // Harm: the window does not tell the wizard of a saved host that cannot be read, and its name is taken.
+  testWidgets('a name of a saved machine that cannot be read is refused', (tester) async {
+    await World.startBackend([]);
+    await World.startApp(tester);
+    await World.store.write({
+      ...await World.store.read(),
+      'machines': [
+        <String, Object?>{
+          'name': 'build',
+          'host': 'build',
+          'hostCard': {'name': 'build', 'login': 'porelo_alice'},
+        },
+      ],
+    });
+    await World.restartApp(tester);
+    await World.settle(tester);
+    await closeTheExplanations(tester);
+    await nameASocket(tester, 'build');
+    expect(find.text('A saved machine called build cannot be read. Choose another name.'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.byKey(const Key('wizard-add'))).onPressed, isNull);
+  });
 }

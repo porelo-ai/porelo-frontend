@@ -658,6 +658,9 @@ class Machine {
   /// What [name] becomes in a path. Two names that differ only in what this replaces share a forward.
   static String slug(String name) => name.replaceAll(RegExp('[^A-Za-z0-9_-]'), '-');
 
+  /// Whether [one] and [other] make one file name and so are one name; a Mac's disk does not tell capitals apart.
+  static bool isOneName(String one, String other) => slug(one).toLowerCase() == slug(other).toLowerCase();
+
   /// Where the local end of a managed forward goes.
   ///
   /// Under the runtime directory, which is the one place already owner-only — the criterion that
@@ -1178,14 +1181,23 @@ class Machines extends ChangeNotifier {
           'changed. Update Porelo, or edit frontend.json.',
   };
 
-  /// What is said of stored machines that are not watched and stay saved as they were: those whose host card did not
+  /// The names of the saved machines that cannot be read and so are on no list: no new machine takes one of them.
+  List<String> get namesSetAside => [
+    for (final name in _settings.machinesSetAside)
+      if (name.isNotEmpty) name,
+  ];
+
+  bool _isSetAside(String name) => namesSetAside.any((each) => Machine.isOneName(each, name));
+
+  /// What is said of stored machines that are not watched and stay saved as they were: those that did not
   /// read, or the whole list when it is of a version this window does not know.
   String? get setAside {
     final said = [
       if (_settings.machinesOfUnknownVersion case final version?)
         'The saved machine list is of version $version, which this version of Porelo does not know, so it is not read '
             "and not changed; the machines shown are this computer's own. Update Porelo, or edit frontend.json.",
-      if (_settings.machinesSetAside case final names when names.isNotEmpty)
+      if (_settings.machinesSetAside.map((name) => name.isEmpty ? '(unnamed)' : name) case final names
+          when names.isNotEmpty)
         'The saved machine card of ${names.join(', ')} does not read in this version, so it is not watched. '
             'It stays saved as it was.',
     ];
@@ -1368,9 +1380,15 @@ class Machines extends ChangeNotifier {
       return;
     }
     var local = Machine.local();
-    // A machine of another kind may carry the distribution's name; names tell machines apart.
-    if (_machines.any((each) => each.name == local.name)) {
-      local = Machine(name: 'WSL ${local.distribution}', socketPath: '', kind: 'wsl', distribution: local.distribution);
+    // A machine of another kind, or a saved one that cannot be read, may carry the distribution's name; names tell
+    // machines apart.
+    if (_machines.any((each) => each.name == local.name) || local.distribution.isNotEmpty && _isSetAside(local.name)) {
+      local = Machine(
+        name: _nameFor(local.name, kind: 'WSL'),
+        socketPath: '',
+        kind: 'wsl',
+        distribution: local.distribution,
+      );
     }
     _machines.insert(0, local);
     _open(local);
@@ -1431,15 +1449,15 @@ class Machines extends ChangeNotifier {
     await _listThisComputersVm(Machine.lima(name: _nameFor(vm.name), vm: vm.name, hostKey: key));
   }
 
-  /// What the VM [vm] is listed as. Another machine may carry the VM's name, and the next one too; names tell machines
-  /// apart.
+  /// What the VM [vm] is listed as. Another machine may carry the VM's name, and the next one too, also a saved one that
+  /// cannot be read; names tell machines apart.
   String _nameFor(String vm, {String kind = 'Lima'}) {
     final taken = {
       for (final each in _machines)
         if (!_isTheMacItself(each)) each.name,
     };
     var name = vm;
-    for (var next = 1; taken.contains(name); next++) {
+    for (var next = 1; taken.contains(name) || _isSetAside(name); next++) {
       name = next == 1 ? '$kind $vm' : '$kind $vm $next';
     }
     return name;
