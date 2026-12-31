@@ -53,13 +53,14 @@ class _End implements CarriesCredentials {
   }
 }
 
-const _provider = Provider(
+/// The provider as the host reads it, holding a credential of [kind] for it; empty where it holds none.
+Provider _providerHolding(String kind) => Provider(
   name: 'anthropic',
   label: 'Anthropic',
   upstream: 'api.anthropic.com',
-  dialects: <String>[],
-  authenticated: false,
-  credentialType: 'api-key',
+  dialects: const <String>[],
+  authenticated: kind.isNotEmpty,
+  credentialType: kind,
   credentialName: 'anthropic',
   storeCommand: '',
 );
@@ -105,7 +106,15 @@ CarryOffers _offers({
   List<Agent> agents = const <Agent>[],
   List<ImportableCredential>? held = const <ImportableCredential>[],
   List<Agent>? hostAgents = const <Agent>[],
-}) => offersFor(_provider, hostName: 'host-1', vault: vault, agents: agents, held: held, hostAgents: hostAgents);
+  String hostHolds = 'api-key',
+}) => offersFor(
+  _providerHolding(hostHolds),
+  hostName: 'host-1',
+  vault: vault,
+  agents: agents,
+  held: held,
+  hostAgents: hostAgents,
+);
 
 void main() {
   late List<String> calls;
@@ -209,6 +218,39 @@ void main() {
     expect(offers.sources.map((s) => s.whyNot), <String?>[null, null]);
     expect(offers.sources[0].facts, 'api-key · 51 characters');
     expect(offers.sources[1].label, "Claude Code's API key");
+  });
+
+  // Harm: a key goes to a host it was not meant for, and the window says it was carried while the provider keeps its old
+  // one.
+  test('an entry under another name is not listed, whatever the host holds for the provider', () {
+    for (final held in <String>['', 'api-key', 'oauth']) {
+      final offers = _offers(
+        hostHolds: held,
+        vault: _vault(const <Credential>[
+          Credential(name: 'mistral-key', type: 'api-key', characters: 51),
+          Credential(name: 'anthropic-work', type: 'api-key', characters: 108),
+          Credential(name: 'a-sign-in', type: 'oauth', characters: 40),
+          Credential(name: 'some-token', type: 'token', characters: 40),
+        ]),
+      );
+      expect(offers.sources.map((each) => each.id), isEmpty, reason: 'the host holds "$held"');
+    }
+  });
+
+  // Harm: the key a person means to carry is no longer offered.
+  test("the entry under the provider's own name is offered, whatever the host holds for the provider", () {
+    for (final held in <String>['', 'api-key', 'oauth']) {
+      final offers = _offers(
+        hostHolds: held,
+        vault: _vault(const <Credential>[
+          Credential(name: 'anthropic-work', type: 'token', characters: 108),
+          Credential(name: 'anthropic', type: 'api-key', characters: 51),
+        ]),
+      );
+      expect(offers.sources.map((each) => (each.id, each.whyNot)), <(String, String?)>[
+        ('vault anthropic', null),
+      ], reason: 'the host holds "$held"');
+    }
   });
 
   // Harm: a subscription sign-in reaches a host, where it ends by itself after some hours.

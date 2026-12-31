@@ -631,7 +631,8 @@ asked first who the account is; one that is neither root nor in a group that may
   the machine has not said.
 - *Import from this computer…* lets a person pick API keys alone, from this computer's vault and from the local agents.
   From the vault it lists the provider's API key once, however it was stored, by the provider's name; its length is said
-  only where the vault says it. A subscription the vault keeps for the provider is gray with its reason, in a row of its
+  only where the vault says it. An entry under any other name is not listed, not even gray, since the vault does not say
+  which provider it is for. A subscription the vault keeps for the provider is gray with its reason, in a row of its
   own beside the key. The reason points to the sign-in on the host only where an agent here uses that subscription and
   can sign in by itself. For an agent signed in here with one the dialog says that it stays on this computer.
   *Sign in to … on …* closes the dialog and opens the sign-in dialog on the host, where the host has that agent. A list

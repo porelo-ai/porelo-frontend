@@ -148,11 +148,11 @@ class CarryOutcome {
 /// What of this computer's vault and local agents can go to the host [hostName] for [provider]: **API keys alone**. A
 /// copied subscription sign-in could not be renewed, so it stays here, and an agent signs in on the host instead.
 ///
-/// The vault keeps a provider's credentials as records, one for each kind; only where it has none, plain entries of the
-/// provider's own name or type are listed; others are not this provider's. An agent is offered
-/// where porelo lists it holding an API key for the provider ([held], from `ImportableCredentials`); where that list
-/// was not read, null, nothing is said of any agent. [hostAgents] are the agents installed on the host, null where they
-/// were not read.
+/// The vault keeps a provider's credentials as records, one for each kind; only where it has none, the plain entry of
+/// the provider's own name is listed. An entry under any other name is not, since the vault does not say whose it is. An
+/// agent is offered where porelo lists it holding an API key for the provider ([held], from `ImportableCredentials`);
+/// where that list was not read, null, nothing is said of any agent. [hostAgents] are the agents installed on the host,
+/// null where they were not read.
 CarryOffers offersFor(
   Provider provider, {
   required String hostName,
@@ -205,18 +205,13 @@ CarryOffers offersFor(
         )
     else
       for (final entry in vault!.credentials)
-        if (entry.name == provider.credentialName ||
-            (provider.credentialType.isNotEmpty && entry.type == provider.credentialType))
+        if (entry.name == provider.credentialName)
           VaultEntrySource(
             name: entry.name,
             type: entry.type,
             characters: entry.characters,
-            whyNot: _whyItStays(
-              entry.type,
-              hostName,
-              signInThere: entry.name == provider.credentialName && byTheVault.isNotEmpty,
-            ),
-            instead: entry.name == provider.credentialName ? byTheVault : const <HostSignIn>[],
+            whyNot: _whyItStays(entry.type, hostName, signInThere: byTheVault.isNotEmpty),
+            instead: byTheVault,
           ),
   ];
   return CarryOffers(
