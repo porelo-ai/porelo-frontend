@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io' show File, Platform, ProcessException;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'connections.dart' show onTheMachine;
 import 'desk.dart';
 import 'login_forward.dart' show cardMaster;
@@ -21,9 +23,16 @@ typedef RunIn = Future<Ran> Function(
 /// The command that answers for the organization and the person's identity on every system, with no Porelo beside it.
 const poreloClient = 'porelo-client';
 
+/// Where [poreloClient] is taken to be while tests run, so that none starts the one installed on that computer; null in
+/// the window.
+@visibleForTesting
+String? poreloClientInTests;
+
 /// Where [poreloClient] is on [system]: on Linux found as `porelo` itself is, an install for one account included; on
 /// Windows and macOS the one the app brings, by its full path beside [app], the window's own program.
 String poreloClientHere({String? system, String? app}) {
+  final inTests = poreloClientInTests;
+  if (inTests != null && system == null && app == null) return inTests;
   final own = File(app ?? Platform.resolvedExecutable).parent.path;
   return switch (system ?? Platform.operatingSystem) {
     'windows' => '$own\\$poreloClient.exe',

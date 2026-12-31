@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io' show Process, ProcessException, systemEncoding;
+import 'dart:io' show ProcessException, systemEncoding;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/core_credentials.dart';
@@ -212,7 +212,7 @@ void main() {
       }
     }
 
-    // No such command is installed where the tests run, so each says that very one is missing.
+    // The tests' own configuration names a command that is not there, installed or not, so each says it is missing.
     for (final (name, call) in <(String, Future<Object?> Function())>[
       ('organization', () => PoreloOrganizationSource().read()),
       ('identity', () => Identity().show()),
@@ -221,7 +221,7 @@ void main() {
     ]) {
       expect(await refusal(call), poreloClientMissing(), reason: name);
     }
-  }, skip: Process.runSync('sh', const ['-c', 'command -v porelo-client']).exitCode == 0);
+  });
 
   // Harm: an older command's refusal names no way out, or its refusal of a value is taken for its age.
   test('a command that does not know the question is too old, and one that answers its refusal is not', () async {
