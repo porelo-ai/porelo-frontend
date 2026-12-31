@@ -1814,7 +1814,7 @@ class Machines extends ChangeNotifier {
     if (ofAnotherInWsl != null && ofAnotherInWsl.account.isNotEmpty && machine.account.isEmpty) {
       return _replaceVm(ofAnotherInWsl, machine, held: true);
     }
-    final at = _machines.indexWhere((each) => each.name == machine.name);
+    final at = _machines.indexWhere((each) => each.name == machine.name && !_givesWayTo(each, machine));
     if (at >= 0) {
       final old = _machines[at];
       if (old.kind != 'host' || machine.kind != 'host') return;
@@ -1861,6 +1861,17 @@ class Machines extends ChangeNotifier {
     await _remember();
     _notify();
   }
+
+  /// Whether [each] is the entry of a computer without Porelo, whose place [machine] takes as the first distribution or
+  /// VM added: its name is free for that one.
+  static bool _givesWayTo(Machine each, Machine machine) =>
+      desk.isWindows &&
+          Machine.thisComputersDistribution == null &&
+          machine.kind == 'wsl' &&
+          machine.distribution.isNotEmpty &&
+          each.kind == 'wsl' &&
+          each.distribution.isEmpty ||
+      _vmIsThisComputer && Machine.thisComputersVm == null && machine.isLima && _isTheMacItself(each);
 
   /// Saves the watched machines again, after a save that failed once a machine was added.
   Future<void> remember() => _change(_remember);

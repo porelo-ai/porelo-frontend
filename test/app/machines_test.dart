@@ -8,6 +8,7 @@ import 'package:porelo_frontend/src/app/fleet_model.dart';
 import 'package:porelo_frontend/src/app/settings.dart';
 
 import '../features/support/world.dart';
+import '../support/lima.dart';
 
 /// Which socket the interface opens when nothing has been stored yet.
 ///
@@ -301,6 +302,51 @@ void main() {
         Machine.mock(environment: const <String, String>{'PORELO_SOCKET': '/tmp/other-mock.sock'}),
         const Machine(name: 'other-mock.sock', socketPath: '/tmp/other-mock.sock'),
       );
+    });
+  });
+
+  group('on a Mac without Porelo', () {
+    late Desk previous;
+    late String? runtime;
+    setUp(() {
+      previous = desk;
+      runtime = Backend.runtimeDirectory;
+      desk = Desk.of('macos', const {'HOME': '/Users/somebody'});
+      Backend.runtimeDirectory = null;
+    });
+    tearDown(() {
+      desk = previous;
+      Backend.runtimeDirectory = runtime;
+      Machine.thisComputersVm = null;
+    });
+
+    // Harm: the VM a person added is gone without a word.
+    test('a VM added under the name of the entry of the Mac takes its place, and is kept', () async {
+      final store = MemorySettingsStore();
+      Machines list() {
+        final machines = Machines(
+          Settings(store),
+          reach: (_) => FakeBackend(const <Task>[]),
+          tunnels: FakeTunnels(),
+          lima: FakeLima().lima,
+          poreloIsInstalledHere: () => false,
+        );
+        addTearDown(machines.dispose);
+        return machines;
+      }
+
+      final machines = list();
+      await machines.load();
+      final standIn = machines.all.single;
+      expect((standIn.name, standIn.isLima), ('this computer', false));
+      final added = Machine.lima(name: standIn.name, vm: 'porelo', hostKey: FakeLima.key);
+      await machines.add(added);
+      expect([for (final each in machines.all) (each.name, each.vm)], [('this computer', 'porelo')]);
+      expect(machines.current, added);
+      expect(machines.watching(added), isNotNull);
+      final again = list();
+      await again.load();
+      expect([for (final each in again.all) (each.name, each.vm, each.isHere)], [('this computer', 'porelo', true)]);
     });
   });
 

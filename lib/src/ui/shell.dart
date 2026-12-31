@@ -1730,7 +1730,9 @@ class _ShellState extends State<Shell> {
     stillHere: () => mounted,
     checkWhenShown: _checkWhenShown,
     openMachine: widget.services.shell.openMachine,
-    say: (machine, words) => _say(words, on: machine),
+    // One that was not added has no page: what is watched under its name is another machine.
+    say: (machine, words) =>
+        widget.services.machines.all.contains(machine) ? _say(words, on: machine) : _sayEverywhere(words),
   );
 
   /// Has Porelo set up in the Lima VM of [machine], which is on the list already, and connects to it again.

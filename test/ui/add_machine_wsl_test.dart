@@ -20,12 +20,14 @@ void main() {
   final installed = <({String distribution, String login})>[];
   final asked = <({String name, String distribution})>[];
   OtherAccountAnswer? answer;
+  Map<String, Object?>? kept;
   late AddMachine adding;
   setUp(() {
     answered.clear();
     installed.clear();
     asked.clear();
     answer = null;
+    kept = null;
   });
 
   Future<void> tap(WidgetTester tester, String key) async {
@@ -62,6 +64,7 @@ void main() {
                   inTheVm: install.inTheVm,
                   desk: WindowsDesk(const {}),
                   left: left,
+                  keep: (answers) async => kept = answers,
                   askForTheOtherAccount: (_, {required name, required distribution}) async {
                     asked.add((name: name, distribution: distribution));
                     return answer;
@@ -131,6 +134,16 @@ void main() {
     expect(installed, isEmpty);
     final machine = answered.single!;
     expect((machine.name, machine.kind, machine.distribution), ('Porelo', 'wsl', 'Ubuntu-26.04'));
+  });
+
+  // Harm: the window offers to go on with a setup that is finished.
+  testWidgets('nothing is kept of the setup once the distribution is added', (tester) async {
+    await show(tester, {'Ubuntu-26.04': DistributionStandIn(porelo: true, daemon: true)});
+    await tap(tester, 'wizard-next');
+    expect(kept, isNotNull, reason: 'one that is left now is offered again');
+    await tap(tester, 'wizard-add');
+    expect(answered.single, isNotNull);
+    expect(kept, isNull);
   });
 
   // Harm: a stopped distribution is started by being looked at, or an unsupported one is set up.

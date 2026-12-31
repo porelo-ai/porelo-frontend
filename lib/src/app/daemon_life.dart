@@ -116,7 +116,7 @@ class DaemonLife {
 
   /// Adds the machine [ask] gives, once the person named one, starts watching it, and goes there while [stillHere] says the
   /// window is there. It is checked by [checkWhenShown] when it is the one shown. A machine this window cannot keep, since the saved list is of another
-  /// version, is said so on it by [say].
+  /// version, is said so on it by [say], and so is one the list turned away, with the reason.
   Future<void> addAMachine({
     required Future<Machine?> Function() ask,
     required bool Function() stillHere,
@@ -144,6 +144,16 @@ class DaemonLife {
               machine.kind == 'wsl' && each.kind == 'wsl' && each.distribution == machine.distribution,
         )
         .firstOrNull;
+    // The very same entry may be there already, as this computer's own once Porelo was set up on it.
+    if (!machines.all.contains(machine)) {
+      final where = machine.isLima ? machine.vm : machine.distribution;
+      say(
+        machine,
+        listed != null && listed.name != machine.name
+            ? '${machine.name} was not added: $where is on the list already, as ${listed.name}.'
+            : '${machine.name} was not added: a machine called ${machine.name} is on the list already.',
+      );
+    }
     if (listed == null) return;
     machines.select(listed);
     openMachine(listed);

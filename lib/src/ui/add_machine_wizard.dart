@@ -678,7 +678,7 @@ class _AddMachineWizardState extends State<AddMachineWizard> {
               _adding,
               why: why,
               next: () => _nextFrom(wsl, next),
-              onAdd: (machine) => Navigator.of(context).pop(machine),
+              onAdd: _add,
               onOtherAccount: () => unawaited(_useAnotherAccount(wsl, next)),
             )
           else if (vm == null)

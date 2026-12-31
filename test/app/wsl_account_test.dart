@@ -238,6 +238,26 @@ void main() {
       expect((added.isAlwaysListed, Machine.thisComputersAccount), (true, 'journey'));
     });
 
+    // Harm: the machine a person added is gone without a word.
+    test('a distribution added as the entry that stands for none takes its place, and is kept', () async {
+      windows.porelo = {'root': 'installed'};
+      final (:machines, :store) = listOf(const []);
+      await machines.load();
+      final standIn = machines.all.single;
+      expect(standIn.distribution, isEmpty);
+      final added = Machine(name: standIn.name, socketPath: '', kind: 'wsl', distribution: 'Ubuntu');
+      await machines.add(added);
+      expect(machines.all, [added]);
+      expect(machines.current, added);
+      expect(machines.watching(added), isNotNull);
+      final again = listOf([
+        for (final each in (await store.read())['machines']! as List) (each as Map).cast<String, Object?>(),
+      ]).machines;
+      await again.load();
+      expect(again.all, [added]);
+      expect(again.all.single.isHere, isTrue);
+    });
+
     // Harm: the account works until the window closes, and is gone at the next start without a word.
     test('is not added where the list cannot be saved', () async {
       windows
