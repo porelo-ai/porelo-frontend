@@ -797,6 +797,10 @@ enum BlockSlot {
 
   /// The head of the task's page.
   pageHeader,
+
+  /// The line above the task's terminal or log under *Work*, after its names and buttons: a link one line of buttons
+  /// high. Every block's stands beside the others, and breaks into a further line where the width runs out.
+  terminalBar,
 }
 
 /// What of a task a block reports itself, so that the window leaves its own row out.

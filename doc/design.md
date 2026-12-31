@@ -1114,6 +1114,11 @@ interfaces, plain types and stand-ins;
   wording for every page. `holdStarts` hands the window the starts a block holds back or had refused, which no machine
   knows; each has a row among the tasks (`lib/src/app/task_starts.dart`) until its machine lists a start or a task of
   the same key. `openSignIn` shows the window's sign-in of an agent over the page and closes once the agent is signed in.
+- **What a block says of a task** (`Block.decorate`, `lib/src/ui/block_task_elements.dart`) stands at the places
+  `BlockSlot` names: the task's row, its page, and the line above its terminal or log under *Work*. There an element is
+  one line of buttons high at most and one member of the line's own group, so several stand beside each other and break
+  as the names do; where no block has one, nothing is added. A word of a block draws that line anew and never the
+  terminal, and a fault stays in its element's place.
 - **Leaving and closing**: a block is asked whether its page may be left, and told whether the window closes or the
   person goes to another page, so its question speaks of closing or of leaving.
 - **Tasks** (`lib/src/app/block_task_reading.dart`): a block reads a machine's tasks and opens a task's page or

@@ -392,6 +392,9 @@ abstract final class Sizes {
   /// The tallest an element of a building block may stand on a task's row or page.
   static const blockLine = 160.0;
 
+  /// The tallest a building block's element in the line above a terminal may be: one line of buttons.
+  static const blockTerminalBar = 48.0;
+
   /// The widest a building block's element at the end of a task's row may be.
   static const blockTrailing = 160.0;
 

@@ -444,4 +444,92 @@ void main() {
     expect(find.text('tab rowTrailing'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  group('the line above a terminal', () {
+    const inATerminal = 'porelo-billing-shell';
+    BlockTask shell({String? machine}) =>
+        BlockTask(machine: machine ?? World.machines.current.name, project: 'billing', name: inATerminal);
+    Finder inTheLine(String words) =>
+        find.descendant(of: find.byKey(const Key('running-bar')), matching: find.text(words));
+    Map<BlockSlot, WidgetBuilder> link(String words, [VoidCallback? press]) => {
+      BlockSlot.terminalBar: (_) => TextButton(onPressed: press ?? () {}, child: Text(words)),
+    };
+    Future<void> choose(WidgetTester tester, String work, [String? machine]) async {
+      final tab = find.byKey(ValueKey<String>('running-tab ${machine ?? World.machines.current.name}/$work'));
+      await tester.ensureVisible(tab);
+      await tester.tap(tab);
+      await World.settle(tester);
+    }
+
+    Future<void> toRunning(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('work-view-running')));
+      await World.settle(tester);
+    }
+
+    // Harm: the person lands in the wrong analysis and answers there.
+    testWidgets('carries the link of its own machine\'s task alone', (tester) async {
+      await start(tester);
+      await addElsewhere(tester);
+      final pressed = <String>[];
+      block.decorations[shell()] = link('Here', () => pressed.add('here'));
+      block.decorations[shell(machine: 'elsewhere')] = link('There', () => pressed.add('there'));
+      block.say();
+      await toRunning(tester);
+      await choose(tester, inATerminal);
+      expect(inTheLine('Here'), findsOneWidget);
+      expect(find.text('There'), findsNothing);
+      await tester.tap(inTheLine('Here'));
+      await choose(tester, inATerminal, 'elsewhere');
+      expect(inTheLine('There'), findsOneWidget);
+      expect(find.text('Here'), findsNothing);
+      await tester.tap(inTheLine('There'));
+      expect(pressed, ['here', 'there']);
+    });
+
+    // Harm: a link that leads to another task's page, or a terminal closed for a word of a block.
+    testWidgets('follows its block and the tab, and the terminal stays open', (tester) async {
+      await start(tester);
+      await toRunning(tester);
+      await choose(tester, inATerminal);
+      final session = World.sessions.current;
+      final opened = World.terminals.length;
+      expect(session, isNotNull);
+      block.decorations[shell()] = link('First');
+      block.decorations[task(name)] = link('Of the log');
+      block.say();
+      await World.settle(tester);
+      expect(inTheLine('First'), findsOneWidget);
+      block.decorations[shell()] = link('Second');
+      block.say();
+      await World.settle(tester);
+      expect(find.text('First'), findsNothing);
+      expect(inTheLine('Second'), findsOneWidget);
+      block.decorations.remove(shell());
+      block.say();
+      await World.settle(tester);
+      expect(find.text('Second'), findsNothing);
+      expect(World.sessions.current, same(session));
+      expect(World.terminals.length, opened);
+      await choose(tester, name);
+      expect(inTheLine('Of the log'), findsOneWidget);
+      await choose(tester, inATerminal);
+      expect(find.text('Of the log'), findsNothing);
+    });
+
+    // Harm: one block's fault takes the terminal, or another block's link, from the person.
+    testWidgets('keeps the terminal and the other links where a block throws, at 390 wide', (tester) async {
+      await start(tester, width: 390);
+      block.decorations[shell()] = {BlockSlot.terminalBar: (_) => throw StateError('broken link')};
+      other.decorations[shell()] = link('Beside');
+      block.say();
+      other.say();
+      await toRunning(tester);
+      await choose(tester, inATerminal);
+      expect(tester.takeException(), isNull);
+      expect(inTheLine('Beside'), findsOneWidget);
+      expect(tester.getRect(inTheLine('Beside')).right, lessThanOrEqualTo(390));
+      expect(World.sessions.current, isNotNull);
+      expect(World.blockLog.join(), contains('broken link'));
+    });
+  });
 }

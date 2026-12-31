@@ -24,6 +24,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A building block can put a link into the line above a task's terminal or log under *Work*, after its names and buttons.
 - A start from the *Planning* board that is refused says in plain words what is wrong and what puts it right. Where an agent must sign in first, the button for it stands beside the words.
 - *Tasks* and *Work* show every start from its first second, whoever began it: the step it is at, how many of the repositories are there, a bar of how much is done, about how long it still takes, and *Stop*. One that waits says for what, and one that failed or was refused says why, with *Sign in* or *Unlock the vault* where that puts it right.
 - No terminal opens by itself after a start any more. Work that came up is *Ready* in the list until you open it, and every running task you work in by hand has *Open the terminal* on its row.

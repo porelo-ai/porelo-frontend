@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:porelo_block/porelo_block.dart' show BlockSlot;
 import 'package:porelo_frontend/client.dart';
 
 import '../app/attention.dart';
@@ -353,7 +354,11 @@ class _RunningViewState extends State<RunningView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           _tabStrip(context, tabs, tile),
-          _bar(context, tile),
+          // Heard here alone, so a word of a block leaves the terminal below as it is.
+          ListenableBuilder(
+            listenable: Listenable.merge([widget.blockTasks]),
+            builder: (context, _) => _bar(context, tile),
+          ),
           ColoredBox(
             key: const Key('running-protection'),
             color: TerminalLook.consoleOf(context).background,
@@ -472,6 +477,7 @@ class _RunningViewState extends State<RunningView> {
                 child: const Text('Image settings'),
               ),
             if (widget.viewOf?.call(tile) case final view?) _viewButton(tile, view),
+            ...blockTaskElements(widget.blockTasks, BlockTasks.named(tile.machine, task), BlockSlot.terminalBar),
           ],
           <Widget>[
             if (terminal) Text('Ctrl+PgUp / PgDn: next agent', style: small),

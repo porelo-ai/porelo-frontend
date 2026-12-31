@@ -11,7 +11,9 @@ List<Widget> blockTaskElements(BlockTasks? tasks, BlockTask? task, BlockSlot slo
     for (final (block, builder) in tasks.at(slot, task))
       ConstrainedBox(
         key: ValueKey(('block element', block.id, slot, task)),
-        constraints: const BoxConstraints(maxHeight: Sizes.blockLine),
+        constraints: BoxConstraints(
+          maxHeight: slot == BlockSlot.terminalBar ? Sizes.blockTerminalBar : Sizes.blockLine,
+        ),
         child: BlockElement(blocks: tasks.blocks, block: block, what: '${slot.name} of ${task.name}', builder: builder),
       ),
 ];
