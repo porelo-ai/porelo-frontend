@@ -60,8 +60,8 @@ void main() {
     expect(left, isEmpty);
   });
 
-  // Harm: the sign-in the machine holds already cannot be taken over, so the person signs in a second time.
-  testWidgets('a sign-in the machine holds is taken over', (tester) async {
+  // Harm: the API key the machine holds already cannot be taken over, so the person signs in a second time.
+  testWidgets('an API key the machine holds is taken over', (tester) async {
     final agent = agentOf();
     says(agent, 'NOT_SIGNED_IN');
     backend.signInRefusedAs = 'ALREADY_SIGNED_IN';
@@ -70,7 +70,7 @@ void main() {
     await show(tester, it);
     await tester.tap(find.byKey(const Key('sign-in-button block')));
     await tester.pump();
-    expect(find.text('Use the sign-in found on the machine'), findsOneWidget);
+    expect(find.text('Use the API key found on the machine'), findsOneWidget);
     it.dispose();
   });
 

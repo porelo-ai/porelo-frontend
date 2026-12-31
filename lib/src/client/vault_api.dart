@@ -220,20 +220,21 @@ class VaultApi {
     ),
   );
 
-  /// Imports a credential an agent already holds on the machine.
+  /// Imports the API key an agent already holds on the machine, for [provider] and stored under it.
   ///
   /// **No secret crosses this socket doing it**: the daemon reads the agent's own config file on
   /// its own disk, and only a name comes back. [agent] omitted means *the only one installed* —
-  /// which is not the same as an empty string, and an empty string matches nothing.
-  Future<Imported> importCredential({String? agent, String? configDirectory}) async => Imported.from(
+  /// which is not the same as an empty string, and an empty string matches nothing. [provider] omitted means the one
+  /// the agent answers, so an agent with keys for several has one alone taken over.
+  Future<Imported> importCredential({String? agent, String? provider, String? configDirectory}) async => Imported.from(
     await _session.call(
-      (transport) =>
-          contract.VaultClient(transport)
-              .importCredential(contract.ImportCredentialRequest(agent: agent, configDirectory: configDirectory)),
+      (transport) => contract.VaultClient(transport).importCredential(
+        contract.ImportCredentialRequest(agent: agent, provider: provider, configDirectory: configDirectory),
+      ),
     ),
   );
 
-  /// The sign-ins this machine's installed agents hold, by name only. Not cheap: each agent is asked per provider.
+  /// The API keys this machine's installed agents hold, by name only. Not cheap: each agent is asked per provider.
   Future<List<ImportableCredential>> importableCredentials() async {
     final said = await _session.call(
       (transport) =>

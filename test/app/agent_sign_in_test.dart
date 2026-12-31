@@ -205,6 +205,31 @@ void main() {
       expect(machine.signInStarts.last.force, isTrue);
     });
 
+    // Harm: the person is stuck: the key found cannot be taken over, and *Sign in* stays held back because of it.
+    test('a found key that is a subscription sign-in by now is not taken over, and Sign in is offered again', () async {
+      final machine = FakeBackend(const <Task>[])
+        ..signsIn = true
+        ..signInRefusedAs = 'ALREADY_SIGNED_IN';
+      final signingIn = SigningIn();
+      addTearDown(signingIn.dispose);
+      signingIn.take(machine, const AgentSignIn(agent: 'an-agent', state: 'NOT_SIGNED_IN'));
+      await signingIn.signIn();
+      machine.theSignInsItsAgentsHold = const <ImportableCredential>[
+        ImportableCredential(agent: 'an-agent', provider: 'other-provider', kind: 'oauth'),
+      ];
+
+      await signingIn.importTheSignIn();
+
+      expect(signingIn.words, isNot(contains('SIGN_IN_INSTEAD')));
+      expect(signingIn.words, contains('Sign in for Porelo instead.'));
+      expect(signingIn.words, contains('porelo vault login an-agent'), reason: 'the way the machine names');
+      expect(machine.kindOf('an-agent'), isNull);
+      expect(signingIn.whySignInCannot, isNull);
+      await signingIn.signIn();
+      expect(signingIn.container, 'porelo-login-an-agent');
+      expect(machine.signInStarts.last.force, isNull);
+    });
+
     test('a machine reached from elsewhere is told so at every sign-in start', () async {
       // Harm: the machine starts a sign-in whose reply comes back to itself, which no browser elsewhere reaches.
       final machine = FakeBackend(const <Task>[])..signsIn = true;

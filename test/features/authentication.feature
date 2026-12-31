@@ -46,16 +46,18 @@ Feature: Which providers a machine is authenticated against
     # Linux only: Windows runs no Porelo of its own, so the machine here is not this computer, and the button names it.
     @linux
     Scenario: what an agent already holds there is imported without a secret crossing
+        Given the agent {'an-agent'} holds an api key for {'a-provider'}
         When I show what this machine can authenticate against
         And I open the provider {'A Provider'}
-        Then the import button says {'already has on this computer'}
+        Then the import button says {'has on this computer'}
         When I import what the agent already has
-        Then the provider {'a-provider'} says {'Stored as an-agent: 51 characters'}
+        Then the provider {'a-provider'} says {'Stored as a-provider: 51 characters'}
         And no secret crossed the socket
 
-    # Ordinary, not a fault: the agent is installed and nobody has logged in with it there yet.
+    # Ordinary, not a fault: the key the agent held is gone since the page was read.
     Scenario: nothing to import is a sentence with a next step, never a failure
-        Given importing will find nothing
+        Given the agent {'an-agent'} holds an api key for {'a-provider'}
+        And importing will find nothing
         When I show what this machine can authenticate against
         And I open the provider {'A Provider'}
         And I import what the agent already has
@@ -64,7 +66,8 @@ Feature: Which providers a machine is authenticated against
 
     # Harm: a refused import is said nowhere, or hides the providers that were read.
     Scenario: a refused import is said at its button, and the providers stay read
-        Given importing will be refused
+        Given the agent {'an-agent'} holds an api key for {'a-provider'}
+        And importing will be refused
         When I show what this machine can authenticate against
         And I open the provider {'A Provider'}
         And I import what the agent already has
@@ -72,7 +75,8 @@ Feature: Which providers a machine is authenticated against
         And it does not say {'providers not read'}
 
     Scenario: a shut store is not drawn as a missing credential
-        Given importing will find the store shut
+        Given the agent {'an-agent'} holds an api key for {'a-provider'}
+        And importing will find the store shut
         When I show what this machine can authenticate against
         And I open the provider {'A Provider'}
         And I import what the agent already has

@@ -221,14 +221,16 @@ class ShellBlockFrame implements BlockFrame {
       throw BlockRefusal('NotWatchedYet', '${machine.name} is not answering yet: it is being opened.');
     }
     if (!mounted()) return false;
-    final signingIn = signInOn(SigningIn(), machine);
-    try {
-      return await showSignInDialog(context(), signingIn, backend, agent: agent, label: label ?? '');
-    } finally {
-      final goesOn = signingIn.leave();
-      signingIn.dispose();
-      if (goesOn != null && mounted()) sayOn(goesOn, on: machine);
-    }
+    return signInOver(
+      context(),
+      signInOn(SigningIn(), machine),
+      backend,
+      agent: agent,
+      label: label ?? '',
+      left: (words) {
+        if (mounted()) sayOn(words, on: machine);
+      },
+    );
   }
 
   @override

@@ -15,6 +15,13 @@ const _provider = Provider(
   storeCommand: '',
 );
 
+/// What a machine said whose agent holds an API key for the provider.
+Authentication _read() => Authentication()
+  ..answer = const Providers(providers: <Provider>[_provider], readable: true)
+  ..held = const <ImportableCredential>[
+    ImportableCredential(agent: 'an-agent', provider: 'anthropic', kind: 'api-key'),
+  ];
+
 Future<void> _show(
   WidgetTester tester,
   Authentication model,
@@ -25,7 +32,13 @@ Future<void> _show(
     MaterialApp(
       home: Scaffold(
         body: SingleChildScrollView(
-          child: AuthenticationView(authentication: model, onImport: (_) {}, reads: reads, onCarry: onCarry),
+          child: AuthenticationView(
+            authentication: model,
+            onImport: (_, _) {},
+            onSignIn: (_) {},
+            reads: reads,
+            onCarry: onCarry,
+          ),
         ),
       ),
     ),
@@ -39,12 +52,12 @@ Future<void> _show(
 void main() {
   // Harm: the button says "there" and a person takes it for this computer, or the host's words stand on a WSL page.
   for (final (reads, words) in <(ImportReads, String)>[
-    (ImportReads.host, 'Import what the agent already has on the host'),
-    (ImportReads.wsl, 'Import what the agent already has in WSL'),
-    (ImportReads.thisComputer, 'Import what the agent already has on this computer'),
+    (ImportReads.host, 'Import the API key an-agent has on the host'),
+    (ImportReads.wsl, 'Import the API key an-agent has in WSL'),
+    (ImportReads.thisComputer, 'Import the API key an-agent has on this computer'),
   ]) {
     testWidgets('the import button says where it reads: ${reads.name}', (tester) async {
-      final model = Authentication()..answer = const Providers(providers: <Provider>[_provider], readable: true);
+      final model = _read();
       await _show(tester, model, reads);
       expect(find.text(words), findsOneWidget);
     });
@@ -54,14 +67,14 @@ void main() {
   // offers carrying to itself.
   testWidgets("a host's provider row offers importing from this computer", (tester) async {
     final carried = <String>[];
-    final model = Authentication()..answer = const Providers(providers: <Provider>[_provider], readable: true);
+    final model = _read();
     await _show(tester, model, ImportReads.host, onCarry: (provider) => carried.add(provider.name));
     await tester.tap(find.text('Import from this computer…'));
     expect(carried, <String>['anthropic']);
 
     await tester.pumpWidget(const SizedBox());
     await _show(tester, model, ImportReads.thisComputer);
-    expect(find.text('Import what the agent already has on this computer'), findsOneWidget, reason: 'the row is open');
+    expect(find.text('Import the API key an-agent has on this computer'), findsOneWidget, reason: 'the row is open');
     expect(find.text('Import from this computer…'), findsNothing);
   });
 }

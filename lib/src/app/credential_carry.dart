@@ -1,15 +1,19 @@
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
+import 'held_credentials.dart';
 
 /// Something on this computer that a credential can be carried from to a host.
 ///
 /// Never holds the value: only what a person needs to tell one from another.
 sealed class CarrySource {
-  const CarrySource({this.whyNot});
+  const CarrySource({this.whyNot, this.instead = const <HostSignIn>[]});
 
   /// Why this one cannot be carried, null when it can. Shown beside it, greyed.
   final String? whyNot;
+
+  /// Who can sign in on the host instead, should it turn out to be a subscription sign-in.
+  final List<HostSignIn> instead;
 
   /// What it is, in a few words.
   String get label;
@@ -21,10 +25,31 @@ sealed class CarrySource {
   String get id;
 }
 
+/// An agent of this computer that can sign in on the host itself, where its subscription sign-in here cannot go.
+class HostSignIn {
+  /// Constructor taking the agent and whether the host has it.
+  const HostSignIn({required this.agent, required this.agentLabel, required this.installed});
+
+  /// The agent's name, as porelo knows it.
+  final String agent;
+
+  /// Its name for a person.
+  final String agentLabel;
+
+  /// Whether the host has it installed; null where the host's agents were not read.
+  final bool? installed;
+}
+
 /// An entry of this computer's porelo vault.
 class VaultEntrySource extends CarrySource {
   /// Constructor taking the entry's name and type.
-  const VaultEntrySource({required this.name, required this.type, required this.characters, super.whyNot});
+  const VaultEntrySource({
+    required this.name,
+    required this.type,
+    required this.characters,
+    super.whyNot,
+    super.instead,
+  });
 
   /// Its name in the vault, which is also what it goes under on the host.
   final String name;
@@ -45,17 +70,10 @@ class VaultEntrySource extends CarrySource {
   String get id => 'vault $name';
 }
 
-/// A local agent's own sign-in, read from its files as the local import reads them.
-class AgentSignInSource extends CarrySource {
-  /// Constructor taking the agent and what is known of its sign-in.
-  const AgentSignInSource({
-    required this.agent,
-    required this.agentLabel,
-    this.kind = '',
-    this.account = '',
-    this.age = '',
-    super.whyNot,
-  });
+/// The API key a local agent holds, read from its files as the local import reads them.
+class AgentKeySource extends CarrySource {
+  /// Constructor taking the agent.
+  const AgentKeySource({required this.agent, required this.agentLabel, super.instead});
 
   /// The agent's name, as porelo knows it.
   final String agent;
@@ -63,34 +81,49 @@ class AgentSignInSource extends CarrySource {
   /// Its name for a person.
   final String agentLabel;
 
-  /// Its kind, as porelo lists it; empty when not known.
-  final String kind;
-
-  /// The account it is signed in as, empty when not known.
-  final String account;
-
-  /// How old it is or when it expires, empty when not known.
-  final String age;
+  @override
+  String get label => "$agentLabel's API key";
 
   @override
-  String get label => "$agentLabel's own sign-in";
-
-  @override
-  String get facts => <String>[
-    'agent sign-in',
-    if (kind.isNotEmpty) kind,
-    if (account.isNotEmpty) account,
-    if (age.isNotEmpty) age,
-  ].join(' · ');
+  String get facts => 'from its own files';
 
   @override
   String get id => 'agent $agent';
 }
 
+/// What this computer offers for a host's provider, and what of it stays here.
+class CarryOffers {
+  /// Constructor taking every field.
+  const CarryOffers({
+    this.sources = const <CarrySource>[],
+    this.agentKeysRead = true,
+    this.staying = const <String>[],
+    this.signIns = const <HostSignIn>[],
+  });
+
+  /// What can go, and what cannot with its reason.
+  final List<CarrySource> sources;
+
+  /// Whether the list of the API keys the local agents hold was read: unread is never the same as none.
+  final bool agentKeysRead;
+
+  /// The local agents signed in with a subscription, by what to call them: that sign-in stays here.
+  final List<String> staying;
+
+  /// Who can sign in on the host in place of a subscription sign-in that stays here.
+  final List<HostSignIn> signIns;
+}
+
 /// What carrying did, in words for a person.
 class CarryOutcome {
   /// Constructor taking every field.
-  const CarryOutcome({required this.stored, required this.exists, required this.words, this.name = ''});
+  const CarryOutcome({
+    required this.stored,
+    required this.exists,
+    required this.words,
+    this.name = '',
+    this.signInInstead = false,
+  });
 
   /// Whether the host now holds it.
   final bool stored;
@@ -103,26 +136,49 @@ class CarryOutcome {
 
   /// The vault key it went, or would go, under on the host.
   final String name;
+
+  /// Whether nothing went because it is a subscription sign-in: the person signs in on the host instead.
+  final bool signInInstead;
 }
 
-/// Which of this computer's vault entries and local agents' sign-ins can go to a host for [provider].
+/// What of this computer's vault and local agents can go to the host [hostName] for [provider]: **API keys alone**. A
+/// copied subscription sign-in could not be renewed, so it stays here, and an agent signs in on the host instead.
 ///
-/// Vault entries of the provider's own name or type are offered; others are not this provider's. An agent is offered
-/// for each sign-in porelo lists the installed agents holding for it ([importable], from `ImportableCredentials`).
-/// From a Porelo without that list, an agent is offered when it reaches the provider's upstream or was found signed in
-/// to it, greyed when it found itself signed out or signed in elsewhere, and where it cannot say, carrying finds out.
-List<CarrySource> sourcesFor(
+/// Vault entries of the provider's own name or type are listed; others are not this provider's. An agent is offered
+/// where porelo lists it holding an API key for the provider ([held], from `ImportableCredentials`); where that list
+/// was not read, null, nothing is said of any agent. [hostAgents] are the agents installed on the host, null where they
+/// were not read.
+CarryOffers offersFor(
   Provider provider, {
+  required String hostName,
   required VaultState? vault,
   required List<Agent> agents,
-  List<ImportableCredential>? importable,
+  required List<ImportableCredential>? held,
+  required List<Agent>? hostAgents,
 }) {
   final vaultShut = vault == null
       ? "This computer's vault could not be read."
       : vault.readable
       ? null
       : "This computer's vault is shut; open it here to carry from it.";
-  return <CarrySource>[
+  final subscribers = held == null
+      ? const <Agent>[]
+      : agents.where((each) => holdsASubscription(each, provider.name, held)).toList();
+  // An agent without a sign-in of its own cannot sign in on the host either.
+  List<HostSignIn> signInsOf(Iterable<Agent> of) => <HostSignIn>[
+    for (final agent in of)
+      if (agent.canLogIn)
+        HostSignIn(
+          agent: agent.name,
+          agentLabel: labelOf(agent.name, agents),
+          installed: hostAgents?.any((each) => each.name == agent.name),
+        ),
+  ];
+  // Whose sign-in the vault's is, as far as an agent here is signed in by it.
+  final byTheVault = signInsOf(
+    agents.where((each) => each.signedInThroughTheVault && each.foundProvider == provider.name),
+  );
+  final entries = <VaultEntrySource>[
     // A shut or unread vault lists nothing, which is not the same as holding nothing: its place stays, greyed.
     if (vaultShut != null)
       VaultEntrySource(name: provider.credentialName, type: provider.credentialType, characters: 0, whyNot: vaultShut)
@@ -130,48 +186,51 @@ List<CarrySource> sourcesFor(
       for (final entry in vault!.credentials)
         if (entry.name == provider.credentialName ||
             (provider.credentialType.isNotEmpty && entry.type == provider.credentialType))
-          VaultEntrySource(name: entry.name, type: entry.type, characters: entry.characters, whyNot: vaultShut),
-    // What porelo lists the agents holding is the answer; what each agent found of itself is only the older guess.
-    if (importable != null)
-      // One row per agent: a seal names the agent and the provider only, so two kinds of one agent are one source.
-      for (final MapEntry(key: agent, value: kinds) in _kindsByAgent(importable, provider.name).entries)
-        AgentSignInSource(agent: agent, agentLabel: _labelOf(agent, agents), kind: kinds.join(', '))
-    else
-      for (final agent in agents)
-        if (agent.allowedDomains.contains(provider.upstream) || agent.foundProvider == provider.name)
-          AgentSignInSource(
-            agent: agent.name,
-            agentLabel: agent.label.isEmpty ? agent.name : agent.label,
-            whyNot: _agentWhyNot(agent, provider),
+          VaultEntrySource(
+            name: entry.name,
+            type: entry.type,
+            characters: entry.characters,
+            whyNot: _whyItStays(entry.type, hostName),
+            instead: entry.name == provider.credentialName ? byTheVault : const <HostSignIn>[],
           ),
   ];
+  return CarryOffers(
+    agentKeysRead: held != null,
+    sources: <CarrySource>[
+      ...entries,
+      // One row per agent: a seal names the agent and the provider only.
+      for (final agent in <String>{for (final each in held ?? const <ImportableCredential>[]) each.agent})
+        if (holdsAnApiKey(agent, provider.name, held!))
+          AgentKeySource(
+            agent: agent,
+            agentLabel: labelOf(agent, agents),
+            instead: signInsOf(agents.where((each) => each.name == agent)),
+          ),
+    ],
+    staying: <String>[for (final agent in subscribers) labelOf(agent.name, agents)],
+    signIns: signInsOnce(<HostSignIn>[
+      ...signInsOf(subscribers),
+      for (final entry in entries)
+        if (_isASubscription(entry.type)) ...entry.instead,
+    ]),
+  );
 }
 
-Map<String, List<String>> _kindsByAgent(List<ImportableCredential> rows, String provider) {
-  final kinds = <String, List<String>>{};
-  for (final row in rows) {
-    if (row.provider != provider) continue;
-    final held = kinds.putIfAbsent(row.agent, () => <String>[]);
-    if (row.kind.isNotEmpty && !held.contains(row.kind)) held.add(row.kind);
-  }
-  return kinds;
-}
+/// [signIns] with each agent once, the first of it kept.
+List<HostSignIn> signInsOnce(List<HostSignIn> signIns) =>
+    <String, HostSignIn>{for (final each in signIns.reversed) each.agent: each}.values.toList().reversed.toList();
 
-String _labelOf(String agent, List<Agent> agents) {
-  final known = agents.where((each) => each.name == agent).firstOrNull;
-  return known == null || known.label.isEmpty ? agent : known.label;
-}
+/// The kinds a provider's subscription sign-in is kept as: one that is renewed, and one that is not.
+bool _isASubscription(String type) => type == 'oauth' || type == 'access-token';
 
-/// Why [agent]'s own sign-in cannot go for [provider], as far as what it found of itself says; null when it can, or
-/// when it cannot say, which never reads as signed out.
-String? _agentWhyNot(Agent agent, Provider provider) {
-  final name = agent.label.isEmpty ? agent.name : agent.label;
-  if (agent.found == 'NOT_SIGNED_IN') return '$name is not signed in on this computer. Sign in with it here first.';
-  if (agent.foundProvider.isNotEmpty && agent.foundProvider != provider.name) {
-    return '$name is signed in to ${agent.foundProvider}, not ${provider.label}.';
-  }
-  return null;
-}
+/// Why a vault entry of [type] stays on this computer, or null where it is an API key.
+String? _whyItStays(String type, String hostName) => switch (type) {
+  'api-key' => null,
+  '' => 'Only an API key can go to a host, and the vault does not say what this is.',
+  _ when _isASubscription(type) =>
+    'A subscription sign-in stays on this computer, since a copy could not be renewed. Sign in on $hostName instead.',
+  _ => 'Only an API key can go to a host; this is kept as $type.',
+};
 
 /// Carries [source] from [here], this computer, to [host], porelo to porelo.
 ///
@@ -198,9 +257,17 @@ Future<CarryOutcome> carry({
   }
   final sealed = switch (source) {
     VaultEntrySource(:final name) => await here.sealCredential(key: receiver.key, name: name),
-    AgentSignInSource(:final agent) => await here.sealCredential(key: receiver.key, agent: agent, provider: provider),
+    AgentKeySource(:final agent) => await here.sealCredential(key: receiver.key, agent: agent, provider: provider),
   };
-  if (!sealed.isSealed) return CarryOutcome(stored: false, exists: false, words: _sealWords(sealed), name: sealed.name);
+  if (!sealed.isSealed) {
+    return CarryOutcome(
+      stored: false,
+      exists: false,
+      words: _sealWords(sealed),
+      name: sealed.name,
+      signInInstead: sealed.signInInstead,
+    );
+  }
   final received = await host.receiveCredential(
     sealed: sealed.sealed,
     name: sealed.name,
@@ -217,15 +284,16 @@ Future<CarryOutcome> carry({
 
 String _sealWords(SealedCredential said) {
   final words = switch (said.outcome) {
+    'SIGN_IN_INSTEAD' => '$subscriptionNotTaken Sign in on the host instead.',
     'NO_SUCH_ENTRY' => "This computer's vault no longer holds that entry.",
     'VAULT_LOCKED' => "This computer's vault is shut, so nothing could be taken from it. Open it here first.",
     'TOO_LARGE' => 'That entry is too large to carry to a host.',
     'BAD_KEY' => "The host's key could not be used. Try again.",
     'NO_SUCH_AGENT' => 'That agent is not installed on this computer.',
-    'NO_CONFIG_DIRECTORY' => 'That agent keeps its sign-in somewhere this computer could not find.',
+    'NO_CONFIG_DIRECTORY' => 'That agent keeps its API key somewhere this computer could not find.',
     'NOTHING_TO_IMPORT' =>
-      'That agent is not signed in on this computer, so there is nothing to carry. Sign in with it here first.',
-    'WRONG_PROVIDER' => "That agent's sign-in is for another provider.",
+      'That agent holds no API key on this computer, so there is nothing to carry. Sign in on the host instead.',
+    'WRONG_PROVIDER' => "That agent's API key is for another provider.",
     'FAILED' => 'It could not be taken from this computer.',
     _ => '${said.outcome}.',
   };

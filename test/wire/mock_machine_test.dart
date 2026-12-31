@@ -300,7 +300,8 @@ void main() {
     expect((await vault.importCredential(const ImportCredentialRequest())).outcome, 'IMPORTED');
     expect((await vault.importableCredentials(const ImportableCredentialsRequest())).rows, hasLength(1));
     expect((await vault.credentialReceiver(const CredentialReceiverRequest())).outcome, 'READY');
-    expect((await vault.sealCredential(const SealCredentialRequest(key: '', name: 'a'))).name, 'a');
+    expect((await vault.sealCredential(const SealCredentialRequest(key: '', name: 'a-provider'))).outcome, 'SEALED');
+    expect((await vault.sealCredential(const SealCredentialRequest(key: '', name: 'a'))).outcome, 'NO_SUCH_ENTRY');
 
     const holder = CredentialHolder(kind: 'PROJECT');
     final declared = await vault.credentialDeclare(

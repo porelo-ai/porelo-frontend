@@ -625,6 +625,14 @@ asked first who the account is; one that is neither root nor in a group that may
 - Both groups are folded each time the page opens. A folded head says how many need the person: agents that are unusable,
   providers that are not authenticated. A filter opens the groups it hits and leaves them as they stood once it is
   cleared; what leads to an agent or a provider opens its group (`GroupOpener`), also where the machine answers later.
+- A provider's row names each agent of the machine that holds an API key for it: *Import the API key … has on the host*.
+  For an agent signed in with a subscription *Sign in to …* stands in its place and opens the sign-in dialog on that
+  machine. An agent without a sign-in of its own gets no button, and neither stands where no agent holds anything or
+  the machine has not said.
+- *Import from this computer…* lets a person pick API keys alone, from this computer's vault and from the local agents.
+  A subscription sign-in in the vault is gray with its reason; for an agent signed in here with one the dialog says that
+  it stays on this computer. *Sign in to … on …* closes the dialog and opens the sign-in dialog on the host, where the
+  host has that agent. A list of the agents' keys that was not read is said as that.
 
 ### Storing a host forge token
 

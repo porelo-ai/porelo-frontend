@@ -186,8 +186,8 @@ Feature: Signing the agent in before work starts on its machine
         Then the machine was told the person reaches it from another one
         And the terminal of the sign-in runs over ssh on {'alice@vm'}
 
-    # A sign-in the machine already holds is imported first; one of its own is the second decision.
-    Scenario: a machine that holds a sign-in already offers its import, and forces nothing by itself
+    # An API key the machine already holds is imported first; a sign-in of its own is the second decision.
+    Scenario: a machine that holds an API key already offers its import, and forces nothing by itself
         Given the machine says {'an-agent'} is {'NOT_SIGNED_IN'}
         And the machine refuses the sign-in as {'ALREADY_SIGNED_IN'}
         When I start work in this project
@@ -197,19 +197,19 @@ Feature: Signing the agent in before work starts on its machine
         Then the machine was asked to start {1} sign-ins
         And no sign-in was forced
         And starting is not offered yet
-        When I press {'Use the sign-in found on the machine'}
+        When I press {'Use the API key found on the machine'}
         Then starting is offered
         And no sign-in was forced
         And nothing was started
 
-    Scenario: a sign-in anyway is the second press after the machine said it holds one
+    Scenario: a sign-in anyway is the second press after the machine said it holds an API key
         Given the machine says {'an-agent'} is {'NOT_SIGNED_IN'}
         And the machine refuses the sign-in as {'ALREADY_SIGNED_IN'}
         When I start work in this project
         And I call it {'schema-work'}
         And I choose the agent {'An Agent'}
         And I press {'Sign in'}
-        And I press {'Sign in anyway, beside the sign-in found'}
+        And I press {'Sign in anyway, beside the API key found'}
         Then the last sign-in was forced
         And the terminal of {'porelo-login-an-agent'} is open over the form
         And starting is not offered yet

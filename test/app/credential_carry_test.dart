@@ -23,9 +23,6 @@ class _End implements CarriesCredentials {
   String receiverOutcome = 'READY';
 
   @override
-  Future<List<ImportableCredential>> importableCredentials() async => const <ImportableCredential>[];
-
-  @override
   Future<CredentialReceiver> credentialReceiver() async {
     receivers++;
     calls.add('$name receiver');
@@ -67,6 +64,34 @@ const _provider = Provider(
   storeCommand: '',
 );
 
+VaultState _vault(List<Credential> credentials) => VaultState(
+  vault: 'vault',
+  exists: true,
+  readable: true,
+  credentials: credentials,
+  records: const <CredentialRecord>[],
+);
+
+/// An installed agent, signed in to [signedInTo] by its own files where that is given.
+Agent _agent(String name, {String label = '', String signedInTo = '', bool canLogIn = true}) => Agent(
+  name: name,
+  label: label,
+  binary: name,
+  version: '',
+  from: '',
+  allowedDomains: const <String>['api.anthropic.com'],
+  canLogIn: canLogIn,
+  found: signedInTo.isEmpty ? 'NOT_SIGNED_IN' : 'SIGNED_IN',
+  foundProvider: signedInTo,
+);
+
+CarryOffers _offers({
+  required VaultState? vault,
+  List<Agent> agents = const <Agent>[],
+  List<ImportableCredential>? held = const <ImportableCredential>[],
+  List<Agent>? hostAgents = const <Agent>[],
+}) => offersFor(_provider, hostName: 'host-1', vault: vault, agents: agents, held: held, hostAgents: hostAgents);
+
 void main() {
   late List<String> calls;
   late _End here;
@@ -94,12 +119,12 @@ void main() {
     expect(said.words, 'Carried: the host holds it as anthropic.');
   });
 
-  // Harm: an agent's sign-in is asked for by a vault name, or without the provider it is for.
-  test("an agent's own sign-in is sealed by agent and provider", () async {
+  // Harm: an agent's key is asked for by a vault name, or without the provider it is for.
+  test("an agent's own API key is sealed by agent and provider", () async {
     await carry(
       here: here,
       host: host,
-      source: const AgentSignInSource(agent: 'claude', agentLabel: 'Claude Code'),
+      source: const AgentKeySource(agent: 'claude', agentLabel: 'Claude Code'),
       provider: 'anthropic',
     );
     expect(calls[1], 'here seal to key1 name=null agent=claude provider=anthropic');
@@ -111,12 +136,12 @@ void main() {
     final said = await carry(
       here: here,
       host: host,
-      source: const AgentSignInSource(agent: 'claude', agentLabel: 'Claude Code'),
+      source: const AgentKeySource(agent: 'claude', agentLabel: 'Claude Code'),
       provider: 'anthropic',
     );
     expect(calls.where((c) => c.startsWith('host receive ')), isEmpty);
     expect(said.stored, isFalse);
-    expect(said.words, contains('Sign in with it here first'));
+    expect(said.words, contains('Sign in on the host instead'));
   });
 
   // Harm: replacing reuses the host's spent one-use key, so the replace can never work.
@@ -148,54 +173,55 @@ void main() {
     expect('${here.seals}', isNot(contains(_cipher)));
   });
 
-  // Harm: another provider's entries are offered, or a shut vault's entries look carriable.
-  test("the sources are this provider's vault entries and the agents that reach it", () {
-    const vault = VaultState(
-      vault: 'vault',
-      exists: true,
-      readable: true,
-      credentials: <Credential>[
+  // Harm: another provider's entries are offered, or an agent's key is offered for a provider it is not for.
+  test("the sources are this provider's vault entries and the agents that hold a key for it", () {
+    final offers = _offers(
+      vault: _vault(const <Credential>[
         Credential(name: 'anthropic', type: 'api-key', characters: 51, settings: <String, String>{}),
         Credential(name: 'git.example.org', type: 'token', characters: 40, settings: <String, String>{}),
+      ]),
+      agents: <Agent>[
+        _agent('claude', label: 'Claude Code'),
+        _agent('codex'),
+        _agent('pi'),
       ],
-      records: <CredentialRecord>[],
-    );
-    final sources = sourcesFor(
-      _provider,
-      vault: vault,
-      agents: const <Agent>[
-        Agent(
-          name: 'claude',
-          label: 'Claude Code',
-          binary: 'claude',
-          version: '',
-          from: '',
-          allowedDomains: <String>['api.anthropic.com'],
-        ),
-        Agent(
-          name: 'codex',
-          label: 'Codex',
-          binary: 'codex',
-          version: '',
-          from: '',
-          allowedDomains: <String>['api.openai.com'],
-        ),
-        Agent(
-          name: 'pi',
-          label: 'pi',
-          binary: 'pi',
-          version: '',
-          from: '',
-          found: 'NOT_SIGNED_IN',
-          allowedDomains: <String>['api.anthropic.com'],
-        ),
+      held: const <ImportableCredential>[
+        ImportableCredential(agent: 'claude', provider: 'anthropic', kind: 'api-key'),
+        ImportableCredential(agent: 'codex', provider: 'openai', kind: 'api-key'),
       ],
     );
-    expect(sources.map((s) => s.id), <String>['vault anthropic', 'agent claude', 'agent pi']);
-    expect(sources[0].whyNot, isNull);
-    expect(sources[0].facts, 'api-key · 51 characters');
-    expect(sources[1].whyNot, isNull);
-    expect(sources[2].whyNot, contains('not signed in on this computer'));
+    expect(offers.sources.map((s) => s.id), <String>['vault anthropic', 'agent claude']);
+    expect(offers.sources.map((s) => s.whyNot), <String?>[null, null]);
+    expect(offers.sources[0].facts, 'api-key · 51 characters');
+    expect(offers.sources[1].label, "Claude Code's API key");
+  });
+
+  // Harm: a subscription sign-in reaches a host, where it ends by itself after some hours.
+  test('a subscription sign-in is never among what can be carried, from the vault or from an agent', () {
+    for (final type in <String>['oauth', 'access-token']) {
+      final offers = _offers(
+        vault: _vault(<Credential>[
+          Credential(name: 'anthropic', type: type, characters: 40, settings: const <String, String>{}),
+        ]),
+        agents: <Agent>[_agent('claude', label: 'Claude Code', signedInTo: 'anthropic')],
+        held: <ImportableCredential>[ImportableCredential(agent: 'claude', provider: 'anthropic', kind: type)],
+        hostAgents: <Agent>[_agent('claude')],
+      );
+      expect(offers.sources.map((s) => s.id), <String>['vault anthropic'], reason: type);
+      expect(offers.sources.single.whyNot, contains('stays on this computer'));
+      expect(offers.staying, <String>['Claude Code']);
+      expect(offers.signIns.map((each) => (each.agent, each.installed)), <(String, bool?)>[('claude', true)]);
+    }
+  });
+
+  // Harm: a sign-in the vault gives no kind for passes as an API key, and reaches a host.
+  test('an entry whose kind the vault does not say cannot be carried', () {
+    final offers = _offers(
+      vault: _vault(const <Credential>[
+        Credential(name: 'anthropic', type: '', characters: 40, settings: <String, String>{}),
+      ]),
+    );
+    expect(offers.sources.single.whyNot, contains('does not say what this is'));
   });
 
   // Harm: a shut vault reads as one holding nothing for the provider, so nobody thinks to open it.
@@ -207,30 +233,10 @@ void main() {
       credentials: <Credential>[],
       records: <CredentialRecord>[],
     );
-    final sources = sourcesFor(_provider, vault: shut, agents: const <Agent>[]);
-    expect(sources.single.id, 'vault anthropic');
-    expect(sources.single.whyNot, contains('shut'));
-    expect(sourcesFor(_provider, vault: null, agents: const <Agent>[]).single.whyNot, contains('could not be read'));
-  });
-
-  // Harm: an agent signed in to another provider is offered, and carrying it would store the wrong sign-in.
-  test('an agent signed in to another provider is greyed', () {
-    final sources = sourcesFor(
-      _provider,
-      vault: null,
-      agents: const <Agent>[
-        Agent(
-          name: 'omp',
-          label: 'omp',
-          binary: 'omp',
-          version: '',
-          from: '',
-          foundProvider: 'openai',
-          allowedDomains: <String>['api.anthropic.com'],
-        ),
-      ],
-    );
-    expect(sources.last.whyNot, 'omp is signed in to openai, not Anthropic.');
+    final offers = _offers(vault: shut);
+    expect(offers.sources.single.id, 'vault anthropic');
+    expect(offers.sources.single.whyNot, contains('shut'));
+    expect(_offers(vault: null).sources.single.whyNot, contains('could not be read'));
   });
 
   // Harm: a refusal here is said in words that do not tell the person what to do.
@@ -277,51 +283,5 @@ void main() {
       provider: 'anthropic',
     );
     expect(said.words, 'That entry is too large to carry to a host.');
-  });
-
-  // Harm: a sign-in porelo lists for the provider is missing, another provider's is offered, or a guess from the
-  // agent's own finding wins over porelo's list.
-  test("porelo's list of held sign-ins is the agent source when it answers", () {
-    final sources = sourcesFor(
-      _provider,
-      vault: null,
-      agents: const <Agent>[
-        Agent(
-          name: 'claude',
-          label: 'Claude Code',
-          binary: 'claude',
-          version: '',
-          from: '',
-          found: 'NOT_SIGNED_IN',
-          allowedDomains: <String>['api.anthropic.com'],
-        ),
-      ],
-      importable: const <ImportableCredential>[
-        ImportableCredential(agent: 'claude', provider: 'anthropic', kind: 'oauth'),
-        ImportableCredential(agent: 'codex', provider: 'openai', kind: 'api-key'),
-      ],
-    );
-    final agents = sources.whereType<AgentSignInSource>().toList();
-    expect(agents.map((s) => s.id), <String>['agent claude']);
-    expect(agents.single.label, "Claude Code's own sign-in");
-    expect(agents.single.facts, 'agent sign-in · oauth');
-    expect(agents.single.whyNot, isNull);
-  });
-
-  // Harm: one agent shows twice, so two rows share one key and the carry cannot say which is meant.
-  test("an agent porelo lists twice for a provider is one source, with both kinds", () {
-    final sources = sourcesFor(
-      _provider,
-      vault: null,
-      agents: const <Agent>[],
-      importable: const <ImportableCredential>[
-        ImportableCredential(agent: 'claude', provider: 'anthropic', kind: 'oauth'),
-        ImportableCredential(agent: 'claude', provider: 'anthropic', kind: 'api-key'),
-        ImportableCredential(agent: 'pi', provider: '', kind: 'api-key'),
-      ],
-    ).whereType<AgentSignInSource>().toList();
-    expect(sources.map((s) => s.id), <String>['agent claude']);
-    expect(sources.single.facts, 'agent sign-in · oauth, api-key');
-    expect(sources.single.label, "claude's own sign-in");
   });
 }

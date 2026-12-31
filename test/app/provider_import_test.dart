@@ -12,6 +12,10 @@ import 'package:porelo_frontend/src/app/shell_model.dart';
 
 import '../features/support/world.dart';
 
+/// An installed agent with a sign-in of its own.
+Agent _signsIn(String name) =>
+    Agent(name: name, label: '', binary: name, version: '', from: '', allowedDomains: const <String>[], canLogIn: true);
+
 class _Machines extends Machines {
   _Machines(super.settings, {super.reach, super.tunnels});
   bool unwatched = false;
@@ -36,9 +40,9 @@ class _Backend extends FakeBackend {
   Completer<void>? gate;
 
   @override
-  Future<Imported> importCredential({String? agent, String? configDirectory}) async {
+  Future<Imported> importCredential({String? agent, String? provider, String? configDirectory}) async {
     await gate?.future;
-    return super.importCredential(agent: agent, configDirectory: configDirectory);
+    return super.importCredential(agent: agent, provider: provider, configDirectory: configDirectory);
   }
 }
 
@@ -68,7 +72,8 @@ class _Window {
     open: () => open,
   );
 
-  Future<void> run([String? agent]) => importer.run(machines.current, tools, agent);
+  Future<void> run({String agent = 'an-agent', String provider = 'a-provider'}) =>
+      importer.run(machines.current, tools, agent: agent, provider: provider);
 
   void agentsOn(Machine machine) =>
       shell.choosePlace(ShellPlace(Section.machine, machine: machine, machineSection: MachineSection.agents));
@@ -96,7 +101,7 @@ void main() {
   test('tools no longer watched import nothing', () async {
     final window = await _open();
     window.watching = false;
-    await window.run('helper');
+    await window.run();
     expect(window.tools.runs, 0);
     expect(window.backend.imports, isEmpty);
     expect(window.notWatched, isEmpty);
@@ -107,27 +112,57 @@ void main() {
   test('a machine without a backend is reported without importing', () async {
     final window = await _open();
     window.machines.unwatched = true;
-    await window.run('helper');
+    await window.run();
     expect(window.notWatched, <Machine>[window.machines.current]);
     expect(window.tools.runs, 0);
     expect(window.backend.imports, isEmpty);
     expect(window.queued, isEmpty);
   });
 
-  for (final agent in <String?>['helper', null]) {
-    // Harm: the wrong agent is imported or the providers are scrolled before the page is drawn.
-    test('the requested agent $agent is imported once and revealed after the frame', () async {
-      final window = await _open();
-      await window.run(agent);
-      expect(window.tools.runs, 1);
-      expect(window.backend.imports, <String?>[agent]);
-      expect(window.tools.authentication.imported, same(window.backend.theImportAnswers));
-      expect(window.revealed, isEmpty);
-      expect(window.queued, hasLength(1));
-      window.queued.single();
-      expect(window.revealed, <Machine>[window.machines.current]);
-    });
-  }
+  // Harm: the key an agent holds for another provider is stored, or none, since the machine is asked for an agent called
+  // like the provider; or the providers are scrolled before the page is drawn.
+  test('the key an agent holds for a provider is stored under it, and revealed after the frame', () async {
+    final window = await _open();
+    window.backend.theSignInsItsAgentsHold = const <ImportableCredential>[
+      ImportableCredential(agent: 'other-agent', provider: 'a-provider', kind: 'api-key'),
+      ImportableCredential(agent: 'other-agent', provider: 'other-provider', kind: 'api-key'),
+    ];
+    await window.run(agent: 'other-agent', provider: 'other-provider');
+    expect(window.tools.runs, 1);
+    expect(window.backend.imports, [(agent: 'other-agent', provider: 'other-provider')]);
+    // The name the machine keeps that provider's credential under.
+    expect(window.tools.authentication.imported?.name, 'an-agent');
+    expect(window.tools.authentication.importedFor, 'other-provider');
+    expect(window.revealed, isEmpty);
+    expect(window.queued, hasLength(1));
+    window.queued.single();
+    expect(window.revealed, <Machine>[window.machines.current]);
+  });
+
+  // Harm: the bare word of the machine is shown, or the person is left with an import that can never work.
+  test('a sign-in the machine does not take over stores nothing, and leads to the sign-in', () async {
+    final window = await _open();
+    final agents = <Agent>[_signsIn('an-agent')];
+    window.backend.theAgentsItHas = agents;
+    window.backend.theSignInsItsAgentsHold = const <ImportableCredential>[
+      ImportableCredential(agent: 'an-agent', provider: 'other-provider', kind: 'api-key'),
+    ];
+    final authentication = window.tools.authentication;
+    await authentication.look(window.backend);
+    await pumpEventQueue();
+    expect(authentication.keyHoldersFor('other-provider'), <String>['an-agent']);
+    window.backend.theSignInsItsAgentsHold = const <ImportableCredential>[
+      ImportableCredential(agent: 'an-agent', provider: 'other-provider', kind: 'oauth'),
+    ];
+
+    await window.run(provider: 'other-provider');
+
+    expect(window.backend.kindOf('an-agent'), isNull);
+    expect(authentication.importSaid, isNot(contains('SIGN_IN_INSTEAD')));
+    expect(authentication.importSaid, contains('Sign in for Porelo instead.'));
+    expect(authentication.keyHoldersFor('other-provider'), isEmpty);
+    expect(authentication.subscribersTo('other-provider', agents), agents);
+  });
 
   // Harm: completion of an import scrolls a different machine's page.
   test('leaving for another machine before the callback reveals nothing', () async {
@@ -155,7 +190,7 @@ void main() {
     window.open = false;
     held.complete();
     await importing;
-    expect(window.backend.imports, <String?>[null]);
+    expect(window.backend.imports, hasLength(1));
     expect(window.queued, isEmpty);
     expect(window.revealed, isEmpty);
   });

@@ -71,7 +71,7 @@ void main() {
 
     expect(find.byKey(const Key('sign-in-starting start')), findsNothing);
     expect(find.textContaining('so far'), findsNothing);
-    expect(find.textContaining('holds a sign-in'), findsWidgets, reason: 'the refusal is said instead');
+    expect(find.textContaining('holds an API key'), findsWidgets, reason: 'the refusal is said instead');
   });
 
   // Harm: a panel closed while its start is out keeps a timer ticking for a view nobody has open.

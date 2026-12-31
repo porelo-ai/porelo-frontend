@@ -1182,8 +1182,7 @@ extension on _AttentionViewState {
                 // A login whose reply comes back to the machine itself cannot be made from here over ssh.
                 if (signingIn.refusal == 'LOOPBACK_OVER_SSH')
                   Text(
-                    'This sign-in is made at ${signingIn.machine} itself, or carried from this computer with '
-                    '“Import from this computer…” under Agents & providers of ${signingIn.machine}.',
+                    'This sign-in is made at ${signingIn.machine} itself.',
                     key: ValueKey<String>('sign-in-at-the-host ${row.id}'),
                   ),
                 if (!resolved) SignInPanel(signingIn: signingIn, keyed: 'needs-you'),

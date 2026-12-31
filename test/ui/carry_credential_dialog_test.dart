@@ -15,11 +15,13 @@ const _provider = Provider(
   storeCommand: '',
 );
 
-const _sources = <CarrySource>[
-  VaultEntrySource(name: 'anthropic', type: 'api-key', characters: 51),
-  AgentSignInSource(agent: 'claude', agentLabel: 'Claude Code', account: 'someone@example.org'),
-  AgentSignInSource(agent: 'pi', agentLabel: 'pi', whyNot: 'pi is not signed in on this computer.'),
-];
+const _offers = CarryOffers(
+  sources: <CarrySource>[
+    VaultEntrySource(name: 'anthropic', type: 'api-key', characters: 51),
+    VaultEntrySource(name: 'old', type: 'oauth', characters: 40, whyNot: 'It stays on this computer.'),
+    AgentKeySource(agent: 'claude', agentLabel: 'Claude Code'),
+  ],
+);
 
 Future<List<String>> _open(WidgetTester tester, List<CarryOutcome> answers) async {
   final carried = <String>[];
@@ -29,7 +31,7 @@ Future<List<String>> _open(WidgetTester tester, List<CarryOutcome> answers) asyn
         body: CarryCredentialDialog(
           provider: _provider,
           hostName: 'host-1',
-          sources: () async => _sources,
+          offers: () async => _offers,
           carry: (source, {required replace}) async {
             carried.add('${source.id} replace=$replace');
             return answers.removeAt(0);
@@ -47,12 +49,12 @@ void main() {
   testWidgets('both kinds stand side by side, and one that cannot go is greyed with its reason', (tester) async {
     await _open(tester, <CarryOutcome>[]);
     expect(find.text("This computer's porelo vault"), findsOneWidget);
-    expect(find.text("Local agents' own sign-ins"), findsOneWidget);
+    expect(find.text("Local agents' API keys"), findsOneWidget);
     expect(find.text('api-key · 51 characters'), findsOneWidget);
-    expect(find.text('agent sign-in · someone@example.org'), findsOneWidget);
-    final pi = tester.widget<ListTile>(find.byKey(const Key('carry-source agent pi')));
-    expect(pi.enabled, isFalse);
-    expect(find.text('pi is not signed in on this computer.'), findsOneWidget);
+    expect(find.text("Claude Code's API key"), findsOneWidget);
+    final old = tester.widget<ListTile>(find.byKey(const Key('carry-source vault old')));
+    expect(old.enabled, isFalse);
+    expect(find.text('It stays on this computer.'), findsOneWidget);
     // Nothing chosen, nothing to carry.
     expect(tester.widget<FilledButton>(find.byKey(const Key('carry-it'))).onPressed, isNull);
   });
@@ -85,7 +87,7 @@ void main() {
           body: CarryCredentialDialog(
             provider: _provider,
             hostName: 'host-1',
-            sources: () async => _sources,
+            offers: () async => _offers,
             carry: (source, {required replace}) async => throw StateError('lost contact'),
           ),
         ),

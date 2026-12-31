@@ -133,9 +133,7 @@ class MockMachine {
     _answers('SealCredential', SealCredentialRequest.fromJson, (asked) => _sealCredential(asked).toJson());
     daemon.method(
       'ImportableCredentials',
-      (_) => const ImportableCredentialsAnswer(
-        rows: [ImportableCredential(agent: 'an-agent', provider: 'a-provider', kind: 'api-key')],
-      ).toJson(),
+      (_) => const ImportableCredentialsAnswer(rows: [_theKeyItsAgentHolds]).toJson(),
     );
     // A stand-in has nothing to open: what arrives is taken as stored.
     daemon.method('ReceiveCredential', (_) => const ReceiveCredentialAnswer(outcome: 'STORED', detail: '').toJson());
@@ -1982,16 +1980,30 @@ class MockMachine {
     readable: true,
   );
 
-  /// Seals a credential of this stand-in to a host's key: a placeholder, there is no value here to seal.
-  SealCredentialAnswer _sealCredential(SealCredentialRequest asked) => SealCredentialAnswer(
-    outcome: 'SEALED',
-    sealed: 'bW9jaw==',
-    name: asked.name ?? asked.provider ?? '',
-    kind: 'api-key',
-    detail: '',
-  );
+  /// The one API key an agent holds here in a file of its own.
+  static const _theKeyItsAgentHolds = ImportableCredential(agent: 'an-agent', provider: 'a-provider', kind: 'api-key');
 
-  /// Imports a credential an agent already holds here.
+  /// Seals an API key of this stand-in, of its vault or of its agent, to a host's key: a placeholder, there is no value
+  /// here to seal.
+  SealCredentialAnswer _sealCredential(SealCredentialRequest asked) {
+    SealCredentialAnswer said(String outcome, {String sealed = '', String name = '', String kind = ''}) =>
+        SealCredentialAnswer(outcome: outcome, sealed: sealed, name: name, kind: kind, detail: '');
+    if (asked.name case final name?) {
+      final vault = _credentials;
+      if (!vault.readable) return said('VAULT_LOCKED');
+      final entry = vault.credentials.where((each) => each.name == name).firstOrNull;
+      if (entry == null) return said('NO_SUCH_ENTRY');
+      if (const {'oauth', 'access-token'}.contains(entry.type)) return said('SIGN_IN_INSTEAD', name: name);
+      return said('SEALED', sealed: 'bW9jaw==', name: name, kind: entry.type);
+    }
+    const held = _theKeyItsAgentHolds;
+    if ((asked.agent ?? held.agent) != held.agent || (asked.provider ?? held.provider) != held.provider) {
+      return said('NOTHING_TO_IMPORT');
+    }
+    return said('SEALED', sealed: 'bW9jaw==', name: held.provider, kind: held.kind);
+  }
+
+  /// Imports the API key an agent already holds here, for the provider asked and stored under it.
   ImportCredentialAnswer _importCredential(ImportCredentialRequest asked) {
     final agent = asked.agent;
     // An empty name matches nothing, and omitting it means "the only one installed". Two
@@ -2006,10 +2018,20 @@ class MockMachine {
         detail: "no agent called '$agent' is installed here",
       );
     }
-    return const ImportCredentialAnswer(
+    if (asked.provider != null && asked.provider != _theKeyItsAgentHolds.provider) {
+      return const ImportCredentialAnswer(
+        outcome: 'NOTHING_TO_IMPORT',
+        name: '',
+        type: '',
+        length: 0,
+        source: '',
+        detail: '',
+      );
+    }
+    return ImportCredentialAnswer(
       outcome: 'IMPORTED',
-      name: 'an-agent',
-      type: 'api-key',
+      name: _theKeyItsAgentHolds.provider,
+      type: _theKeyItsAgentHolds.kind,
       length: 51,
       source: '/home/somebody/.config/an-agent/credentials.json',
       detail: '',

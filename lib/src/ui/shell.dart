@@ -45,6 +45,7 @@ import 'shell/push_dialogs.dart';
 import '../app/machine_tools.dart';
 import '../app/machine_clearing.dart';
 import '../app/login_forward.dart';
+import '../app/agent_sign_in.dart';
 import '../app/attention.dart';
 import '../app/commands.dart';
 import '../app/fleet_backend.dart';
@@ -138,6 +139,7 @@ import 'forges_page.dart';
 import 'peers_view.dart';
 import 'prepare_view.dart';
 import 'shell/carry_credential.dart';
+import 'sign_in_dialog.dart';
 import 'shell/machine_body.dart';
 import 'shell/machine_facts.dart';
 import 'shell/machine_one_page.dart';
@@ -2274,7 +2276,28 @@ class _ShellState extends State<Shell> {
     thisComputer: widget.services.thisComputer,
     stillWatching: () => mounted && _wiring.watch.stillWatching(machine, tools),
     notWatchedYet: () => _notWatchedYet(machine),
+    signIn: (agent, label) => _signInTo(agent, label, machine, tools),
   );
+
+  /// Opens the sign-in of [agent], called [label], on [machine], and reads its providers again once it is signed in.
+  Future<void> _signInTo(String agent, String label, Machine machine, MachineTools tools) async {
+    final backend = widget.services.machines.watching(machine)?.backend;
+    if (backend == null) return _notWatchedYet(machine);
+    final signedIn = await signInOver(
+      context,
+      _startTerminals.signInOn(SigningIn(), machine),
+      backend,
+      agent: agent,
+      label: label,
+      left: (words) {
+        if (mounted) _say(words, on: machine);
+      },
+    );
+    if (!signedIn || !mounted || !_wiring.watch.stillWatching(machine, tools)) return;
+    // Said, since the dialog closes by itself, at once where the agent was signed in there already.
+    _say('$label is signed in on ${machine.name}.', on: machine);
+    await tools.run(() => tools.authentication.look(backend));
+  }
 
   late final _providerImport = ProviderImport(
     machines: widget.services.machines,
@@ -2316,7 +2339,10 @@ class _ShellState extends State<Shell> {
     onSendAKey: ({String? file, String? pasted}) => _machineActs.sendAKey(file: file, pasted: pasted, on: machine),
     onInstallAgent: EntryWay.to(machine) == null ? null : () => unawaited(_installAnAgent(machine)),
     onRevealProviders: () => _revealProviders(machine),
-    onImport: (agent) => unawaited(_providerImport.run(machine, tools, agent)),
+    onImport: (agent, provider) =>
+        unawaited(_providerImport.run(machine, tools, agent: agent, provider: provider.name)),
+    onSignIn: (agent) =>
+        unawaited(_signInTo(agent.name, agent.label.isEmpty ? agent.name : agent.label, machine, tools)),
     // What is carried comes out of this computer's own vault.
     onCarry: widget.services.machines.poreloIsInstalledHere
         ? (provider) => unawaited(_carryCredential(machine, tools, provider))

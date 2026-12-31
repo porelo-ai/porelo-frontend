@@ -309,8 +309,87 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
     agentsAsked++;
     if (agentsRefusal case final refusal?) throw refusal;
     if (agentsTake > Duration.zero) await Future<void>.delayed(agentsTake);
-    return (agents: theAgentsItHas, failures: theAgentsItCannotRead, shadowed: theAgentsItNeverUses);
+    return (
+      agents: <Agent>[for (final each in theAgentsItHas) _asFound(each)],
+      failures: theAgentsItCannotRead,
+      shadowed: theAgentsItNeverUses,
+    );
   }
+
+  /// What its installed agents hold in files of their own: API keys, and subscription sign-ins of kind `oauth`. Set by
+  /// the scenario.
+  List<ImportableCredential> theSignInsItsAgentsHold = <ImportableCredential>[];
+
+  /// The API keys alone, as a machine lists them: a subscription sign-in is not taken over, so it is not listed.
+  @override
+  Future<List<ImportableCredential>> importableCredentials() async => <ImportableCredential>[
+    for (final each in theSignInsItsAgentsHold)
+      if (each.isApiKey) each,
+  ];
+
+  /// [agent] with what it finds of itself: signed in by its own files, where it holds something in them.
+  Agent _asFound(Agent agent) {
+    final holds = theSignInsItsAgentsHold.where((each) => each.agent == agent.name).firstOrNull;
+    if (holds == null) return agent;
+    return Agent(
+      name: agent.name,
+      label: agent.label,
+      binary: agent.binary,
+      version: agent.version,
+      from: agent.from,
+      allowedDomains: agent.allowedDomains,
+      refusedDomains: agent.refusedDomains,
+      artifacts: agent.artifacts,
+      commitsAs: agent.commitsAs,
+      canLogIn: agent.canLogIn,
+      loginArguments: agent.loginArguments,
+      loginDocumentation: agent.loginDocumentation,
+      loginCommand: agent.loginCommand,
+      loginFlow: agent.loginFlow,
+      efforts: agent.efforts,
+      found: 'SIGNED_IN',
+      foundProvider: holds.provider,
+    );
+  }
+
+  /// Holds [name] of [kind] in its vault, and every provider that keeps its credential under [name] reads as
+  /// authenticated, as a daemon reads a provider from what its vault holds.
+  void holds(String name, String kind) {
+    final store = theStoreIs;
+    theStoreIs = VaultState(
+      vault: store.vault,
+      exists: true,
+      credentials: <Credential>[
+        for (final entry in store.credentials)
+          if (entry.name != name) entry,
+        Credential(name: name, type: kind, characters: 40),
+      ],
+      readable: store.readable,
+      records: store.records,
+    );
+    final providers = theProvidersItHas;
+    theProvidersItHas = Providers(
+      providers: <Provider>[
+        for (final each in providers.providers)
+          each.credentialName == name
+              ? Provider(
+                  name: each.name,
+                  label: each.label,
+                  upstream: each.upstream,
+                  dialects: each.dialects,
+                  authenticated: true,
+                  credentialType: each.credentialType,
+                  credentialName: each.credentialName,
+                  storeCommand: each.storeCommand,
+                )
+              : each,
+      ],
+      readable: providers.readable,
+    );
+  }
+
+  /// The kind its vault holds [name] as, null when it holds no such entry.
+  String? kindOf(String name) => theStoreIs.credentials.where((entry) => entry.name == name).firstOrNull?.type;
 
   /// The models each provider offers the machine, by provider; one not named offers none it can list.
   Map<String, List<OfferedModel>> theModelsItOffers = const <String, List<OfferedModel>>{};
@@ -769,7 +848,8 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
   /// What `AgentSignInStart` fails with, in place of an answer; null while it answers.
   Object? signInStartFails;
 
-  /// The reason every sign-in start **not forced** is refused with, as `SignInRefused`; null while none is.
+  /// The reason every sign-in start **not forced** is refused with, as `SignInRefused`; null while none is. A machine
+  /// says `ALREADY_SIGNED_IN` for an API key alone, so an agent that holds a subscription sign-in is not refused by it.
   String? signInRefusedAs;
 
   /// Holds every `AgentSignInStart` until the scenario completes it; null while it answers at once.
@@ -815,12 +895,15 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
     signInStartAbandoned = abandoned;
     if (signInStartHeld case final held?) await held.future;
     if (signInStartFails case final failure?) throw failure;
-    if (signInRefusedAs case final reason? when force != true) {
+    final subscribed =
+        signInRefusedAs == 'ALREADY_SIGNED_IN' &&
+        theSignInsItsAgentsHold.any((each) => each.agent == agent && !each.isApiKey);
+    if (signInRefusedAs case final reason? when force != true && !subscribed) {
       throw SignInRefused(
         DaemonRefusal('SignInRefused', <String, dynamic>{
           'agent': agent,
           'reason': reason,
-          'detail': 'The agent directory on the machine holds a sign-in of $agent.',
+          'detail': 'The agent directory on the machine holds an API key of $agent.',
         }),
       );
     }
@@ -2597,31 +2680,46 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
   /// Whether `Providers` is refused. Set by the scenario.
   bool providersRefused = false;
 
-  /// What the next import answers. Set by the scenario.
-  Imported theImportAnswers = const Imported(
-    outcome: 'IMPORTED',
-    name: 'an-agent',
-    type: 'api-key',
-    length: 51,
-    source: '/home/somebody/.config/an-agent/credentials.json',
-    detail: '',
-  );
+  /// What every import answers in place of what the machine makes of it; null while it does what it is told.
+  Imported? theImportAnswers;
 
-  /// Which agents were asked to be imported.
-  final List<String?> imports = <String?>[];
+  /// What was asked to be imported: the agent, and the provider it was asked for.
+  final List<({String? agent, String? provider})> imports = <({String? agent, String? provider})>[];
 
   /// Whether the next import is refused. Set by the scenario.
   bool importRefused = false;
 
   @override
-  Future<Imported> importCredential({String? agent, String? configDirectory}) async {
-    imports.add(agent);
+  Future<Imported> importCredential({String? agent, String? provider, String? configDirectory}) async {
+    imports.add((agent: agent, provider: provider));
     if (importRefused) throw const DaemonRefusal('Failed');
-    // Stored, the machine reads the agent signed in from then on.
-    if (theImportAnswers.stored && agent != null && signInOf.containsKey(agent)) {
-      signInOf[agent] = AgentSignIn(agent: agent, state: 'SIGNED_IN');
+    if (theImportAnswers case final answer?) return answer;
+    Imported refused(String outcome, [String detail = '']) =>
+        Imported(outcome: outcome, name: '', type: '', length: 0, source: '', detail: detail);
+    final named = agent ?? (theAgentsItHas.length == 1 ? theAgentsItHas.single.name : null);
+    if (!theAgentsItHas.any((each) => each.name == named)) return refused('NO_SUCH_AGENT');
+    var held = theSignInsItsAgentsHold
+        .where((each) => each.agent == named && (provider == null || each.provider == provider))
+        .firstOrNull;
+    // A machine that refused a sign-in for the API key it holds does hold one.
+    if (held == null && signInRefusedAs == 'ALREADY_SIGNED_IN') {
+      held = ImportableCredential(agent: named!, provider: provider ?? 'a-provider', kind: 'api-key');
     }
-    return theImportAnswers;
+    if (held == null) return refused('NOTHING_TO_IMPORT');
+    if (!held.isApiKey) return refused('SIGN_IN_INSTEAD', "Sign in with 'porelo vault login $named'.");
+    final stored = theProvidersItHas.providers.where((each) => each.name == held!.provider).firstOrNull;
+    final name = stored?.credentialName ?? held.provider;
+    holds(name, held.kind);
+    // Stored, the machine reads the agent signed in from then on.
+    if (signInOf.containsKey(named)) signInOf[named!] = AgentSignIn(agent: named, state: 'SIGNED_IN');
+    return Imported(
+      outcome: 'IMPORTED',
+      name: name,
+      type: held.kind,
+      length: 51,
+      source: '/home/somebody/.config/$named/credentials.json',
+      detail: '',
+    );
   }
 
   /// Which node this backend is. Set by the scenario; empty means a daemon that cannot say.

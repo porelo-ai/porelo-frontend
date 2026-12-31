@@ -49,6 +49,7 @@ class MachineToolPage extends StatelessWidget {
     required this.onInstallAgent,
     required this.onRevealProviders,
     required this.onImport,
+    required this.onSignIn,
     required this.onCarry,
     required this.onCheckAgain,
     required this.onReadInstallation,
@@ -116,8 +117,11 @@ class MachineToolPage extends StatelessWidget {
   /// Scrolls to the providers' cards.
   final VoidCallback onRevealProviders;
 
-  /// Imports the credential of `agent` (every agent where null) from this computer's own.
-  final void Function(String? agent) onImport;
+  /// Imports the API key an agent of the machine holds for a provider.
+  final void Function(String agent, Provider provider) onImport;
+
+  /// Opens the sign-in of an agent on the machine.
+  final void Function(Agent agent) onSignIn;
 
   /// Carries a provider's credential from this computer to the machine.
   final void Function(Provider provider)? onCarry;
@@ -202,7 +206,10 @@ class MachineToolPage extends StatelessWidget {
                       : machine.kind == 'wsl'
                       ? ImportReads.wsl
                       : ImportReads.host,
+                  // A list that was not read names nobody.
+                  agents: tools.inventory.problem == null ? tools.inventory.agents : const <Agent>[],
                   onImport: onImport,
+                  onSignIn: onSignIn,
                   onCarry: machine.isThisComputer || machine.kind == 'wsl' || backend is! CarriesCredentials
                       ? null
                       : onCarry,

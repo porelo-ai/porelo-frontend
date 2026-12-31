@@ -795,8 +795,9 @@ Worth knowing before designing around them:
   which starts the login or answers the one that runs (`started` false: never a second).
 - Its `attach` is run on that machine in a terminal, as any command the machine names (over ssh in the login shell); the
   person follows the link and pastes the code there.
-- `SignInRefused` is said with its `detail`; after `ALREADY_SIGNED_IN` the window offers `ImportCredential` first and
-  `force: true` only on a second press.
+- `SignInRefused` is said with its `detail`; after `ALREADY_SIGNED_IN`, which speaks of an API key alone, the window
+  offers `ImportCredential` first and `force: true` only on a second press. Where that import answers
+  `SIGN_IN_INSTEAD`, *Sign in* is offered again.
 - `AgentSignInWait(agent)` answers once, when the sign-in ended: **its own deadline is 31 minutes, past the machine's
   30, not the 30 seconds of a single call, and it runs on a connection of its own**, closed when the wait is left (the
   form closed or opened again, the machine forgotten), which does not end the sign-in; a start or question still out
@@ -806,6 +807,19 @@ Worth knowing before designing around them:
 - Every `AgentSignInStart` answered is waited on by the container it names.
 - Only `stored: true` reads as signed in.
 - Against a machine without these methods a start goes as before.
+
+### What an agent holds of its own
+
+- **Only an API key is taken over or carried.** `ImportableCredentials()` lists the API keys the machine's agents hold,
+  each with its agent and provider. It is slow, so *Agents & providers* shows its providers without waiting for it and
+  asks it once each time they are read. Refused or not readable, it offers no import and claims nothing.
+- `ImportCredential(agent, provider)` names both, so the key is stored under that provider.
+- An agent is signed in with a subscription where `Agents` finds it `SIGNED_IN` to the provider without `foundVia` and
+  `ImportableCredentials` lists no key of it. One with a login of its own (`canLogIn`) is offered its sign-in on that
+  machine.
+- `SealCredential` takes the `name` of a vault entry, or `agent` and `provider` for a key an agent holds.
+- `SIGN_IN_INSTEAD`, from `ImportCredential` and `SealCredential`, stores and seals nothing. It is said as a sentence,
+  with `detail` behind it, and the sign-in is offered where an agent can make it.
 
 ### Task build fields
 

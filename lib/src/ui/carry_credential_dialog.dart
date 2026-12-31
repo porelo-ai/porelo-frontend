@@ -6,26 +6,28 @@ import 'tokens.dart';
 
 /// Lets a person carry one of this computer's credentials for [provider] to the host [hostName].
 ///
-/// [sources] reads what this computer offers; [carry] carries the one chosen. Neither shows a value: the rows say what
-/// each source is, and the carrying passes only ciphertext, porelo to porelo.
-Future<void> showCarryCredential(
+/// [offers] reads what this computer offers; [carry] carries the one chosen. Neither shows a value: the rows say what
+/// each source is, and the carrying passes only ciphertext, porelo to porelo. Answers whose sign-in on the host the
+/// person chose instead, or null.
+Future<HostSignIn?> showCarryCredential(
   BuildContext context, {
   required Provider provider,
   required String hostName,
-  required Future<List<CarrySource>> Function() sources,
+  required Future<CarryOffers> Function() offers,
   required Future<CarryOutcome> Function(CarrySource source, {required bool replace}) carry,
-}) => showDialog<void>(
+}) => showDialog<HostSignIn>(
   context: context,
-  builder: (_) => CarryCredentialDialog(provider: provider, hostName: hostName, sources: sources, carry: carry),
+  builder: (_) => CarryCredentialDialog(provider: provider, hostName: hostName, offers: offers, carry: carry),
 );
 
-/// The dialog itself: this computer's vault entries and local agents' sign-ins side by side, one picked and carried.
+/// The dialog itself: this computer's vault entries and local agents' API keys side by side, one picked and carried, and
+/// below them the sign-in on the host for a subscription sign-in, which stays here.
 class CarryCredentialDialog extends StatefulWidget {
   /// Constructor taking what it carries for, to where, and how.
   const CarryCredentialDialog({
     required this.provider,
     required this.hostName,
-    required this.sources,
+    required this.offers,
     required this.carry,
     super.key,
   });
@@ -36,8 +38,8 @@ class CarryCredentialDialog extends StatefulWidget {
   /// The host it goes to, by name.
   final String hostName;
 
-  /// Reads this computer's sources.
-  final Future<List<CarrySource>> Function() sources;
+  /// Reads what this computer offers.
+  final Future<CarryOffers> Function() offers;
 
   /// Carries one.
   final Future<CarryOutcome> Function(CarrySource source, {required bool replace}) carry;
@@ -47,7 +49,7 @@ class CarryCredentialDialog extends StatefulWidget {
 }
 
 class _CarryCredentialDialogState extends State<CarryCredentialDialog> {
-  late final Future<List<CarrySource>> _sources = widget.sources();
+  late final Future<CarryOffers> _offers = widget.offers();
   CarrySource? _chosen;
   bool _carrying = false;
   CarryOutcome? _said;
@@ -82,8 +84,8 @@ class _CarryCredentialDialogState extends State<CarryCredentialDialog> {
       title: Text('Import ${widget.provider.label} from this computer'),
       content: SizedBox(
         width: Sizes.dialogMedium,
-        child: FutureBuilder<List<CarrySource>>(
-          future: _sources,
+        child: FutureBuilder<CarryOffers>(
+          future: _offers,
           builder: (context, snapshot) {
             if (snapshot.hasError) {
               return Text(
@@ -92,10 +94,15 @@ class _CarryCredentialDialogState extends State<CarryCredentialDialog> {
                 style: TextStyle(color: theme.colorScheme.error),
               );
             }
-            final sources = snapshot.data;
-            if (sources == null) return const Text('Reading what this computer holds…');
-            final vault = sources.whereType<VaultEntrySource>().toList();
-            final agents = sources.whereType<AgentSignInSource>().toList();
+            final offers = snapshot.data;
+            if (offers == null) return const Text('Reading what this computer holds…');
+            final vault = offers.sources.whereType<VaultEntrySource>().toList();
+            final keys = offers.sources.whereType<AgentKeySource>().toList();
+            final signIns = signInsOnce(<HostSignIn>[
+              ...offers.signIns,
+              // The one picked turned out to be a subscription sign-in: the way on is the same.
+              if (said?.signInInstead ?? false) ...?_chosen?.instead,
+            ]);
             return SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -107,7 +114,22 @@ class _CarryCredentialDialogState extends State<CarryCredentialDialog> {
                     style: theme.textTheme.bodySmall,
                   ),
                   _kind(context, "This computer's porelo vault", vault, 'No entry for this provider.'),
-                  _kind(context, "Local agents' own sign-ins", agents, 'No local agent reaches this provider.'),
+                  _kind(
+                    context,
+                    "Local agents' API keys",
+                    keys,
+                    offers.agentKeysRead
+                        ? 'No local agent holds an API key for this provider.'
+                        : 'Which API keys the local agents hold was not read.',
+                  ),
+                  for (final label in offers.staying)
+                    Padding(
+                      padding: const EdgeInsets.only(top: Space.normal),
+                      child: Text(
+                        '$label is signed in here with a subscription. That sign-in stays on this computer, since a copy '
+                        'could not be renewed.',
+                      ),
+                    ),
                   if (said != null)
                     Padding(
                       padding: const EdgeInsets.only(top: Space.normal),
@@ -126,6 +148,7 @@ class _CarryCredentialDialogState extends State<CarryCredentialDialog> {
                         style: TextStyle(color: theme.colorScheme.error),
                       ),
                     ),
+                  for (final signIn in signIns) _signIn(context, signIn),
                 ],
               ),
             );
@@ -143,6 +166,24 @@ class _CarryCredentialDialogState extends State<CarryCredentialDialog> {
       ],
     );
   }
+
+  /// The way for a subscription sign-in: the agent's own sign-in on the host, where the host has it.
+  Widget _signIn(BuildContext context, HostSignIn signIn) => Padding(
+    padding: const EdgeInsets.only(top: Space.normal),
+    child: switch (signIn.installed) {
+      true => Align(
+        alignment: Alignment.centerLeft,
+        child: OutlinedButton.icon(
+          key: Key('carry-sign-in ${signIn.agent}'),
+          onPressed: _carrying ? null : () => Navigator.of(context).pop(signIn),
+          icon: const Icon(Icons.login, size: Sizes.rowIcon),
+          label: Text('Sign in to ${signIn.agentLabel} on ${widget.hostName}…'),
+        ),
+      ),
+      false => Text('To sign in there, install ${signIn.agentLabel} on ${widget.hostName} first.'),
+      null => Text('Whether ${widget.hostName} has ${signIn.agentLabel} was not read.'),
+    },
+  );
 
   Widget _kind(BuildContext context, String heading, List<CarrySource> sources, String none) {
     final theme = Theme.of(context);

@@ -27,7 +27,7 @@ typedef StartTerminal = Future<({bool started, int? code})> Function({
 });
 
 /// What the start form and the agents' wizard do in terminals on the machine they were opened on: a sign-in, a fix of
-/// the upstream's access, a sign-in found there, what its vault lacks; after each, the machine is asked again whether
+/// the upstream's access, an API key found there, what its vault lacks; after each, the machine is asked again whether
 /// work can start, since what changed there is the machine's to say. And which repositories an organization's host
 /// has taken, so only those are offered.
 class StartTerminals {
@@ -164,16 +164,16 @@ class StartTerminals {
     await starting.askAgain();
   }
 
-  /// Copies the sign-in the machine found into its vault, by the machine's own command, in a terminal there
+  /// Copies the API key the machine found into its vault, by the machine's own command, in a terminal there
   /// (the same sign-in terminal, since a shut vault asks there), then asks again whether work can start.
   Future<void> importTheSignInToStart(Machine machine) async {
     final readiness = starting.readiness;
     final command = readiness == null ? null : onTheMachine(machine, readiness.importCommand, terminal: true);
     if (command == null) return;
     await terminal(
-      title: 'Use the sign-in found on the machine',
+      title: 'Use the API key found on the machine',
       explanation:
-          'The machine copies what the agent already holds into its vault. It stays on the machine and never '
+          'The machine copies the API key the agent already holds into its vault. It stays on the machine and never '
           'goes through this program.',
       machine: machine,
       command: command,

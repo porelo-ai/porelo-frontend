@@ -23,6 +23,25 @@ Future<bool> showSignInDialog(
   return signingIn.signedIn;
 }
 
+/// Shows the sign-in of [agent] as [showSignInDialog] does, on a [signingIn] of its own, and lets go of it once the
+/// dialog is closed; [left] is told what to say of a sign-in that goes on by itself.
+Future<bool> signInOver(
+  BuildContext context,
+  SigningIn signingIn,
+  FleetBackend backend, {
+  required String agent,
+  required void Function(String words) left,
+  String label = '',
+}) async {
+  try {
+    return await showSignInDialog(context, signingIn, backend, agent: agent, label: label);
+  } finally {
+    final goesOn = signingIn.leave();
+    signingIn.dispose();
+    if (goesOn != null) left(goesOn);
+  }
+}
+
 class _SignInDialog extends StatefulWidget {
   const _SignInDialog(this.signingIn, this.backend, {required this.agent, required this.label});
 

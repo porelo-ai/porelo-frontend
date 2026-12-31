@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
+import 'held_credentials.dart';
 import 'quiet_after_dispose.dart';
 
 /// One sign-in of one agent on one machine, as that machine's own login: asked whether it is needed, started or
@@ -83,7 +84,7 @@ class SigningIn extends ChangeNotifier with QuietAfterDispose {
     if (left != null && !left.isCompleted) left.complete();
   }
 
-  /// Whether the sign-in the machine found is being imported.
+  /// Whether the API key the machine found is being imported.
   bool importing = false;
 
   /// Whether a sign-in that runs is being waited on.
@@ -161,8 +162,8 @@ class SigningIn extends ChangeNotifier with QuietAfterDispose {
   /// Whether a sign-in of it runs on the machine, as far as this knows.
   bool get running => container != null;
 
-  /// Whether the machine refused the sign-in because its own agent directory holds one: the import comes first, and
-  /// a forced sign-in is the second decision.
+  /// Whether the machine refused the sign-in because its own agent directory holds an API key: the import comes first,
+  /// and a forced sign-in is the second decision.
   bool get alreadySignedIn => refusal == _alreadySignedIn;
 
   static const String _alreadySignedIn = 'ALREADY_SIGNED_IN';
@@ -181,7 +182,7 @@ class SigningIn extends ChangeNotifier with QuietAfterDispose {
     if (served == false) return '$machine has no sign-in of its own; it needs a newer Porelo';
     if (asking) return '$machine is still asked whether $who is signed in';
     if (starting) return 'the sign-in is being started';
-    if (importing) return 'the sign-in found on $machine is being imported';
+    if (importing) return 'the API key found on $machine is being imported';
     return null;
   }
 
@@ -192,25 +193,25 @@ class SigningIn extends ChangeNotifier with QuietAfterDispose {
     if (state == 'SIGNED_IN' && !waiting && !heldByCanStart) return '$who is signed in on $machine';
     if (startDecides) return '$machine cannot say whether $who is signed in, and says work can start';
     if (state == 'VAULT_LOCKED') return 'the vault on $machine is shut';
-    if (alreadySignedIn) return '$machine holds a sign-in of $who already: import it, or sign in anyway';
+    if (alreadySignedIn) return '$machine holds an API key of $who already: import it, or sign in anyway';
     if (_final.contains(refusal)) return '$machine cannot sign $who in from here';
     if (cannotAttach case final why?) return why;
     return null;
   }
 
-  /// Why *Sign in anyway* cannot run now, or null when it can: **only after the machine said it holds a sign-in**.
+  /// Why *Sign in anyway* cannot run now, or null when it can: **only after the machine said it holds an API key**.
   String? get whySignInAnywayCannot {
     if (_busy case final busy?) return busy;
     if (attaching) return 'the terminal of the sign-in to $who is open';
-    if (!alreadySignedIn) return '$machine has not said it holds a sign-in of $who';
+    if (!alreadySignedIn) return '$machine has not said it holds an API key of $who';
     if (cannotAttach case final why?) return why;
     return null;
   }
 
-  /// Why *Use the sign-in found on the machine* cannot run now, or null when it can.
+  /// Why *Use the API key found on the machine* cannot run now, or null when it can.
   String? get whyImportCannot {
     if (_busy case final busy?) return busy;
-    if (!alreadySignedIn) return '$machine has not said it holds a sign-in of $who';
+    if (!alreadySignedIn) return '$machine has not said it holds an API key of $who';
     return null;
   }
 
@@ -345,7 +346,7 @@ class SigningIn extends ChangeNotifier with QuietAfterDispose {
   String get _vaultShut => 'The vault on $machine is shut, so nothing can be signed in or started.';
 
   /// Signs it in: starts the machine's login, or has it answer the one that runs, attaches a terminal to it on that
-  /// machine and waits on it. [force] is the person's second decision after the machine said it holds a sign-in.
+  /// machine and waits on it. [force] is the person's second decision after the machine said it holds an API key.
   Future<void> signIn({bool force = false}) async {
     final on = _on;
     final agent = _agent;
@@ -393,7 +394,7 @@ class SigningIn extends ChangeNotifier with QuietAfterDispose {
       // The machine's words, verbatim, where it gives them.
       final said = refused.detail.isNotEmpty ? refused.detail : '$machine refused to sign $who in: ${refused.reason}.';
       words = refused.reason == _alreadySignedIn
-          ? '$said Use that sign-in first; a sign-in of its own is the other way.'
+          ? '$said Use that API key first; a sign-in of its own is the other way.'
           : said;
       notifyListeners();
     } on Exception catch (failed) {
@@ -423,8 +424,9 @@ class SigningIn extends ChangeNotifier with QuietAfterDispose {
     }());
   }
 
-  /// Imports the sign-in the machine found in its own agent directory, then asks it again whether [agent] is signed
-  /// in: what is on screen is the machine's answer, never assumed from the import.
+  /// Imports the API key the machine found in its own agent directory, then asks it again whether [agent] is signed
+  /// in: what is on screen is the machine's answer, never assumed from the import. Where it answers that the agent holds
+  /// a subscription sign-in, nothing is stored and *Sign in* is offered again.
   Future<void> importTheSignIn() async {
     final on = _on;
     final agent = _agent;
@@ -438,7 +440,11 @@ class SigningIn extends ChangeNotifier with QuietAfterDispose {
       if (turn != _turn) return;
       if (!imported.stored) {
         importing = false;
-        words = imported.detail.isNotEmpty
+        // No API key stands in the way of the sign-in any more: it is the way.
+        if (imported.signInInstead) refusal = null;
+        words = imported.signInInstead
+            ? '$subscriptionNotTaken Sign in for Porelo instead. ${imported.detail}'.trim()
+            : imported.detail.isNotEmpty
             ? imported.detail
             : '$machine imported nothing for $who (${imported.outcome}).';
         return notifyListeners();
@@ -454,7 +460,7 @@ class SigningIn extends ChangeNotifier with QuietAfterDispose {
     } on Exception catch (failed) {
       if (turn != _turn) return;
       importing = false;
-      _refused(failed, 'whether the sign-in of $who was imported');
+      _refused(failed, 'whether the API key of $who was imported');
     }
   }
 

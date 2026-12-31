@@ -51,7 +51,7 @@ class Credential {
   );
 }
 
-/// One sign-in an installed agent holds on this machine, by name only.
+/// One API key an installed agent holds on this machine, by name only.
 class ImportableCredential {
   /// The agent, as `Agents` names it.
   final String agent;
@@ -59,8 +59,11 @@ class ImportableCredential {
   /// The provider it is for, as `Providers` names it; empty for an agent that is not brokered.
   final String provider;
 
-  /// Its kind, empty for none.
+  /// Its kind: `api-key`, the only one that is taken over or carried.
   final String kind;
+
+  /// Whether it is an API key; **anything else is no credential to take over**.
+  bool get isApiKey => kind == 'api-key';
 
   /// Constructor taking every field.
   const ImportableCredential({required this.agent, required this.provider, required this.kind});
@@ -94,7 +97,7 @@ class CredentialReceiver {
 
 /// One credential sealed here to a host's key.
 class SealedCredential {
-  /// `SEALED`, `NO_SUCH_ENTRY`, `VAULT_LOCKED`, `BAD_KEY`, `NO_SUCH_AGENT`, `NO_CONFIG_DIRECTORY`,
+  /// `SEALED`, `SIGN_IN_INSTEAD`, `NO_SUCH_ENTRY`, `VAULT_LOCKED`, `BAD_KEY`, `NO_SUCH_AGENT`, `NO_CONFIG_DIRECTORY`,
   /// `NOTHING_TO_IMPORT`, `WRONG_PROVIDER`, `TOO_LARGE` or `FAILED`.
   final String outcome;
 
@@ -121,6 +124,9 @@ class SealedCredential {
 
   /// Whether there is something to carry.
   bool get isSealed => outcome == 'SEALED';
+
+  /// Whether nothing was sealed because it is a subscription sign-in: the person signs in on the host instead.
+  bool get signInInstead => outcome == 'SIGN_IN_INSTEAD';
 
   /// Reads one from a reply.
   factory SealedCredential.from(contract.SealCredentialAnswer said) => SealedCredential(
@@ -154,7 +160,7 @@ class ReceivedCredential {
 
 /// What importing an agent's own credential did.
 class Imported {
-  /// `IMPORTED`, `NO_SUCH_AGENT`, `NO_CONFIG_DIRECTORY`, `NOTHING_TO_IMPORT`, `VAULT_LOCKED` or
+  /// `IMPORTED`, `SIGN_IN_INSTEAD`, `NO_SUCH_AGENT`, `NO_CONFIG_DIRECTORY`, `NOTHING_TO_IMPORT`, `VAULT_LOCKED` or
   /// `FAILED`.
   final String outcome;
 
@@ -193,6 +199,9 @@ class Imported {
     source: said.source,
     detail: said.detail,
   );
+
+  /// Whether nothing was stored because the agent holds a subscription sign-in: the person signs in instead.
+  bool get signInInstead => outcome == 'SIGN_IN_INSTEAD';
 
   /// Whether a credential is now in the vault.
   bool get stored => outcome == 'IMPORTED';

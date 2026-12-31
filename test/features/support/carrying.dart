@@ -8,14 +8,11 @@ import 'world.dart';
 /// A machine that carries credentials, porelo to porelo, acting on what it is told.
 ///
 /// As a host it makes one-use keys and stores what was sealed to a live one, which is then what its `Providers` reads
-/// as authenticated; as this computer it seals an entry of its vault, or a sign-in its agents hold, to a host's key.
+/// as authenticated; as this computer it seals an API key of its vault, or one its agents hold, to a host's key.
 /// What it seals names only the key, the entry's name and its kind: a stand-in has no value to hide, and none to leak.
 class CarryingFakeBackend extends FakeBackend implements CarryingBackend {
   /// Constructor taking what the machine has on it.
   CarryingFakeBackend(super.tasks);
-
-  /// The sign-ins its installed agents hold, as `ImportableCredentials` lists them. Set by the scenario.
-  List<ImportableCredential> theSignInsItsAgentsHold = <ImportableCredential>[];
 
   /// Keys it made and no receipt has ended yet.
   final Set<String> _liveKeys = <String>{};
@@ -71,48 +68,6 @@ class CarryingFakeBackend extends FakeBackend implements CarryingBackend {
   /// Every receipt asked of it, by name and whether it replaces, in order.
   final List<({String name, bool replace})> receiptsAsked = <({String name, bool replace})>[];
 
-  /// Holds [name] of [kind] in its vault, and every provider that keeps its credential under [name] reads as
-  /// authenticated, as a daemon reads a provider from what its vault holds.
-  void holds(String name, String kind) {
-    final store = theStoreIs;
-    theStoreIs = VaultState(
-      vault: store.vault,
-      exists: true,
-      credentials: <Credential>[
-        for (final entry in store.credentials)
-          if (entry.name != name) entry,
-        Credential(name: name, type: kind, characters: 40),
-      ],
-      readable: store.readable,
-      records: store.records,
-    );
-    final providers = theProvidersItHas;
-    theProvidersItHas = Providers(
-      providers: <Provider>[
-        for (final each in providers.providers)
-          each.credentialName == name
-              ? Provider(
-                  name: each.name,
-                  label: each.label,
-                  upstream: each.upstream,
-                  dialects: each.dialects,
-                  authenticated: true,
-                  credentialType: each.credentialType,
-                  credentialName: each.credentialName,
-                  storeCommand: each.storeCommand,
-                )
-              : each,
-      ],
-      readable: providers.readable,
-    );
-  }
-
-  /// The kind its vault holds [name] as, null when it holds no such entry.
-  String? kindOf(String name) => theStoreIs.credentials.where((entry) => entry.name == name).firstOrNull?.type;
-
-  @override
-  Future<List<ImportableCredential>> importableCredentials() async => theSignInsItsAgentsHold;
-
   @override
   Future<CredentialReceiver> credentialReceiver() async {
     if (!theStoreIs.readable) return const CredentialReceiver(outcome: 'VAULT_LOCKED', key: '', until: '');
@@ -131,8 +86,9 @@ class CarryingFakeBackend extends FakeBackend implements CarryingBackend {
     String? configDirectory,
   }) async {
     sealsAsked.add((key: key, name: name, agent: agent, provider: provider));
-    SealedCredential refused(String outcome, {String named = ''}) =>
-        SealedCredential(outcome: outcome, sealed: '', name: named, kind: '', detail: '');
+    SealedCredential refused(String outcome, {String named = '', String detail = ''}) =>
+        SealedCredential(outcome: outcome, sealed: '', name: named, kind: '', detail: detail);
+    const signIn = 'Sign in on the machine it was meant for.';
     if (name != null && (agent != null || provider != null)) return refused('FAILED');
     if (_isNotAKey(key)) return refused('BAD_KEY', named: name ?? '');
     final String sealedName;
@@ -141,11 +97,15 @@ class CarryingFakeBackend extends FakeBackend implements CarryingBackend {
       if (!theStoreIs.readable) return refused('VAULT_LOCKED');
       final entry = theStoreIs.credentials.where((each) => each.name == name).firstOrNull;
       if (entry == null) return refused('NO_SUCH_ENTRY');
+      if (const <String>{'oauth', 'access-token'}.contains(entry.type)) {
+        return refused('SIGN_IN_INSTEAD', named: name, detail: signIn);
+      }
       (sealedName, kind) = (entry.name, entry.type);
     } else {
       if (!theAgentsItHas.any((each) => each.name == agent)) return refused('NO_SUCH_AGENT');
       final held = theSignInsItsAgentsHold.where((each) => each.agent == agent && each.provider == provider);
       if (held.isEmpty) return refused('NOTHING_TO_IMPORT');
+      if (!held.first.isApiKey) return refused('SIGN_IN_INSTEAD', detail: signIn);
       // Under the name an import here would store it under: the provider's own key, as this machine names it.
       final stored = theProvidersItHas.providers.where((each) => each.name == provider).firstOrNull;
       (sealedName, kind) = (stored?.credentialName ?? provider!, held.first.kind);

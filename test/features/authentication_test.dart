@@ -12,6 +12,7 @@ import './step/it_says.dart';
 import './step/i_open_the_provider.dart';
 import './step/the_command_to_store_one_is.dart';
 import './step/the_store_cannot_be_read.dart';
+import './step/the_agent_holds_an_api_key_for.dart';
 import './step/the_import_button_says.dart';
 import './step/i_import_what_the_agent_already_has.dart';
 import './step/the_provider_says.dart';
@@ -66,15 +67,17 @@ void main() {
     });
     testWidgets('''what an agent already holds there is imported without a secret crossing''', (tester) async {
       await bddSetUp(tester);
+      await theAgentHoldsAnApiKeyFor(tester, 'an-agent', 'a-provider');
       await iShowWhatThisMachineCanAuthenticateAgainst(tester);
       await iOpenTheProvider(tester, 'A Provider');
-      await theImportButtonSays(tester, 'already has on this computer');
+      await theImportButtonSays(tester, 'has on this computer');
       await iImportWhatTheAgentAlreadyHas(tester);
-      await theProviderSays(tester, 'a-provider', 'Stored as an-agent: 51 characters');
+      await theProviderSays(tester, 'a-provider', 'Stored as a-provider: 51 characters');
       await noSecretCrossedTheSocket(tester);
     }, tags: ['linux']);
     testWidgets('''nothing to import is a sentence with a next step, never a failure''', (tester) async {
       await bddSetUp(tester);
+      await theAgentHoldsAnApiKeyFor(tester, 'an-agent', 'a-provider');
       await importingWillFindNothing(tester);
       await iShowWhatThisMachineCanAuthenticateAgainst(tester);
       await iOpenTheProvider(tester, 'A Provider');
@@ -84,6 +87,7 @@ void main() {
     });
     testWidgets('''a refused import is said at its button, and the providers stay read''', (tester) async {
       await bddSetUp(tester);
+      await theAgentHoldsAnApiKeyFor(tester, 'an-agent', 'a-provider');
       await importingWillBeRefused(tester);
       await iShowWhatThisMachineCanAuthenticateAgainst(tester);
       await iOpenTheProvider(tester, 'A Provider');
@@ -93,6 +97,7 @@ void main() {
     });
     testWidgets('''a shut store is not drawn as a missing credential''', (tester) async {
       await bddSetUp(tester);
+      await theAgentHoldsAnApiKeyFor(tester, 'an-agent', 'a-provider');
       await importingWillFindTheStoreShut(tester);
       await iShowWhatThisMachineCanAuthenticateAgainst(tester);
       await iOpenTheProvider(tester, 'A Provider');

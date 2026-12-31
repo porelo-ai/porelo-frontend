@@ -89,7 +89,7 @@ class StartWorkDialog extends StatefulWidget {
   /// nothing here reaches that machine.
   final Future<void> Function()? onStoreTheCredential;
 
-  /// Runs the machine's own import of a sign-in it found, in a terminal there, then asks again; null likewise.
+  /// Runs the machine's own import of an API key it found, in a terminal there, then asks again; null likewise.
   final Future<void> Function()? onImportTheSignIn;
 
   /// Runs the agent's own login in a terminal on the machine, then asks again; null likewise.
@@ -903,7 +903,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
   );
 }
 
-/// Copies what the agent already holds on the machine into the vault there, by the machine's own command.
+/// Copies the API key the agent already holds on the machine into the vault there, by the machine's own command.
 class _ImportTheSignIn extends StatelessWidget {
   const _ImportTheSignIn({required this.onImport});
 
@@ -914,7 +914,7 @@ class _ImportTheSignIn extends StatelessWidget {
     key: const Key('start-import'),
     onPressed: () => onImport(),
     icon: const Icon(Icons.download_outlined, size: Sizes.rowIcon),
-    label: const Text('Use the sign-in found on the machine'),
+    label: const Text('Use the API key found on the machine'),
   );
 }
 
@@ -1640,7 +1640,7 @@ class _SignInFirst extends StatelessWidget {
                 icon: const Icon(Icons.login, size: Sizes.rowIcon),
                 label: Text('Sign in to $label'),
               ),
-              // The other way, after the sign-in: copy what the agent already holds on the machine.
+              // The other way, after the sign-in: copy the API key the agent already holds on the machine.
               if (onImportTheSignIn != null && (starting.readiness?.importCommand.isNotEmpty ?? false))
                 _ImportTheSignIn(onImport: onImportTheSignIn!),
               // The daemon's words: one that does not parse is not offered, rather than thrown on a press.

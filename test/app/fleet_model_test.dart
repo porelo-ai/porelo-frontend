@@ -445,7 +445,10 @@ class _Wedged implements FleetBackend {
   Future<Providers> providers() async => const Providers(providers: <Provider>[], readable: true);
 
   @override
-  Future<Imported> importCredential({String? agent, String? configDirectory}) async =>
+  Future<List<ImportableCredential>> importableCredentials() async => const <ImportableCredential>[];
+
+  @override
+  Future<Imported> importCredential({String? agent, String? provider, String? configDirectory}) async =>
       const Imported(outcome: 'IMPORTED', name: '', type: '', length: 0, source: '', detail: '');
 
   @override
@@ -1036,7 +1039,10 @@ class _Machine implements FleetBackend {
   Future<Providers> providers() async => const Providers(providers: <Provider>[], readable: true);
 
   @override
-  Future<Imported> importCredential({String? agent, String? configDirectory}) async =>
+  Future<List<ImportableCredential>> importableCredentials() async => const <ImportableCredential>[];
+
+  @override
+  Future<Imported> importCredential({String? agent, String? provider, String? configDirectory}) async =>
       const Imported(outcome: 'IMPORTED', name: '', type: '', length: 0, source: '', detail: '');
 
   @override

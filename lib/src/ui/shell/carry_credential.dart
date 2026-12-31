@@ -10,7 +10,8 @@ import '../carry_credential_dialog.dart';
 /// Carries one of this computer's credentials for [provider] to [machine]'s vault, porelo to porelo.
 ///
 /// [thisComputer] makes this computer's own daemon, asked afresh over its own socket; [stillWatching] says whether the
-/// window still shows [machine] with these [tools]; [notWatchedYet] tells the person that nothing was done.
+/// window still shows [machine] with these [tools]; [notWatchedYet] tells the person that nothing was done. [signIn] opens
+/// the sign-in of an agent on [machine], where the person chose that in place of a subscription sign-in that stays here.
 Future<void> carryCredentialTo(
   BuildContext context, {
   required Machine machine,
@@ -20,6 +21,7 @@ Future<void> carryCredentialTo(
   required CarryingBackend Function() thisComputer,
   required bool Function() stillWatching,
   required VoidCallback notWatchedYet,
+  required Future<void> Function(String agent, String label) signIn,
 }) async {
   final watched = machines.watching(machine)?.backend;
   if (watched == null || watched is! CarriesCredentials) return notWatchedYet();
@@ -37,23 +39,25 @@ Future<void> carryCredentialTo(
     return here;
   }
 
-  await showCarryCredential(
+  final chosen = await showCarryCredential(
     context,
     provider: provider,
     hostName: machine.name,
-    sources: () async {
+    offers: () async {
       final on = await ready();
+      // Neither list keeps the vault's entries from showing: one that was not read is said as that, never as empty.
+      final held = _orNull(on.importableCredentials);
+      final hostAgents = _orNull(host.agentsOn);
       final vault = await on.credentials();
       final agents = await on.agentsOn();
-      List<ImportableCredential>? importable;
-      try {
-        importable = await on.importableCredentials();
-      } on Object {
-        // An older Porelo, or one whose listing failed: the agents' own findings stand in, and the vault's entries
-        // still show.
-        importable = null;
-      }
-      return sourcesFor(provider, vault: vault, agents: agents.agents, importable: importable);
+      return offersFor(
+        provider,
+        hostName: machine.name,
+        vault: vault,
+        agents: agents.agents,
+        held: await held,
+        hostAgents: (await hostAgents)?.agents,
+      );
     },
     carry: (source, {required replace}) async {
       return carry(here: await ready(), host: receiver, source: source, provider: provider.name, replace: replace);
@@ -61,5 +65,16 @@ Future<void> carryCredentialTo(
   );
   if (!stillWatching()) return;
   // What the host holds now decides which providers it reads as authenticated.
-  await tools.run(() => tools.authentication.look(host));
+  final looked = tools.run(() => tools.authentication.look(host));
+  if (chosen != null) await signIn(chosen.agent, chosen.agentLabel);
+  await looked;
+}
+
+/// What [read] answers, or null where it failed.
+Future<T?> _orNull<T>(Future<T> Function() read) async {
+  try {
+    return await read();
+  } on Object {
+    return null;
+  }
 }

@@ -396,7 +396,7 @@ void main() {
       await theMachineWasToldThePersonReachesItFromAnotherOne(tester);
       await theTerminalOfTheSigninRunsOverSshOn(tester, 'alice@vm');
     });
-    testWidgets('''a machine that holds a sign-in already offers its import, and forces nothing by itself''', (
+    testWidgets('''a machine that holds an API key already offers its import, and forces nothing by itself''', (
       tester,
     ) async {
       await bddSetUp(tester);
@@ -409,12 +409,12 @@ void main() {
       await theMachineWasAskedToStartSignins(tester, 1);
       await noSigninWasForced(tester);
       await startingIsNotOfferedYet(tester);
-      await iPress(tester, 'Use the sign-in found on the machine');
+      await iPress(tester, 'Use the API key found on the machine');
       await startingIsOffered(tester);
       await noSigninWasForced(tester);
       await nothingWasStarted(tester);
     });
-    testWidgets('''a sign-in anyway is the second press after the machine said it holds one''', (tester) async {
+    testWidgets('''a sign-in anyway is the second press after the machine said it holds an API key''', (tester) async {
       await bddSetUp(tester);
       await theMachineSaysIs(tester, 'an-agent', 'NOT_SIGNED_IN');
       await theMachineRefusesTheSigninAs(tester, 'ALREADY_SIGNED_IN');
@@ -422,7 +422,7 @@ void main() {
       await iCallIt(tester, 'schema-work');
       await iChooseTheAgent(tester, 'An Agent');
       await iPress(tester, 'Sign in');
-      await iPress(tester, 'Sign in anyway, beside the sign-in found');
+      await iPress(tester, 'Sign in anyway, beside the API key found');
       await theLastSigninWasForced(tester);
       await theTerminalOfIsOpenOverTheForm(tester, 'porelo-login-an-agent');
       await startingIsNotOfferedYet(tester);

@@ -9,7 +9,7 @@ import '../support/world.dart';
 Future<void> noSecretCrossedTheSocket(WidgetTester tester) async {
   expect(World.backend.imports, isNotEmpty);
   expect(
-    World.backend.imports.every((agent) => agent == null || agent.isNotEmpty),
+    World.backend.imports.every((each) => (each.agent?.isNotEmpty ?? true) && (each.provider?.isNotEmpty ?? true)),
     isTrue,
     reason: 'an empty agent name matches nothing and must never be sent as one',
   );

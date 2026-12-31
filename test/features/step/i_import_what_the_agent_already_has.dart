@@ -5,7 +5,7 @@ import '../support/world.dart';
 
 /// Usage: I import what the agent already has
 Future<void> iImportWhatTheAgentAlreadyHas(WidgetTester tester) async {
-  final action = find.byKey(const Key('import-credential')).first;
+  final action = find.byKey(const Key('import-credential an-agent')).first;
   await tester.ensureVisible(action);
   await tester.pump();
   await tester.tap(action);

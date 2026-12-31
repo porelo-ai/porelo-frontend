@@ -12,21 +12,21 @@ Feature: Carrying a credential from this computer to a host
     # Harm: a carry says it went while the host holds nothing, or the host's page still reads the provider as not
     # authenticated after it, so somebody carries again or starts work that fails for want of it.
     Scenario: an entry of the vault here is carried, and the host reads its provider as authenticated
-        Given the vault here holds {'an-agent'} of kind {'oauth'}
+        Given the vault here holds {'an-agent'} of kind {'api-key'}
         Then it says {'other-provider · not authenticated'}
         When I open the provider {'Another Provider'}
         And I import {'other-provider'} from this computer
         And I pick {'vault an-agent'} to carry
         And I press {'Carry to elsewhere'}
         Then the carry says {'Carried: the host holds it as an-agent'}
-        And the host holds {'an-agent'} of kind {'oauth'}
+        And the host holds {'an-agent'} of kind {'api-key'}
         When I press {'Close'}
         Then it says {'other-provider · authenticated'}
 
-    # Harm: a sign-in porelo lists an agent here holding is not offered, is sealed by a vault name rather than by agent
+    # Harm: an API key porelo lists an agent here holding is not offered, is sealed by a vault name rather than by agent
     # and provider, or carrying it leaves the host's provider unauthenticated.
-    Scenario: the sign-in an agent here holds is carried, and the host reads its provider as authenticated
-        Given the agent {'an-agent'} here is signed in to {'other-provider'} as {'oauth'}
+    Scenario: the API key an agent here holds is carried, and the host reads its provider as authenticated
+        Given the agent {'an-agent'} here is signed in to {'other-provider'} as {'api-key'}
         Then it says {'other-provider · not authenticated'}
         When I open the provider {'Another Provider'}
         And I import {'other-provider'} from this computer
@@ -34,21 +34,35 @@ Feature: Carrying a credential from this computer to a host
         And I press {'Carry to elsewhere'}
         Then the carry says {'Carried: the host holds it as an-agent'}
         And this computer sealed what {'an-agent'} holds for {'other-provider'}
-        And the host holds {'an-agent'} of kind {'oauth'}
+        And the host holds {'an-agent'} of kind {'api-key'}
         When I press {'Close'}
         Then it says {'other-provider · authenticated'}
+
+    # Harm: a subscription sign-in that ends by itself reaches a host, or the refusal is a bare word that says neither
+    # why nor what to do instead.
+    Scenario: a sign-in that is a subscription by the time it is carried stays here, and says to sign in on the host
+        Given the agent {'an-agent'} here is signed in to {'other-provider'} as {'api-key'}
+        When I open the provider {'Another Provider'}
+        And I import {'other-provider'} from this computer
+        And I pick {'agent an-agent'} to carry
+        And the agent {'an-agent'} here now holds only {'oauth'} for {'other-provider'}
+        And I press {'Carry to elsewhere'}
+        Then the carry says {'a copy could not be renewed. Sign in on the host instead.'}
+        And it does not say {'SIGN_IN_INSTEAD'}
+        When I press {'Cancel'}
+        Then it says {'other-provider · not authenticated'}
 
     # Harm: a carry overwrites what the host already holds without being asked, or the replace asked for reuses the
     # spent one-use key and never lands.
     Scenario: what the host already holds is kept until replacing it is asked for
-        Given the host already holds {'an-agent'} of kind {'api-key'}
-        And the vault here holds {'an-agent'} of kind {'oauth'}
+        Given the host already holds {'an-agent'} of kind {'oauth'}
+        And the vault here holds {'an-agent'} of kind {'api-key'}
         When I open the provider {'Another Provider'}
         And I import {'other-provider'} from this computer
         And I pick {'vault an-agent'} to carry
         And I press {'Carry to elsewhere'}
         Then the carry says {'The host already holds an-agent and kept it'}
-        And the host holds {'an-agent'} of kind {'api-key'}
+        And the host holds {'an-agent'} of kind {'oauth'}
         When I press {'Replace it on the host'}
         Then the carry says {'Carried: the host holds it as an-agent'}
-        And the host holds {'an-agent'} of kind {'oauth'}
+        And the host holds {'an-agent'} of kind {'api-key'}

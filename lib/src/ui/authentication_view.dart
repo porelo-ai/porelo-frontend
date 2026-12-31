@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/authentication.dart';
+import '../app/held_credentials.dart';
 import 'expandable_list_row.dart';
 import 'filtered_list_section.dart';
 import 'page_explanation.dart' show counted;
@@ -19,6 +20,8 @@ class AuthenticationView extends StatelessWidget {
   const AuthenticationView({
     required this.authentication,
     required this.onImport,
+    required this.onSignIn,
+    this.agents = const <Agent>[],
     this.filter,
     this.reads = ImportReads.thisComputer,
     this.onCarry,
@@ -39,8 +42,14 @@ class AuthenticationView extends StatelessWidget {
   /// What the machine has.
   final Authentication authentication;
 
-  /// Imports what an agent already holds there. No secret crosses doing it.
-  final void Function(String? agent) onImport;
+  /// The agents installed there, as far as they are read: whose key it is by name, and who can sign in.
+  final List<Agent> agents;
+
+  /// Imports the API key an agent already holds there for a provider. No secret crosses doing it.
+  final void Function(String agent, Provider provider) onImport;
+
+  /// Opens the sign-in of an agent there: the way for one signed in with a subscription, which is never imported.
+  final void Function(Agent agent) onSignIn;
 
   /// The page's filter, which narrows these rows as it narrows the page's others.
   final TextEditingController? filter;
@@ -95,7 +104,12 @@ class AuthenticationView extends StatelessWidget {
                   _ProviderRow(
                     provider: provider,
                     readable: authentication.readable,
-                    onImport: () => onImport(provider.name),
+                    keyHolders: <(String, String)>[
+                      for (final agent in authentication.keyHoldersFor(provider.name)) (agent, labelOf(agent, agents)),
+                    ],
+                    subscribers: authentication.subscribersTo(provider.name, agents),
+                    onImport: (agent) => onImport(agent, provider),
+                    onSignIn: onSignIn,
                     reads: reads,
                     onCarry: onCarry == null ? null : () => onCarry!(provider),
                     importSaid: authentication.importedFor == provider.name ? authentication.importSaid : '',
@@ -161,7 +175,10 @@ class _ProviderRow extends StatelessWidget {
   const _ProviderRow({
     required this.provider,
     required this.readable,
+    required this.keyHolders,
+    required this.subscribers,
     required this.onImport,
+    required this.onSignIn,
     required this.reads,
     required this.onCarry,
     required this.importSaid,
@@ -171,7 +188,14 @@ class _ProviderRow extends StatelessWidget {
 
   final Provider provider;
   final bool readable;
-  final VoidCallback onImport;
+
+  /// The agents there that hold an API key for it, each by its name and what to call it.
+  final List<(String, String)> keyHolders;
+
+  /// The agents there signed in to it with a subscription, which sign in for Porelo instead.
+  final List<Agent> subscribers;
+  final void Function(String agent) onImport;
+  final void Function(Agent agent) onSignIn;
   final ImportReads reads;
   final VoidCallback? onCarry;
 
@@ -281,20 +305,35 @@ class _ProviderRow extends StatelessWidget {
             ),
           ),
         ],
-        Padding(
-          padding: const EdgeInsets.fromLTRB(Space.normal, 0, Space.normal, Space.normal),
-          child: Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              key: const Key('import-credential'),
-              onPressed: importing ? null : onImport,
-              icon: const Icon(Icons.download_outlined, size: Sizes.rowIcon),
-              // No secret crosses this: the daemon reads the agent's own config on its own disk,
-              // and only a name comes back.
-              label: Text('Import what the agent already has ${reads.words}'),
+        for (final (agent, label) in keyHolders)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.normal, 0, Space.normal, Space.normal),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: Key('import-credential $agent'),
+                onPressed: importing ? null : () => onImport(agent),
+                icon: const Icon(Icons.download_outlined, size: Sizes.rowIcon),
+                // No secret crosses this: the daemon reads the agent's own config on its own disk,
+                // and only a name comes back.
+                label: Text('Import the API key $label has ${reads.words}'),
+              ),
             ),
           ),
-        ),
+        // A subscription sign-in is never copied, since a copy cannot be renewed: the agent signs in for Porelo.
+        for (final agent in subscribers)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.normal, 0, Space.normal, Space.normal),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: Key('provider-sign-in ${agent.name}'),
+                onPressed: () => onSignIn(agent),
+                icon: const Icon(Icons.login, size: Sizes.rowIcon),
+                label: Text('Sign in to ${agent.label.isEmpty ? agent.name : agent.label}…'),
+              ),
+            ),
+          ),
         if (onCarry != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.normal, 0, Space.normal, Space.normal),

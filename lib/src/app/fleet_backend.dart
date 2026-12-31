@@ -465,8 +465,11 @@ abstract interface class SignsAgentsIn {
   /// Which providers this machine has, and where a credential for each belongs.
   Future<Providers> providers();
 
-  /// Imports a credential an agent already holds on the machine. Moves no secret through here.
-  Future<Imported> importCredential({String? agent, String? configDirectory});
+  /// The API keys this machine's installed agents hold, by name only. **Slow**: each agent is asked per provider.
+  Future<List<ImportableCredential>> importableCredentials();
+
+  /// Imports the API key [agent] already holds on the machine for [provider]. Moves no secret through here.
+  Future<Imported> importCredential({String? agent, String? provider, String? configDirectory});
 }
 
 /// Files a person hands to a running task.
@@ -898,9 +901,6 @@ abstract interface class ChecksProjectFiles {
 ///
 /// Apart from [FleetBackend] so a stand-in that cannot carry says so by not being one.
 abstract interface class CarriesCredentials {
-  /// The sign-ins this machine's installed agents hold, by name only.
-  Future<List<ImportableCredential>> importableCredentials();
-
   /// A one-use key on this machine to seal a credential to.
   Future<CredentialReceiver> credentialReceiver();
 
@@ -1646,8 +1646,8 @@ class PoreloBackend
   Future<Providers> providers() => _opened().providers();
 
   @override
-  Future<Imported> importCredential({String? agent, String? configDirectory}) =>
-      _opened().importCredential(agent: agent, configDirectory: configDirectory);
+  Future<Imported> importCredential({String? agent, String? provider, String? configDirectory}) =>
+      _opened().importCredential(agent: agent, provider: provider, configDirectory: configDirectory);
 
   @override
   Future<List<ImportableCredential>> importableCredentials() => _opened().importableCredentials();

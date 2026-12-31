@@ -28,13 +28,13 @@ StockKey _wanted(String name, {String project = 'acme', DateTime? until}) => Sto
 /// A frame that knows of the projects in no organization what the test sets.
 class _Frame implements BlockFrame {
   bool sure = true;
-  Completer<void>? holds;
+  Completer<void>? pending;
   final asked = <(String machine, String project)>[];
 
   @override
   Future<bool> inNoOrganization(Machine machine, String project) async {
     asked.add((machine.name, project));
-    await holds?.future;
+    await pending?.future;
     return sure;
   }
 
@@ -54,7 +54,7 @@ class _Stock extends FakeBackend implements CertifiesStock {
   StockCertificateRefused? refusing;
   Object? keyStockFails;
   Object? certifyFails;
-  Completer<void>? holds;
+  Completer<void>? pending;
 
   final asked = <(String project, String purpose, int count, DateTime until)>[];
   final releases = <StockRelease>[];
@@ -70,7 +70,7 @@ class _Stock extends FakeBackend implements CertifiesStock {
   }) async {
     asked.add((project, purpose, count, until));
     releases.add(release);
-    await holds?.future;
+    await pending?.future;
     if (keyStockFails case final failure?) throw failure;
     if (lockedFor > 0) {
       lockedFor--;
@@ -240,13 +240,13 @@ void main() {
   test('one filling per machine at a time', () async {
     stock
       ..wanted = [_wanted('ahead-0000000a')]
-      ..holds = Completer<void>();
+      ..pending = Completer<void>();
     final first = _ask(host, 'there', 'planner/run-1', 1, until).toList();
     final second = _ask(host, 'there', 'planner/run-2', 1, until).toList();
     await pumpEventQueue();
 
     expect(stock.asked.map((each) => each.$2), ['planner/run-1']);
-    stock.holds!.complete();
+    stock.pending!.complete();
     await Future.wait([first, second]);
     expect(stock.asked.map((each) => each.$2), ['planner/run-1', 'planner/run-2']);
   });
@@ -255,7 +255,7 @@ void main() {
   test("the agent's refusal and the machine's are said in words", () async {
     stock.wanted = [_wanted('ahead-0000000a')];
     host.certifyKey = (key, {required project, required certifiers, required until, required release}) async =>
-        throw const CertifyRefused('Your SSH agent holds no key to certify this task with.');
+        throw const CertifyRefused('Your SSH agent pending no key to certify this task with.');
     await expectLater(
       _ask(host, 'there', 'planner/run-1', 1, until).toList(),
       throwsA(isA<BlockCertifyRefused>().having((each) => each.words, 'words', contains('SSH agent'))),
@@ -338,7 +338,7 @@ void main() {
   // Harm: an organization that does not answer keeps the machine's queue after the person gave up, so no later release
   // is ever certified.
   test('a cancelled order does not wait for whether the project is in no organization', () async {
-    final frame = host.frame = _Frame()..holds = Completer<void>();
+    final frame = host.frame = _Frame()..pending = Completer<void>();
     stock
       ..wanted = [_wanted('ahead-0000000a')]
       ..certifiers = const [];
@@ -429,7 +429,7 @@ void main() {
   test('an order cancelled in the queue keeps its place until the one before it ends', () async {
     stock
       ..wanted = [_wanted('ahead-0000000a')]
-      ..holds = Completer<void>();
+      ..pending = Completer<void>();
     final first = _ask(host, 'there', 'planner/run-1', 1, until).toList();
     final queued = _ask(host, 'there', 'planner/run-2', 1, until).listen((_) {});
     final third = _ask(host, 'there', 'planner/run-3', 1, until).toList();
@@ -439,7 +439,7 @@ void main() {
     await pumpEventQueue();
     expect(stock.asked.map((each) => each.$2), ['planner/run-1']);
 
-    stock.holds!.complete();
+    stock.pending!.complete();
     await Future.wait([first, third]);
     expect(stock.asked.map((each) => each.$2), ['planner/run-1', 'planner/run-3']);
   });

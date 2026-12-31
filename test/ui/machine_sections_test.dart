@@ -586,9 +586,9 @@ void main() {
     World.machines.select(first);
     await World.settle(tester);
     final providers = tester.widget<AuthenticationView>(find.byType(AuthenticationView));
-    providers.onImport('second-provider');
+    providers.onImport('second-agent', providers.authentication.providers.single);
     await World.settle(tester);
-    expect(World.elsewhere.imports, ['second-provider']);
+    expect(World.elsewhere.imports, [(agent: 'second-agent', provider: 'second-provider')]);
     expect(World.backend.imports, isEmpty);
   });
 

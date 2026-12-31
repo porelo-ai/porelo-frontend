@@ -15,21 +15,21 @@ Command signInCommand(SigningIn signingIn, {String? busy}) => Command(
   unavailableNow: () => busy ?? signingIn.whySignInCannot,
 );
 
-/// Imports the sign-in the machine found in its own agent directory, the first way after it said it holds one.
+/// Imports the API key the machine found in its own agent directory, the first way after it said it holds one.
 Command importTheSignInCommand(SigningIn signingIn, {String? busy}) => Command(
   id: 'work.importTheSignIn',
-  label: 'Use the sign-in found on the machine',
+  label: 'Use the API key found on the machine',
   group: 'Work',
   home: Home.openedView,
   run: () => unawaited(signingIn.importTheSignIn()),
   unavailableNow: () => busy ?? signingIn.whyImportCannot,
 );
 
-/// Signs the agent in with a sign-in of its own although the machine holds one: the second decision, offered only
+/// Signs the agent in with a sign-in of its own although the machine holds an API key: the second decision, offered only
 /// after the machine said so, and only on the person's press.
 Command signInAnywayCommand(SigningIn signingIn, {String? busy}) => Command(
   id: 'work.signInAnyway',
-  label: 'Sign in anyway, beside the sign-in found',
+  label: 'Sign in anyway, beside the API key found',
   group: 'Work',
   home: Home.openedView,
   run: () => unawaited(signingIn.signIn(force: true)),

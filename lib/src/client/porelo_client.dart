@@ -504,8 +504,8 @@ class PoreloClient {
   Future<Providers> providers() => _tasks.providers();
 
   /// See [VaultApi.importCredential].
-  Future<Imported> importCredential({String? agent, String? configDirectory}) =>
-      _vault.importCredential(agent: agent, configDirectory: configDirectory);
+  Future<Imported> importCredential({String? agent, String? provider, String? configDirectory}) =>
+      _vault.importCredential(agent: agent, provider: provider, configDirectory: configDirectory);
 
   /// See [VaultApi.importableCredentials].
   Future<List<ImportableCredential>> importableCredentials() => _vault.importableCredentials();
