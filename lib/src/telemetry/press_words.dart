@@ -1596,6 +1596,8 @@ abstract final class PressWords {
     'terminal-link-copy',
     'terminal-links',
     'terminal-links-list',
+    'terminal-text-larger',
+    'terminal-text-smaller',
     'tile',
     'tile-after-restart',
     'tile-attach',

@@ -92,6 +92,14 @@ own, and the window sees to three things around it:
 - **The line under the terminal names Shift+PgUp**, which every task's tmux takes; PgUp alone goes back only in a task
   whose image binds it, which the window cannot see.
 
+**The text of a terminal has a size of its own** (`LookSettings.terminalText`), one for every terminal a person works in:
+a task's on *Work* and in the side panel, its *Earlier output*, and a machine's console. `TerminalTextSize` hands it down
+from the window's root, and the zoom multiplies it like everything else; the small terminals in dialogs and wizards keep
+theirs. The two buttons stand in the window's own area right above the terminal, at the right end of the line there, never
+on its surface: the program owns every cell of it. A press gives the keyboard back, and the machine is told the new
+columns and rows as after any resize. In *Earlier output* the line in the middle of the view is brought back there after
+the lines broke anew; at the newest line the view stays at the newest line. What was selected there is let go.
+
 **Links take no height from the terminal.** What a task's program marked as links stands behind *Links (n)* at the end of
 the line under the terminal, in a list with the addresses in full, the newest first, each to open or to copy. Only a
 login's own page is a button in sight. The terminal keeps no link with its cells, so a click on the words opens nothing.
@@ -1117,7 +1125,8 @@ interfaces, plain types and stand-ins;
 - **What a block says of a task** (`Block.decorate`, `lib/src/ui/block_task_elements.dart`) stands at the places
   `BlockSlot` names: the task's row, its page, and the line above its terminal or log under *Work*. There an element is
   one line of buttons high at most and one member of the line's own group, so several stand beside each other and break
-  as the names do; where no block has one, nothing is added. A word of a block draws that line anew and never the
+  as the names do; where the room is short, the key hint and the size buttons beside them go to the line below. Where no
+  block has one, nothing is added. A word of a block draws that line anew and never the
   terminal, and a fault stays in its element's place.
 - **Leaving and closing**: a block is asked whether its page may be left, and told whether the window closes or the
   person goes to another page, so its question speaks of closing or of leaving.

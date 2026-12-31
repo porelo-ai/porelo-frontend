@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porelo_block/porelo_block.dart' show BlockSlot;
@@ -206,6 +207,13 @@ class _RunningViewState extends State<RunningView> {
       session.task == tile.task!.name &&
       session.machine == tile.machine &&
       session.startedAt == tile.task!.startedAt;
+
+  /// Whether [tile]'s terminal stands below the bar, and no log and no sentence in its place.
+  bool _showsSession(Tile tile) =>
+      _inATerminal(tile) &&
+      _isSessionOf(widget.sessions.current, tile) &&
+      (!_view.terminalEnded(tile.machine.name, tile.task!) || _keepsWhatWasSaid(tile)) &&
+      Sessions.whyNot(tile.task!, tile.machine) == null;
 
   /// Brings the session in line with the tab chosen, after the frame, since opening one tells everybody.
   void _settle(Tile? tile) {
@@ -443,6 +451,7 @@ class _RunningViewState extends State<RunningView> {
     final small = Theme.of(context).textTheme.bodySmall?.copyWith(color: console.muted);
     final name = task.shown;
     final terminal = _inATerminal(tile);
+    final links = blockTaskElements(widget.blockTasks, BlockTasks.named(tile.machine, task), BlockSlot.terminalBar);
     return ColoredBox(
       color: console.background,
       child: Padding(
@@ -477,7 +486,7 @@ class _RunningViewState extends State<RunningView> {
                 child: const Text('Image settings'),
               ),
             if (widget.viewOf?.call(tile) case final view?) _viewButton(tile, view),
-            ...blockTaskElements(widget.blockTasks, BlockTasks.named(tile.machine, task), BlockSlot.terminalBar),
+            ...links,
           ],
           <Widget>[
             if (terminal) Text('Ctrl+PgUp / PgDn: next agent', style: small),
@@ -489,6 +498,8 @@ class _RunningViewState extends State<RunningView> {
               ),
             if (!terminal) _followSwitch(context, tile, small),
           ],
+          _showsSession(tile) ? TerminalTextButtons(keyboard: widget.focusNode) : null,
+          linked: links.isNotEmpty,
         ),
       ),
     );
@@ -519,8 +530,16 @@ class _RunningViewState extends State<RunningView> {
     );
   }
 
-  /// What the bar names, and at its far end what can be done here; one after the other on a narrow window.
-  Widget _barLayout(BuildContext context, List<Widget> names, List<Widget> doing) {
+  /// What the bar names, and at its far end what can be done here; one after the other on a narrow window. [textSize]
+  /// stands at the right end of either. Where the names are [linked] by a building block, the links keep their place
+  /// beside them, and what can be done here goes to the line below where the room is short.
+  Widget _barLayout(
+    BuildContext context,
+    List<Widget> names,
+    List<Widget> doing,
+    Widget? textSize, {
+    required bool linked,
+  }) {
     Widget wrap(List<Widget> children) => Wrap(
       spacing: Space.normal,
       runSpacing: Space.tight,
@@ -529,14 +548,48 @@ class _RunningViewState extends State<RunningView> {
     );
     // The tree stays beside a tablet's page, so the bar needs its wrapping layout there too.
     if (!WindowSize.fromContext(context).showsTwoPanes) {
-      return KeyedSubtree(key: const Key('running-bar'), child: wrap(<Widget>[...names, ...doing]));
+      if (textSize == null) {
+        return KeyedSubtree(key: const Key('running-bar'), child: wrap(<Widget>[...names, ...doing]));
+      }
+      return Column(
+        key: const Key('running-bar'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          wrap(names),
+          Row(
+            children: <Widget>[
+              Expanded(child: wrap(doing)),
+              textSize,
+            ],
+          ),
+        ],
+      );
+    }
+    final end = <Widget>[
+      wrap(doing),
+      if (textSize != null) ...[const SizedBox(width: Space.small), textSize],
+    ];
+    if (linked) {
+      return SizedBox(
+        key: const Key('running-bar'),
+        width: double.infinity,
+        child: _LastAtTheEnd(
+          spacing: Space.normal,
+          runSpacing: Space.tight,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: <Widget>[
+            ...names,
+            Row(mainAxisSize: MainAxisSize.min, children: end),
+          ],
+        ),
+      );
     }
     return Row(
       key: const Key('running-bar'),
       children: <Widget>[
         Expanded(child: wrap(names)),
         const SizedBox(width: Space.normal),
-        wrap(doing),
+        ...end,
       ],
     );
   }
@@ -860,5 +913,31 @@ class _LogTabState extends State<_LogTab> {
       listenable: widget.logs,
       builder: (context, _) => LogView(tail: tail, logs: widget.logs, onClose: () {}, headed: false),
     );
+  }
+}
+
+/// A [Wrap] from left to right whose last child stands at the right end of its line.
+class _LastAtTheEnd extends Wrap {
+  const _LastAtTheEnd({super.spacing, super.runSpacing, super.crossAxisAlignment, super.children});
+
+  @override
+  RenderWrap createRenderObject(BuildContext context) => _RenderLastAtTheEnd(
+    spacing: spacing,
+    runSpacing: runSpacing,
+    crossAxisAlignment: crossAxisAlignment,
+    textDirection: TextDirection.ltr,
+  );
+}
+
+class _RenderLastAtTheEnd extends RenderWrap {
+  _RenderLastAtTheEnd({super.spacing, super.runSpacing, super.crossAxisAlignment, super.textDirection});
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    if (lastChild case final last?) {
+      final at = last.parentData! as WrapParentData;
+      at.offset = Offset(size.width - last.size.width, at.offset.dy);
+    }
   }
 }

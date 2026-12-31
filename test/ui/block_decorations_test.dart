@@ -486,6 +486,19 @@ void main() {
       expect(pressed, ['here', 'there']);
     });
 
+    // Harm: the link drops below the names while the key hint takes its place.
+    testWidgets('keeps the link beside the names, and what is short of room goes below', (tester) async {
+      await start(tester, width: 1280);
+      block.decorations[shell()] = link('Open the analysis');
+      block.say();
+      await toRunning(tester);
+      await choose(tester, inATerminal);
+      final line = tester.getRect(find.byKey(const Key('running-image-settings')));
+      final at = tester.getRect(find.widgetWithText(TextButton, 'Open the analysis'));
+      expect(at.center.dy, moreOrLessEquals(line.center.dy, epsilon: 1));
+      expect(tester.getRect(inTheLine('Ctrl+PgUp / PgDn: next agent')).bottom, greaterThan(at.center.dy));
+    });
+
     // Harm: a link that leads to another task's page, or a terminal closed for a word of a block.
     testWidgets('follows its block and the tab, and the terminal stays open', (tester) async {
       await start(tester);

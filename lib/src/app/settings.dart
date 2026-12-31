@@ -234,6 +234,18 @@ class Settings extends ChangeNotifier {
   /// Chooses whether they are covered and remembers it for the next run.
   Future<void> setHideAddresses({required bool hide}) => _look.setHideAddresses(hide: hide);
 
+  /// The sizes a person moves through for the text of the terminals they work in.
+  static const terminalTextSizes = LookSettings.terminalTextSizes;
+
+  /// How large the terminals a person works in draw their text.
+  int get terminalText => _look.terminalText;
+
+  /// Draws the terminals' text one step larger, up to the last step.
+  Future<void> terminalTextLarger() => _look.terminalTextLarger();
+
+  /// Draws the terminals' text one step smaller, down to the first step.
+  Future<void> terminalTextSmaller() => _look.terminalTextSmaller();
+
   /// The zoom steps a person moves through, in percent, as a browser offers them.
   static const zoomSteps = LookSettings.zoomSteps;
 

@@ -112,6 +112,20 @@ class ConsolePanelView extends StatelessWidget {
                         color: Primitives.panelHead,
                         child: _Head(panel: panel, session: session, onClose: onClose, onOpenTaskPage: onOpenTaskPage),
                       ),
+                      if (session != null)
+                        ColoredBox(
+                          color: Primitives.panelHead,
+                          child: SizedBox(
+                            height: Sizes.terminalTextLine,
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: Padding(
+                                padding: const EdgeInsets.only(right: Space.normal),
+                                child: TerminalTextButtons(keyboard: terminalFocus, color: console.strong),
+                              ),
+                            ),
+                          ),
+                        ),
                       Divider(height: Sizes.divider, thickness: Sizes.divider, color: TerminalLook.screen.edge),
                       Expanded(
                         child: switch (session) {

@@ -8,6 +8,7 @@ import 'theme.dart';
 
 import 'missing_collectors_said.dart';
 import 'shell.dart';
+import 'terminal_look.dart';
 import 'zoom.dart';
 import '../app/installation_run.dart' show StartEntry;
 import '../app/run_porelo.dart' show runPorelo;
@@ -231,7 +232,15 @@ class PoreloApp extends StatelessWidget {
       // menus too. The zoom stands inside the walk's frame: its panel keeps its own size beside the window, which a
       // zoomed panel would leave no room for.
       builder: (context, child) {
-        final zoomed = Zoomed(percent: settings.zoomPercent, child: child!);
+        final zoomed = Zoomed(
+          percent: settings.zoomPercent,
+          child: TerminalTextSize(
+            size: settings.terminalText.toDouble(),
+            smaller: settings.terminalText > Settings.terminalTextSizes.first ? settings.terminalTextSmaller : null,
+            larger: settings.terminalText < Settings.terminalTextSizes.last ? settings.terminalTextLarger : null,
+            child: child!,
+          ),
+        );
         return ZoomKeys(
           zoomIn: settings.zoomIn,
           zoomOut: settings.zoomOut,

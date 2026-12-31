@@ -139,3 +139,76 @@ abstract final class TerminalLook {
     secondary: theme.blue,
   );
 }
+
+/// How large the terminals a person works in draw their text, for everything below it, and what makes it another.
+class TerminalTextSize extends InheritedWidget {
+  /// Takes the size and the two steps from it.
+  const TerminalTextSize({
+    required this.size,
+    required this.smaller,
+    required this.larger,
+    required super.child,
+    super.key,
+  });
+
+  /// The size of the text.
+  final double size;
+
+  /// One step smaller; null at the first step.
+  final VoidCallback? smaller;
+
+  /// One step larger; null at the last step.
+  final VoidCallback? larger;
+
+  /// The size at [context], the usual one where nothing above it says one.
+  static double of(BuildContext context) => _of(context)?.size ?? Sizes.sessionText;
+
+  static TerminalTextSize? _of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<TerminalTextSize>();
+
+  @override
+  bool updateShouldNotify(TerminalTextSize old) => old.size != size;
+}
+
+/// *Smaller terminal text* and *Larger terminal text* beside each other, for the line right above a terminal.
+class TerminalTextButtons extends StatelessWidget {
+  /// Takes where the keyboard goes after a press, and the icons' color where the line has another than the window's.
+  const TerminalTextButtons({required this.keyboard, this.color, super.key});
+
+  /// The terminal's keyboard, which a press gives back.
+  final FocusNode keyboard;
+
+  /// The icons' color, or null for the window's own.
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = TerminalTextSize._of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        _button(const Key('terminal-text-smaller'), 'Smaller terminal text', Icons.text_decrease, text?.smaller),
+        _button(const Key('terminal-text-larger'), 'Larger terminal text', Icons.text_increase, text?.larger),
+      ],
+    );
+  }
+
+  Widget _button(Key key, String words, IconData icon, VoidCallback? step) => IconButton(
+    key: key,
+    tooltip: words,
+    style: IconButton.styleFrom(
+      minimumSize: const Size.square(Sizes.terminalTextButton),
+      padding: EdgeInsets.zero,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    ),
+    color: color,
+    disabledColor: color?.withValues(alpha: 0.4),
+    iconSize: Sizes.terminalTextIcon,
+    icon: Icon(icon),
+    onPressed: step == null
+        ? null
+        : () {
+            step();
+            keyboard.requestFocus();
+          },
+  );
+}

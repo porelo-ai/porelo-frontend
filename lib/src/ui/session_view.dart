@@ -289,7 +289,7 @@ class _SessionViewState extends State<SessionView> {
                                             // events: there the text-input path this widget uses elsewhere delivered
                                             // Enter, Backspace and the page keys and no letter at all.
                                             hardwareKeyboardOnly: desk.isWindows,
-                                            textStyle: const TerminalStyle(fontSize: Sizes.sessionText),
+                                            textStyle: TerminalStyle(fontSize: TerminalTextSize.of(context)),
                                           ),
                                         ),
                                       ),

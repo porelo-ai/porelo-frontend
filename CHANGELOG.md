@@ -24,6 +24,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Two buttons right above a terminal, *Smaller terminal text* and *Larger terminal text*, change the size of its text and of its *Earlier output* alone, in steps from 8 to 32. The size is one for the terminals of tasks, in the side panel too, and for the consoles of machines, and it is kept. The zoom of the whole window stays as it is.
 - A building block can put a link into the line above a task's terminal or log under *Work*, after its names and buttons.
 - A start from the *Planning* board that is refused says in plain words what is wrong and what puts it right. Where an agent must sign in first, the button for it stands beside the words.
 - *Tasks* and *Work* show every start from its first second, whoever began it: the step it is at, how many of the repositories are there, a bar of how much is done, about how long it still takes, and *Stop*. One that waits says for what, and one that failed or was refused says why, with *Sign in* or *Unlock the vault* where that puts it right.

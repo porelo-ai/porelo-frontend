@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/rendering.dart' show SelectedContent;
+import 'package:flutter/rendering.dart' show RenderAbstractViewport, SelectedContent;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -47,6 +47,9 @@ class _EarlierOutputPaneState extends State<EarlierOutputPane> {
   /// Where it stands: 0 at its newest line, more the older.
   final _scroll = ScrollController();
 
+  /// What selects in the lines, another one for each recording.
+  var _area = GlobalKey<SelectionAreaState>();
+
   /// What is selected, for the copy keys.
   String? _selected;
 
@@ -70,6 +73,65 @@ class _EarlierOutputPaneState extends State<EarlierOutputPane> {
   void initState() {
     super.initState();
     _askForMore();
+  }
+
+  double? _textSize;
+
+  /// The line held in the middle of the view while the lines take another size, and how far down it that point is; null
+  /// once they stand. A further size meanwhile holds the same one, since the lines have not been laid out yet.
+  _Held? _held;
+
+  /// Another size of the text moves every line: the one in the middle of the view is brought back there.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final size = TerminalTextSize.of(context);
+    final before = _textSize;
+    _textSize = size;
+    if (before == null || before == size) return;
+    // Flutter measures a selection before the lines have their new layout, and fails on one scrolled away.
+    // A blank line selected has no text, so whether there is one is not asked.
+    _area.currentState?.selectableRegion.clearSelection();
+    if (!_scroll.hasClients) return;
+    // At the newest line it stays there, as the terminal does at its end.
+    if (_held == null && _scroll.position.pixels <= _scroll.position.minScrollExtent) return;
+    if (_held ?? _middle() case final held?) _hold(_Held(held.index, held.part));
+  }
+
+  _Held? _middle() {
+    final middle = _scroll.position.viewportDimension / 2;
+    for (final MapEntry(key: index, value: line) in _copied.entries) {
+      if (line.place case (final top, final height)? when top <= middle && top + height > middle) {
+        return _Held(index, (middle - top) / height);
+      }
+    }
+    return null;
+  }
+
+  /// Scrolls [held] back to the middle of the view once the lines are laid out in their new size. A line that broke
+  /// anew may stand past what is built: the view then goes towards it first, at most [tries] times.
+  void _hold(_Held held, {int tries = 4}) {
+    _held = held;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // A newer size holds the line now.
+      if (!mounted || !identical(_held, held)) return;
+      if (!_scroll.hasClients || _copied.isEmpty) return _held = null;
+      final at = _scroll.position;
+      void to(double pixels) => at.jumpTo(pixels.clamp(at.minScrollExtent, at.maxScrollExtent));
+      if (_copied[held.index]?.place case (final top, final height)?) {
+        to(at.pixels + at.viewportDimension / 2 - (top + held.part * height));
+        // The lines stand where the view went only after the next frame.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (identical(_held, held)) _held = null;
+        });
+      } else if (tries > 0) {
+        to(at.pixels + (held.index > _copied.keys.first ? 1 : -1) * at.viewportDimension);
+        _hold(held, tries: tries - 1);
+      } else {
+        _held = null;
+      }
+      WidgetsBinding.instance.scheduleFrame();
+    });
   }
 
   @override
@@ -118,7 +180,7 @@ class _EarlierOutputPaneState extends State<EarlierOutputPane> {
   @override
   Widget build(BuildContext context) {
     const console = TerminalLook.screen;
-    final text = TerminalLook.text(size: Sizes.sessionText);
+    final text = TerminalLook.text(size: TerminalTextSize.of(context));
     final small = Theme.of(context).textTheme.bodySmall?.copyWith(color: console.muted);
     return Focus(
       focusNode: widget.focusNode,
@@ -131,6 +193,7 @@ class _EarlierOutputPaneState extends State<EarlierOutputPane> {
             final lines = widget.earlier.lines;
             if (_of != widget.earlier.of) {
               _of = widget.earlier.of;
+              _area = GlobalKey<SelectionAreaState>();
               _selected = null;
             }
             // Between the terminal's own lines and the recording's older ones.
@@ -175,7 +238,7 @@ class _EarlierOutputPaneState extends State<EarlierOutputPane> {
                     onPointerDown: (_) => widget.focusNode.requestFocus(),
                     child: TrackpadAsWheel(
                       child: SelectionArea(
-                        key: ValueKey<String?>(_of),
+                        key: _area,
                         focusNode: _selectionFocus,
                         onSelectionChanged: (content) => _selected = content?.plainText,
                         // The newest line is index 0 at the bottom: older lines come in at the top and move nothing.
@@ -291,6 +354,14 @@ class _EarlierOutputPaneState extends State<EarlierOutputPane> {
   }
 }
 
+/// The point [part] of the way down the line [index], held in the middle of the view for one change of the size.
+class _Held {
+  _Held(this.index, this.part);
+
+  final int index;
+  final double part;
+}
+
 /// The line [child] as it is copied: Flutter joins what is selected in several texts without any line end, so each line
 /// adds its own where the one below it is selected too.
 class _Copied extends StatefulWidget {
@@ -312,7 +383,7 @@ class _Copied extends StatefulWidget {
 }
 
 class _CopiedState extends State<_Copied> {
-  late final _delegate = _CopiedDelegate(() => widget);
+  late final _delegate = _CopiedDelegate(() => widget, () => context);
 
   @override
   void initState() {
@@ -346,9 +417,19 @@ class _CopiedState extends State<_Copied> {
 }
 
 class _CopiedDelegate extends StaticSelectionContainerDelegate {
-  _CopiedDelegate(this._line);
+  _CopiedDelegate(this._line, this._context);
 
   final _Copied Function() _line;
+  final BuildContext Function() _context;
+
+  /// Where the line stands in the list's view, from its top, and how high it is, as last laid out; null for one the
+  /// list keeps without showing it, as it does a selected line scrolled away.
+  (double top, double height)? get place {
+    final box = _context().findRenderObject() as RenderBox?;
+    if (box == null || !box.attached || !box.hasSize || box.size.isEmpty) return null;
+    final top = box.localToGlobal(Offset.zero, ancestor: RenderAbstractViewport.of(box)).dy;
+    return top.isFinite ? (top, box.size.height) : null;
+  }
 
   bool get _selected => super.getSelectedContent() != null;
 

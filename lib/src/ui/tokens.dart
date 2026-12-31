@@ -754,6 +754,15 @@ abstract final class Sizes {
   /// A task's terminal session, and its earlier output read back above it.
   static const sessionText = 13.0;
 
+  /// A button that changes the size of a terminal's text.
+  static const terminalTextButton = 28.0;
+
+  /// The icon of such a button.
+  static const terminalTextIcon = 18.0;
+
+  /// The line of those buttons between the side panel's head and its terminal.
+  static const terminalTextLine = 32.0;
+
   /// The line height of terminal text, as a terminal spaces its rows.
   static const terminalLineHeight = 1.25;
 

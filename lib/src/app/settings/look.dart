@@ -112,6 +112,30 @@ class LookSettings {
     await _link.write();
   }
 
+  /// The sizes a person moves through for the text of the terminals they work in.
+  static const terminalTextSizes = [8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24, 28, 32];
+
+  /// How large the terminals a person works in draw their text, 13 where nothing was chosen; the zoom multiplies it.
+  int get terminalText => _terminalText;
+  int _terminalText = 13;
+
+  /// Draws the terminals' text one step larger, up to the last step.
+  Future<void> terminalTextLarger() => _terminalTextTo(
+    terminalTextSizes.firstWhere((size) => size > _terminalText, orElse: () => terminalTextSizes.last),
+  );
+
+  /// Draws the terminals' text one step smaller, down to the first step.
+  Future<void> terminalTextSmaller() => _terminalTextTo(
+    terminalTextSizes.lastWhere((size) => size < _terminalText, orElse: () => terminalTextSizes.first),
+  );
+
+  Future<void> _terminalTextTo(int size) async {
+    if (size == _terminalText) return;
+    _terminalText = size;
+    _link.notify();
+    await _link.write();
+  }
+
   /// The pages whose explanation has stood open its one time.
   Set<String> get explanationsSeen => Set<String>.unmodifiable(_explanationsSeen);
   List<String> _explanationsSeen = const <String>[];
@@ -183,6 +207,7 @@ class LookSettings {
     _hideAddresses = stored['hideAddresses'] == true;
     // Only a step this window offers; any other stored value leaves the usual size.
     if (stored['zoomPercent'] case final int zoom when zoomSteps.contains(zoom)) _zoomPercent = zoom;
+    if (stored['terminalText'] case final int size when terminalTextSizes.contains(size)) _terminalText = size;
     _logLevel.value = LogLevel.values.where((each) => each.word == stored['logLevel']).firstOrNull ?? LogLevel.info;
     _traces.value =
         TraceChoice.values.where((each) => each.word == stored['traces']).firstOrNull ?? TraceChoice.automatic;
@@ -208,6 +233,7 @@ class LookSettings {
     'appearance': _appearance.name,
     'hideAddresses': _hideAddresses,
     'zoomPercent': _zoomPercent,
+    'terminalText': _terminalText,
     'logLevel': _logLevel.value.word,
     'traces': _traces.value.word,
     'explanationsSeen': _explanationsSeen,

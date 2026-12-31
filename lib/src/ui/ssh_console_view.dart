@@ -264,26 +264,39 @@ class _SshConsoleViewState extends State<SshConsoleView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Wrap(
-            spacing: Space.normal,
-            runSpacing: Space.small,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
-                _openAsRoot ? 'Root console on ${machine.name}' : 'SSH Console on ${machine.name}',
-                style: Theme.of(context).textTheme.titleMedium,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: Space.normal,
+                      runSpacing: Space.small,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          _openAsRoot ? 'Root console on ${machine.name}' : 'SSH Console on ${machine.name}',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        TextButton(
+                          key: const Key('ssh-console-close'),
+                          onPressed: _close,
+                          child: const Text('Close the console'),
+                        ),
+                      ],
+                    ),
+                    SelectableText(
+                      (_line ?? const []).join(' '),
+                      key: const Key('ssh-console-line'),
+                      style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                    ),
+                  ],
+                ),
               ),
-              TextButton(
-                key: const Key('ssh-console-close'),
-                onPressed: _close,
-                child: const Text('Close the console'),
-              ),
+              TerminalTextButtons(keyboard: _keyboard),
             ],
-          ),
-          SelectableText(
-            (_line ?? const []).join(' '),
-            key: const Key('ssh-console-line'),
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
           ),
           const SizedBox(height: Space.small),
           Expanded(
@@ -299,7 +312,7 @@ class _SshConsoleViewState extends State<SshConsoleView> {
                   controller: _selection,
                   focusNode: _keyboard,
                   padding: const EdgeInsets.all(Space.small),
-                  textStyle: const TerminalStyle(fontSize: 13),
+                  textStyle: TerminalStyle(fontSize: TerminalTextSize.of(context)),
                 ),
               ),
             ),
