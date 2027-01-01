@@ -613,7 +613,7 @@ class _RunningViewState extends State<RunningView> {
   Widget _followSwitch(BuildContext context, Tile tile, TextStyle? style) => ListenableBuilder(
     listenable: widget.logs,
     builder: (context, _) {
-      final tail = widget.logs.find(tile.task!.name, taskLog, formatted: true);
+      final tail = widget.logs.find(tile.task!.name, taskLog, machine: tile.machine.name, formatted: true);
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
@@ -904,6 +904,7 @@ class _LogTabState extends State<_LogTab> {
           fleet.backend,
           task,
           taskLog,
+          machine: widget.tile.machine.name,
           formatted: true,
           earlierLines: hasPart(fleet, MachinePart.earlierLines),
           called: () => fleet.shownOf(task),

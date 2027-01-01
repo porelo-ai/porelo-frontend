@@ -1840,17 +1840,19 @@ class _ShellState extends State<Shell> {
       tile.fleet.backend,
       task.name,
       taskLog,
+      machine: tile.machine.name,
       formatted: true,
       earlierLines: hasPart(tile.fleet, MachinePart.earlierLines),
       called: () => tile.fleet.shownOf(task.name),
     );
-    widget.services.shell.openLog(task.name, taskLog, formatted: true);
+    widget.services.shell.openLog(task.name, taskLog, machine: tile.machine.name, formatted: true);
   }
 
   /// Asks which log, then opens it; the task's own straight away where its machine lists none to choose from. Reading
   /// starts whether or not it stays on screen.
   Future<void> _askWhichLog(Task task) async {
     final fleet = _fleet;
+    final machine = widget.services.machines.current.name;
     if (fleet == null) return _notWatchedYet();
     final log = hasPart(fleet, MachinePart.logList)
         ? await askWhichLog(context, task: task.shown, logs: fleet.backend.logsOf(task.name))
@@ -1860,10 +1862,11 @@ class _ShellState extends State<Shell> {
       fleet.backend,
       task.name,
       log,
+      machine: machine,
       earlierLines: hasPart(fleet, MachinePart.earlierLines),
       called: () => fleet.shownOf(task.name),
     );
-    widget.services.shell.openLog(task.name, log);
+    widget.services.shell.openLog(task.name, log, machine: machine);
   }
 
   /// Asks before removing, then removes. The refusal, if there is one, arrives on its own.

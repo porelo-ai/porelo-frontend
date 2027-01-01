@@ -74,7 +74,7 @@ void main() {
     World.fleet.selectTask(task);
     await World.gate.lookAt(World.backend, World.fleet.projects.first.project);
     await World.gate.look(World.backend, World.gate.waiting.first);
-    World.logs.open(World.fleet.backend, task, 'agent');
+    World.logs.open(World.fleet.backend, task, 'agent', machine: World.machines.current.name);
     for (final (place, open) in [
       ('a task', World.shell.openDetail),
       ('the gate', World.shell.openGate),
@@ -82,7 +82,7 @@ void main() {
       ('what may be reached', World.shell.openEgress),
       ('the backups', World.shell.openBackups),
       ('the operations', World.shell.openOperations),
-      ('a log', () => World.shell.openLog(task, 'agent')),
+      ('a log', () => World.shell.openLog(task, 'agent', machine: World.machines.current.name)),
     ]) {
       await visit(place, () {
         World.shell.goTo(Section.work);

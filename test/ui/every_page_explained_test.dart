@@ -198,7 +198,7 @@ void main() {
       const BackupsOpened(),
       const OperationsOpened(),
       const ReviewOpened(),
-      LogOpened(World.fleet.tasks.first.name, 'agent'),
+      LogOpened(World.fleet.tasks.first.name, 'agent', machine: World.machines.current.name),
     ]) {
       kinds.add(_kind(opened));
       if (opened is NothingOpened) continue;
@@ -221,9 +221,9 @@ void main() {
             World.shell.openOperations();
           case ReviewOpened():
             World.shell.openReview();
-          case LogOpened(:final task, :final log):
-            World.logs.open(World.fleet.backend, task, log);
-            World.shell.openLog(task, log);
+          case LogOpened(:final machine, :final task, :final log):
+            World.logs.open(World.fleet.backend, task, log, machine: machine);
+            World.shell.openLog(task, log, machine: machine);
         }
       });
     }
@@ -337,5 +337,5 @@ final _all = <Opened>[
   const BackupsOpened(),
   const OperationsOpened(),
   const ReviewOpened(),
-  const LogOpened('', ''),
+  const LogOpened('', '', machine: ''),
 ];

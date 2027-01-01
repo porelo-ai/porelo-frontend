@@ -261,7 +261,10 @@ class ReviewOpened extends Opened {
 /// One of a task's logs.
 class LogOpened extends Opened {
   /// Constructor taking which log of which task.
-  const LogOpened(this.task, this.log, {this.formatted = false});
+  const LogOpened(this.task, this.log, {required this.machine, this.formatted = false});
+
+  /// The name of the machine the task is on.
+  final String machine;
 
   /// Whether it is read as the task's agent shows it.
   final bool formatted;
@@ -612,7 +615,8 @@ class ShellModel extends ChangeNotifier {
   void openOperations() => _open(const OperationsOpened());
 
   /// Opens one of a task's logs.
-  void openLog(String task, String log, {bool formatted = false}) => _open(LogOpened(task, log, formatted: formatted));
+  void openLog(String task, String log, {required String machine, bool formatted = false}) =>
+      _open(LogOpened(task, log, machine: machine, formatted: formatted));
 
   /// Opens what is waiting at the selected project's gate.
   void openGate() => _open(const GateOpened());
@@ -663,7 +667,8 @@ class ShellModel extends ChangeNotifier {
     final open = _opened;
     final same = switch ((open, what)) {
       (OperationOpened(:final id), OperationOpened(id: final next)) => id == next,
-      (LogOpened(:final task, :final log), LogOpened(task: final t, log: final l)) => task == t && log == l,
+      (LogOpened(:final machine, :final task, :final log), LogOpened(machine: final m, task: final t, log: final l)) =>
+        machine == m && task == t && log == l,
       (OperationOpened() || LogOpened(), _) => false,
       _ => open.runtimeType == what.runtimeType,
     };

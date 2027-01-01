@@ -13,7 +13,14 @@ import 'fleet_backend.dart';
 /// record follows, for the same reason.
 class LogTail {
   /// Constructor taking which log of which task this is.
-  LogTail({required this.task, required this.log, this.formatted = false, this.earlierLines = true, this._called});
+  LogTail({
+    required this.machine,
+    required this.task,
+    required this.log,
+    this.formatted = false,
+    this.earlierLines = true,
+    this._called,
+  });
 
   final String Function()? _called;
 
@@ -25,6 +32,9 @@ class LogTail {
 
   /// Whether its lines come as the task's agent shows them, hidden ones left out.
   final bool formatted;
+
+  /// The name of the machine the task is on: another one may have a task of the same name.
+  final String machine;
 
   /// The container the log belongs to.
   final String task;
@@ -236,18 +246,21 @@ enum OlderLines {
   failed,
 }
 
+typedef _LogKey = ({String machine, String task, String log, bool formatted});
+
 /// Every log this session has opened, and what it has read.
 class Logs extends ChangeNotifier {
-  final Map<String, LogTail> _open = <String, LogTail>{};
-  final Map<String, StreamSubscription<LogChunk>> _reading = <String, StreamSubscription<LogChunk>>{};
-  final Map<String, FleetBackend> _backends = <String, FleetBackend>{};
+  final Map<_LogKey, LogTail> _open = <_LogKey, LogTail>{};
+  final Map<_LogKey, StreamSubscription<LogChunk>> _reading = <_LogKey, StreamSubscription<LogChunk>>{};
+  final Map<_LogKey, FleetBackend> _backends = <_LogKey, FleetBackend>{};
   bool _disposed = false;
 
   /// What has been opened, oldest first.
   List<LogTail> get all => List<LogTail>.unmodifiable(_open.values);
 
   /// One that is already open, or null.
-  LogTail? find(String task, String log, {bool formatted = false}) => _open[_keyOf(task, log, formatted)];
+  LogTail? find(String task, String log, {required String machine, bool formatted = false}) =>
+      _open[(machine: machine, task: task, log: log, formatted: formatted)];
 
   /// How many of a log's last lines are read when it is opened.
   static const int firstLines = 1000;
@@ -258,15 +271,23 @@ class Logs extends ChangeNotifier {
     FleetBackend backend,
     String task,
     String log, {
+    required String machine,
     bool formatted = false,
     bool earlierLines = true,
     String Function()? called,
   }) {
-    final key = _keyOf(task, log, formatted);
+    final key = (machine: machine, task: task, log: log, formatted: formatted);
     final already = _open[key];
     if (already != null) return already;
 
-    final tail = LogTail(task: task, log: log, formatted: formatted, earlierLines: earlierLines, called: called);
+    final tail = LogTail(
+      machine: machine,
+      task: task,
+      log: log,
+      formatted: formatted,
+      earlierLines: earlierLines,
+      called: called,
+    );
     _open[key] = tail;
     _backends[key] = backend;
     _read(key, backend, tail);
@@ -281,7 +302,7 @@ class Logs extends ChangeNotifier {
   // With [replacing], what the window holds stays until the first chunk arrives: a log that cannot be read
   // from its end leaves what was read where it is, and [notServed] says why.
   void _read(
-    String key,
+    _LogKey key,
     FleetBackend backend,
     LogTail tail, {
     bool replacing = false,
@@ -336,7 +357,7 @@ class Logs extends ChangeNotifier {
   /// Nothing is asked while a page is on its way, once the log's start is reached, where the machine
   /// does not serve it, or after a refusal until [tail] is asked again with [retryOlder].
   Future<void> readOlder(LogTail tail, {bool again = false}) async {
-    final key = _keyOf(tail.task, tail.log, tail.formatted);
+    final key = _keyOf(tail);
     final backend = _backends[key];
     final before = tail.start;
     final of = tail.of;
@@ -444,7 +465,7 @@ class Logs extends ChangeNotifier {
 
   /// Reads the log again from its end, forgetting what the window held.
   void readNewest(LogTail tail) {
-    final key = _keyOf(tail.task, tail.log, tail.formatted);
+    final key = _keyOf(tail);
     final backend = _backends[key];
     if (_disposed || _open[key] != tail || backend == null) return;
     _readAgain(
@@ -457,7 +478,7 @@ class Logs extends ChangeNotifier {
 
   // Reads from the end again, and replaces what the window holds once a first reply arrives, never before.
   void _readAgain(
-    String key,
+    _LogKey key,
     FleetBackend backend,
     LogTail tail, {
     String? notice,
@@ -469,7 +490,7 @@ class Logs extends ChangeNotifier {
     _notify();
   }
 
-  bool _stale(String key, LogTail tail, int generation) =>
+  bool _stale(_LogKey key, LogTail tail, int generation) =>
       _disposed || _open[key] != tail || tail.generation != generation;
 
   /// Switches following: off keeps what is read from moving while the reading goes on, on takes the view to the
@@ -487,7 +508,7 @@ class Logs extends ChangeNotifier {
 
   /// Closes one and forgets what it read.
   void close(LogTail tail) {
-    final key = _keyOf(tail.task, tail.log, tail.formatted);
+    final key = _keyOf(tail);
     _stopReading(key);
     _open.remove(key);
     _backends.remove(key);
@@ -504,10 +525,10 @@ class Logs extends ChangeNotifier {
     return '$error';
   }
 
-  static String _keyOf(String task, String log, [bool formatted = false]) =>
-      formatted ? '$task/$log, formatted' : '$task/$log';
+  static _LogKey _keyOf(LogTail tail) =>
+      (machine: tail.machine, task: tail.task, log: tail.log, formatted: tail.formatted);
 
-  void _stopReading(String key) {
+  void _stopReading(_LogKey key) {
     _reading.remove(key)?.cancel();
   }
 

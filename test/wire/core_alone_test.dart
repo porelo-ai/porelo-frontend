@@ -111,7 +111,13 @@ void main() {
       shell: shell,
       starting: starting,
     ).openWork(held: held, handIns: handIns, notWatchedYet: ([_]) => fail('it is watched'));
-    final tail = logs.open(fleet.backend, task.name, taskLog, earlierLines: hasPart(fleet, MachinePart.earlierLines));
+    final tail = logs.open(
+      fleet.backend,
+      task.name,
+      taskLog,
+      machine: 'here',
+      earlierLines: hasPart(fleet, MachinePart.earlierLines),
+    );
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(tail.wantsOlder, isFalse);
     await fleet.stopWork(task.name);

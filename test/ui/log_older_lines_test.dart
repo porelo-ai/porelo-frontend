@@ -38,7 +38,7 @@ void main() {
     configure?.call(backend);
     logs = Logs();
     addTearDown(logs.dispose);
-    tail = logs.open(backend, 'work', 'agent.log', formatted: formatted);
+    tail = logs.open(backend, 'work', 'agent.log', machine: 'here', formatted: formatted);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(

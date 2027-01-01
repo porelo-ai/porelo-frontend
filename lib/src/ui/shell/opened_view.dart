@@ -237,8 +237,8 @@ Widget? openedView(ShellServices services, OpenedViewPorts ports, {Machine? on})
             : () => unawaited(ports.openTheTrial(on: machine)),
         onEndTrial: () => unawaited(ports.endTheTrial(on: machine)),
       );
-    case LogOpened(:final task, :final log, :final formatted):
-      final tail = services.logs.find(task, log, formatted: formatted);
+    case LogOpened(machine: final onMachine, :final task, :final log, :final formatted):
+      final tail = services.logs.find(task, log, machine: onMachine, formatted: formatted);
       if (tail == null) return null;
       return LogView(tail: tail, logs: services.logs, onClose: services.shell.close);
     case OperationsOpened():
