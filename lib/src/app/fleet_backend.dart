@@ -343,6 +343,8 @@ abstract interface class StartsWork {
   /// [conversation] is the chat the task talks in, by name; null for none.
   /// [hostFolder] is a folder of the host the task runs on, by its whole path, given to the task. It is sent only with
   /// [insecureAccepted], the person's word after the reminder, and that only with a folder.
+  ///
+  /// [runtimeNoticeShown] is the id of the [RuntimeNotice] the person read before this start.
   Stream<StartEvent> startTask({
     String? task,
     String? project,
@@ -366,6 +368,7 @@ abstract interface class StartsWork {
     String? conversation,
     String? hostFolder,
     bool insecureAccepted = false,
+    String? runtimeNoticeShown,
   });
 
   /// Starts the review of the pull request at [url], open from the checkout at [checkout] on the machine, or runs the
@@ -1183,6 +1186,7 @@ class PoreloBackend
     String? conversation,
     String? hostFolder,
     bool insecureAccepted = false,
+    String? runtimeNoticeShown,
   }) => _followed(
     () => _opened().start(
       task: task,
@@ -1207,6 +1211,7 @@ class PoreloBackend
       conversation: conversation,
       hostDirectory: hostFolder,
       hostDirectoryAccepted: insecureAccepted ? true : null,
+      runtimeNoticeShown: runtimeNoticeShown,
       certify: asksToCertify && !dryRun,
     ),
     project: project,

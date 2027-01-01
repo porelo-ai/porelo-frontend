@@ -779,8 +779,11 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
     String? conversation,
     String? hostFolder,
     bool insecureAccepted = false,
+    String? runtimeNoticeShown,
   }) {
     startedHostFolders.add((folder: hostFolder, accepted: insecureAccepted));
+    runtimeNoticesShown.add(runtimeNoticeShown);
+    if (runtimeNoticeShown == runtimeNotice?.id) runtimeNotice = null;
     // As a machine does: refused before anything is made.
     if (hostFolder != null && !whatItIs.capabilities.offers('HostDirectory')) {
       return Stream.error(const DaemonRefusal('InvalidParameter', {'parameter': 'hostDirectory'}));
@@ -815,6 +818,13 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
 
   /// The folder of the host each start gave its task, and whether the reminder was accepted.
   final List<({String? folder, bool accepted})> startedHostFolders = [];
+
+  /// What is still to be said before the first task under a weaker runtime starts here; a start that names its id
+  /// takes it away.
+  RuntimeNotice? runtimeNotice;
+
+  /// The notice of a runtime each start says the person read, null where it says none.
+  final List<String?> runtimeNoticesShown = [];
 
   /// Every stop asked for, by task.
   final List<String> stops = <String>[];
@@ -1304,6 +1314,7 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
               'securityClass': each.securityClass,
               'runtime': ?each.runtime,
               'lacks': ?each.lacks,
+              'weaker': each.weaker,
               'state': each.state,
               'running': each.running,
               'helpers': each.helpers,
@@ -1574,6 +1585,7 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
     securityClass: task.securityClass,
     runtime: task.runtime,
     lacks: task.lacks,
+    weaker: task.weaker,
     state: task.state,
     running: task.running,
     helpers: task.helpers,
@@ -2311,7 +2323,10 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
     if (!answer.ready) return answer.goingTo(target);
     if (sources == null) {
       // None of a checkout's subtrees is checked where all of it goes back into the checkout.
-      return (target?.intoACheckout ?? false ? answer : _withTheSubtreesOf(repository, answer)).goingTo(target);
+      return (target?.intoACheckout ?? false ? answer : _withTheSubtreesOf(repository, answer)).goingTo(
+        target,
+        notice: runtimeNotice,
+      );
     }
     final checks = <SourceCheck>[
       for (final source in sources.take(checksOnly ?? sources.length))
@@ -4223,8 +4238,11 @@ diff --git a/lib/money.dart b/lib/money.dart
     reviewedWithoutLineEndings.add(ignoreLineEndings);
     // The commit that waits under that name now, as the machine names what its review is of.
     final waiting = <PendingPush>[...theGate.pending, for (final gate in theGatesIn.values) ...gate.pending];
+    final push = waiting.where((push) => push.name == name).firstOrNull;
     return PushReview(
-      commit: waiting.where((push) => push.name == name).firstOrNull?.commit,
+      commit: push?.commit,
+      // As the machine recorded it with the push, whatever became of its task.
+      protection: push?.protection ?? const RecordedProtection(),
       diff: ignoreLineEndings == true ? theDiffWithoutLineEndings : theDiff,
       log: 'commit 9a3c1f2\n\n    Round to the nearest penny',
       files: theRanking,
@@ -5501,6 +5519,7 @@ class World {
               'securityClass': was.securityClass,
               'runtime': ?was.runtime,
               'lacks': ?was.lacks,
+              'weaker': was.weaker,
               'state': running ? 'Up 4 minutes' : 'Exited (0) 12 minutes ago',
               'running': running,
               'startAction': running ? 'RUNNING' : 'RESUME',
@@ -6049,7 +6068,8 @@ class World {
     ], reason: 'choosing $choice in $field');
   }
 
-  /// Puts a message in [task]'s mailbox that waits for a person, readable in full, and answers it.
+  /// Puts a message in [task]'s mailbox that waits for a person, readable in full, and answers it. [sender] is what the
+  /// machine recorded of the protection of its own task that wrote it; empty where it says that none did.
   static HeldMessage holdAMessage({
     required String task,
     required String peer,
@@ -6059,6 +6079,7 @@ class World {
     String direction = 'out',
     String cause = '',
     List<HeldExplanation> explanations = const [],
+    Map<String, Object?> sender = const {},
   }) {
     final number = backend.heldForAPerson.length + 1;
     final fields = <String, dynamic>{
@@ -6077,7 +6098,7 @@ class World {
         for (final each in explanations) {'ruleId': each.ruleId, 'summary': each.summary, 'reason': each.reason},
       ],
     };
-    final message = HeldMessage.from(said(contract.HeldMessage.fromJson, fields));
+    final message = HeldMessage.from(said(contract.HeldMessage.fromJson, {...fields, ...sender}));
     backend.heldForAPerson.add(message);
     backend.readable[message.message] = HeldMessageRead.from(
       said(contract.ReadHeldAnswer.fromJson, <String, dynamic>{
@@ -6485,6 +6506,7 @@ Map<String, dynamic> wire(Task task) => <String, dynamic>{
   'securityClass': task.securityClass,
   'runtime': ?task.runtime,
   'lacks': ?task.lacks,
+  'weaker': task.weaker,
   'state': task.state,
   'running': task.running,
   'helpers': task.helpers,

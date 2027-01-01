@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/commands.dart';
 import '../app/task_certifying.dart';
+import 'protected_words.dart';
 import 'tokens.dart';
 import 'window_size.dart';
 
@@ -44,8 +45,17 @@ class ExpandableListRow extends StatefulWidget {
     this.subtitleMaxLines = 2,
     this.primaryFilled = false,
     this.wrapTitle = false,
+    this.sign,
+    this.titleTask,
     super.key,
   });
+
+  /// A small sign behind the title, which stays whole where the title is cut.
+  final Widget? sign;
+
+  /// The task [title] names, by its words there, whose sign stands beside them, or behind a title kept to one line; null
+  /// where it names none.
+  final ({TaskProtection protection, String named})? titleTask;
 
   /// Next steps offered on the row itself, for a row with more than one: beside its title, or under
   /// it on a narrow window.
@@ -146,6 +156,8 @@ class _ExpandableListRowState extends State<ExpandableListRow> {
                             leading: widget.leading,
                             title: widget.title,
                             wrapTitle: widget.wrapTitle,
+                            sign: widget.sign,
+                            titleTask: widget.titleTask,
                             titleKey: widget.titleKey,
                             subtitle: (_expanded ? null : why) ?? widget.subtitle ?? '',
                             subtitleMaxLines: widget.subtitleMaxLines,
@@ -351,8 +363,23 @@ class _RowWords extends StatelessWidget {
     required this.subtitleMaxLines,
     required this.state,
     this.titleKey,
+    this.sign,
+    this.titleTask,
   });
+  final ({TaskProtection protection, String named})? titleTask;
   final Widget leading;
+  final Widget? sign;
+
+  // Behind the words, where it stays whole however far they are cut.
+  static Widget _signed(Widget words, Widget? sign) => sign == null
+      ? words
+      : Row(
+          children: [
+            Flexible(child: words),
+            sign,
+          ],
+        );
+
   final String title;
   final bool wrapTitle;
   final String subtitle;
@@ -368,19 +395,29 @@ class _RowWords extends StatelessWidget {
         card: ListCardWidth.of(context) ?? constraints.maxWidth,
         words: constraints.maxWidth,
       );
+      final name = Tooltip(
+        message: title,
+        child: ProtectedWords(
+          title,
+          // A cut title would take the sign with it, which then stands behind the words.
+          protection: wrapTitle ? titleTask?.protection : null,
+          after: titleTask?.named,
+          textKey: titleKey,
+          maxLines: wrapTitle ? null : 1,
+          overflow: wrapTitle ? TextOverflow.visible : TextOverflow.ellipsis,
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+      );
       final words = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Tooltip(
-            message: title,
-            child: Text(
-              title,
-              key: titleKey,
-              maxLines: wrapTitle ? null : 1,
-              overflow: wrapTitle ? TextOverflow.visible : TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-          ),
+          if (titleTask case (:final protection, named: _) when !wrapTitle)
+            ListenableBuilder(
+              listenable: Listenable.merge([protection.fleet]),
+              builder: (context, _) => _signed(name, protection.lacks ? protection.sign : null),
+            )
+          else
+            _signed(name, sign),
           if (subtitle.isNotEmpty)
             Text(
               subtitle,

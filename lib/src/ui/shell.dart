@@ -139,6 +139,7 @@ import 'page_explanation.dart';
 import 'page_words.dart';
 import 'forges_page.dart';
 import 'peers_view.dart';
+import 'protected_words.dart';
 import 'prepare_view.dart';
 import 'shell/carry_credential.dart';
 import 'sign_in_dialog.dart';
@@ -154,6 +155,7 @@ import 'shell/add_machine.dart';
 import 'shell/project_page.dart';
 import 'shell/put_project_here.dart';
 import 'refusal.dart';
+import 'runtime_notice_view.dart';
 import 'tokens.dart';
 import 'window_size.dart';
 import 'work_page.dart';
@@ -681,7 +683,20 @@ class _ShellState extends State<Shell> {
     openTheLog: _openTheLog,
     tellTheBlocksLevel: _tellTheBlocksLevel,
     waitWhyNot: _waitWhyNot,
-    startTheRunAgain: (machine, task) => _wiring.starts.again(machine, task),
+    startTheRunAgain: (machine, task) => unawaited(
+      _wiring.starts.again(
+        machine,
+        task,
+        confirm: (notice) async =>
+            mounted &&
+            await confirmStartAgain(
+              context,
+              task: task.shown,
+              machine: machine.isThisComputer ? 'this machine' : machine.name,
+              notice: notice,
+            ),
+      ),
+    ),
     toolsFor: _wiring.watch.toolsFor,
     vault: () => _vault,
     refreshMachine: _refreshMachine,
@@ -1010,7 +1025,13 @@ class _ShellState extends State<Shell> {
   Future<void> _previewProjectRemoval(FleetModel fleet, String project) => _projectActs.previewProjectRemoval(
     fleet,
     project,
-    openDialog: (deleting, onRemove) => openProjectDeletion(context, deleting: deleting, onRemove: onRemove),
+    openDialog: (deleting, onRemove) => openProjectDeletion(
+      context,
+      deleting: deleting,
+      fleet: fleet,
+      machine: fleet.machine ?? 'the machine',
+      onRemove: onRemove,
+    ),
   );
 
   /// Tells the building blocks that [project] on [machine] is gone, and says what each answers.
@@ -1588,7 +1609,8 @@ class _ShellState extends State<Shell> {
     notWatchedYet: _notWatchedYet,
     open: () => mounted,
     pickAFile: widget.services.pickAFile,
-    askHowToEnforce: (task) async => (await askHowToEnforce(context, task: task.shown, now: task.clearance))?.name,
+    askHowToEnforce: (task) async =>
+        (await askHowToEnforce(context, task: task.shown, now: task.clearance, protection: _protectionOf(task)))?.name,
     whatEnforcementDid: whatEnforcementDid,
     openTheChat: (machine, task) => unawaited(_openChat(machine, task.project, task.conversation!)),
     showPeers: ({required backend, required task, required mailboxes, required sameProject, required called}) =>
@@ -1599,13 +1621,25 @@ class _ShellState extends State<Shell> {
           mailboxes: mailboxes,
           sameProject: sameProject,
           called: called,
+          protection: _protectionOf(task),
         ),
-    askWhichFileToTakeBack: (task, files) => askWhichFileToTakeBack(context, task, files),
-    askWordsForTheInbox: (task) => askWordsForTheInbox(context, task),
-    showNarrowing: (narrowing, {required onConsider, required onApply}) =>
-        openNarrowing(context, narrowing: narrowing, onConsider: onConsider, onApply: onApply),
-    showWidening: (widening, {required onConsider, required onApply}) =>
-        openWidening(context, widening: widening, onConsider: onConsider, onApply: onApply),
+    askWhichFileToTakeBack: (task, files) =>
+        askWhichFileToTakeBack(context, task, files, protection: _protectionOf(task)),
+    askWordsForTheInbox: (task) => askWordsForTheInbox(context, task, protection: _protectionOf(task)),
+    showNarrowing: (narrowing, {required onConsider, required onApply}) => openNarrowing(
+      context,
+      narrowing: narrowing,
+      onConsider: onConsider,
+      onApply: onApply,
+      protection: _protectionOf(narrowing.task),
+    ),
+    showWidening: (widening, {required onConsider, required onApply}) => openWidening(
+      context,
+      widening: widening,
+      onConsider: onConsider,
+      onApply: onApply,
+      protection: _protectionOf(widening.task),
+    ),
     terminal: _startTerminals.terminal,
     askToStartTheRefusedKeyCommand: (machine, command) => askToStartTheRefusedKeyCommand(context, machine, command),
   );
@@ -1855,7 +1889,12 @@ class _ShellState extends State<Shell> {
     final machine = widget.services.machines.current.name;
     if (fleet == null) return _notWatchedYet();
     final log = hasPart(fleet, MachinePart.logList)
-        ? await askWhichLog(context, task: task.shown, logs: fleet.backend.logsOf(task.name))
+        ? await askWhichLog(
+            context,
+            task: task.shown,
+            logs: fleet.backend.logsOf(task.name),
+            protection: _protectionOf(task),
+          )
         : taskLog;
     if (log == null || !mounted) return;
     widget.services.logs.open(
@@ -1869,11 +1908,32 @@ class _ShellState extends State<Shell> {
     widget.services.shell.openLog(task.name, log, machine: machine);
   }
 
+  /// What the sign beside the name of [task] reads, on the machine acted on or [on]; null where no task is chosen.
+  TaskProtection? _protectionOf(Task? task, {Machine? on}) {
+    if (task == null) return null;
+    final machine = on ?? widget.services.machines.current;
+    return TaskProtection.named(task.name, fleet: widget.services.machines.watching(machine), machine: machine.name);
+  }
+
+  /// What the sign in the console's head reads.
+  TaskProtection? _protectionOfConsole() {
+    final panel = _console.panel;
+    final machine = panel.machine;
+    final shown = panel.task;
+    if (machine == null || shown == null) return null;
+    return TaskProtection.named(shown.name, fleet: widget.services.machines.watching(machine), machine: machine.name);
+  }
+
   /// Asks before removing, then removes. The refusal, if there is one, arrives on its own.
   Future<void> _askToRemove(Task task) async {
     final fleet = _fleet;
     if (fleet == null) return _notWatchedYet();
-    final agreed = await confirmRemove(context, task: task.shown, running: task.running);
+    final agreed = await confirmRemove(
+      context,
+      task: task.shown,
+      running: task.running,
+      protection: _protectionOf(task),
+    );
     if (!agreed) return;
     await fleet.removeEvenIfRunning(task.name);
   }
@@ -1888,12 +1948,14 @@ class _ShellState extends State<Shell> {
       task,
       machine: machine,
       fleet: fleet,
-      confirm: () => confirmRecreate(
+      confirm: (notice) => confirmRecreate(
         context,
+        notice: notice,
         task: task.shown,
         helpers: task.helpers,
         hostFolder: task.hostFolder,
         machine: machine.isThisComputer ? 'this machine' : machine.name,
+        protection: _protectionOf(task, on: machine),
       ),
       windowHere: () => mounted,
       openOperation: widget.services.shell.openOperation,
@@ -2067,6 +2129,7 @@ class _ShellState extends State<Shell> {
                     },
                     null => null,
                   },
+                  protection: _protectionOfConsole(),
                   terminalFocus: _console.terminalFocus,
                   onClose: _console.close,
                   onOpenTaskPage: _console.openOnTheTaskPage,

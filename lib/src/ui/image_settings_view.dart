@@ -4,6 +4,7 @@ import 'package:porelo_frontend/client.dart';
 import '../app/fleet_backend.dart';
 import '../app/lost_contact.dart';
 import 'dialog_scroll.dart';
+import 'protected_words.dart';
 import 'tokens.dart';
 
 /// Shows what [task]'s image was built with, read from [backend] when it opens; a person calls the task [shown].
@@ -12,9 +13,10 @@ Future<void> showImageSettings(
   required FleetBackend backend,
   required String task,
   String? shown,
+  TaskProtection? protection,
 }) => showDialog<void>(
   context: context,
-  builder: (_) => ImageSettingsDialog(backend: backend, task: task, shown: shown),
+  builder: (_) => ImageSettingsDialog(backend: backend, task: task, shown: shown, protection: protection),
 );
 
 /// A setting's source in a person's words; one this window does not know, as it came.
@@ -47,7 +49,10 @@ String removedWords(RemovedSetting removed) =>
 /// The dialog [showImageSettings] shows: every setting, and where it comes from.
 class ImageSettingsDialog extends StatefulWidget {
   /// Constructor taking the machine and the task.
-  const ImageSettingsDialog({required this.backend, required this.task, this.shown, super.key});
+  const ImageSettingsDialog({required this.backend, required this.task, this.shown, this.protection, super.key});
+
+  /// What the sign beside the title reads; null where there is none.
+  final TaskProtection? protection;
 
   /// The machine the task is on.
   final FleetBackend backend;
@@ -167,7 +172,7 @@ class _ImageSettingsDialogState extends State<ImageSettingsDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     key: const Key('image-settings-dialog'),
-    title: Text('What $_called was built with'),
+    title: ProtectedWords('What $_called was built with', protection: widget.protection),
     content: SizedBox(width: Sizes.dialog, child: _body(context)),
     actions: <Widget>[TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close'))],
   );

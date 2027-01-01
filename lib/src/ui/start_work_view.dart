@@ -31,6 +31,7 @@ import 'tokens.dart';
 import 'missing_credentials_view.dart';
 import 'sign_in_panel.dart';
 import 'start_parts.dart';
+import 'runtime_notice_view.dart';
 import 'start_review_view.dart';
 import 'start_settings_view.dart';
 import 'start_place_view.dart';
@@ -465,6 +466,7 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       spacing: Space.normal,
       children: <Widget>[
         if (starting.givesHostFolder) HostFolderReminder(folder: starting.hostFolder!, machine: _onMachine),
+        if (starting.runtimeNotice case final notice?) RuntimeNoticeView(notice: notice, machine: _onMachine),
         ReviewedStep(answers: _whereAnswers(), notes: _whereNotes()),
         ReviewedStep(
           answers: _taskAnswers(),

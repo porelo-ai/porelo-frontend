@@ -10,6 +10,7 @@ import 'console_lines.dart';
 import 'panes.dart';
 import 'small_switch.dart';
 import 'terminal_look.dart';
+import 'protected_words.dart';
 import 'tokens.dart';
 
 /// The log an agent writes as it works.
@@ -21,10 +22,20 @@ const String taskLog = 'task.log';
 /// survive five concurrent runs, which is the number this is for.
 class LogView extends StatefulWidget {
   /// Constructor taking what to show and how to leave it.
-  const LogView({required this.tail, required this.logs, required this.onClose, this.headed = true, super.key});
+  const LogView({
+    required this.tail,
+    required this.logs,
+    required this.onClose,
+    this.headed = true,
+    this.protection,
+    super.key,
+  });
 
   /// Whether it says what it shows and holds its own switch; a tab has a bar above it that does.
   final bool headed;
+
+  /// How the log's task is protected, for the heading; null where there is none.
+  final TaskProtection? protection;
 
   /// The log being read.
   final LogTail tail;
@@ -92,6 +103,10 @@ class _LogViewState extends State<LogView> {
           PaneHeader(
             page: true,
             title: tail.formatted ? '${tail.shown} · what its agent writes' : '${tail.log} · ${tail.shown}',
+            titleTask: switch (widget.protection) {
+              final protection? => (protection: protection, named: tail.shown),
+              null => null,
+            },
             trailing: Row(
               children: <Widget>[
                 // Following is a switch and not a scroll position, so reading back cannot turn it
@@ -302,21 +317,28 @@ class _Problem extends StatelessWidget {
 /// depends on what it started — one with no gate has no `gate.log` — so a client that knew the
 /// names would offer a file that was never going to exist and would never show one a later
 /// release adds. Same rule as a prompt's key: derive nothing at this end that the far end knows.
-Future<String?> askWhichLog(BuildContext context, {required String task, required Future<List<Log>> logs}) =>
-    showDialog<String>(
-      context: context,
-      builder: (context) => _WhichLog(task: task, logs: logs),
-    );
+///
+/// [protection] is the task's, for the sign beside the title.
+Future<String?> askWhichLog(
+  BuildContext context, {
+  required String task,
+  required Future<List<Log>> logs,
+  TaskProtection? protection,
+}) => showDialog<String>(
+  context: context,
+  builder: (context) => _WhichLog(task: task, logs: logs, protection: protection),
+);
 
 class _WhichLog extends StatelessWidget {
-  const _WhichLog({required this.task, required this.logs});
+  const _WhichLog({required this.task, required this.logs, required this.protection});
 
   final String task;
   final Future<List<Log>> logs;
+  final TaskProtection? protection;
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text('Read a log of $task'),
+    title: ProtectedWords('Read a log of $task', protection: protection),
     content: SizedBox(
       width: Sizes.dialogSmall,
       child: FutureBuilder<List<Log>>(

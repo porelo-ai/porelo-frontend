@@ -92,7 +92,7 @@ void main() {
       it.task,
       machine: vm,
       fleet: it.fleet,
-      confirm: () async {
+      confirm: (_) async {
         await whileAsked?.call();
         return asked = true;
       },
@@ -177,7 +177,7 @@ void main() {
       addTearDown(shell.dispose);
       final starting = StartWork();
       addTearDown(starting.dispose);
-      StartRun(
+      await StartRun(
         machines: unattended.machines,
         operations: unattended.operations,
         starting: starting,
@@ -187,7 +187,7 @@ void main() {
         refusedLate: (_) {},
         changed: () {},
         open: () => true,
-      ).again(vm, unattended.task);
+      ).again(vm, unattended.task, confirm: (_) async => true);
       expect(unattended.backend.starts.single.repository, noGate ? isNull : 'payments-api');
       expect(unattended.backend.startedNoGate, [noGate]);
     }

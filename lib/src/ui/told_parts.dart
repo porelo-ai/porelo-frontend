@@ -27,7 +27,19 @@ class ToldPart extends StatelessWidget {
 /// What a person must see before anything else: never inside a part that is closed.
 class ToldWarning extends StatelessWidget {
   /// Constructor taking the title and what is said below it.
-  const ToldWarning({required this.title, required this.children, super.key});
+  const ToldWarning({
+    required this.title,
+    required this.children,
+    this.icon = Icons.warning_amber,
+    this.iconColor,
+    super.key,
+  });
+
+  /// The sign beside the title.
+  final IconData icon;
+
+  /// The sign's color, where not the warning's own.
+  final Color? iconColor;
 
   /// What is wrong.
   final String title;
@@ -46,8 +58,8 @@ class ToldWarning extends StatelessWidget {
       child: DefaultTextStyle.merge(
         style: TextStyle(color: scheme.onErrorContainer),
         child: _Beside(
-          icon: Icons.warning_amber,
-          color: scheme.onErrorContainer,
+          icon: icon,
+          color: iconColor ?? scheme.onErrorContainer,
           titleColor: scheme.onErrorContainer,
           title: title,
           children: children,

@@ -1,6 +1,7 @@
 import 'package:porelo_contracts_daemon/gate.dart' as contract;
 import 'package:porelo_host/porelo_host.dart' show quoteForAShell;
 
+import 'protection.dart';
 import 'task_sources.dart';
 import 'wire.dart';
 import 'work_target.dart';
@@ -238,6 +239,9 @@ class PendingPush {
   /// Where the work goes once approved; null only in an offline project, where it goes nowhere.
   final WorkTarget? target;
 
+  /// How the task that pushed it was protected.
+  final RecordedProtection protection;
+
   /// Constructor taking every field.
   const PendingPush({
     required this.name,
@@ -254,6 +258,7 @@ class PendingPush {
     this.sourceLevel,
     this.riskClass,
     this.target,
+    this.protection = const RecordedProtection(),
   });
 
   /// [fetch], with the host the machine named for itself replaced by [login] (`user@host`), the
@@ -285,6 +290,7 @@ class PendingPush {
     sourceLevel: sourceLevel,
     riskClass: riskClass,
     target: target,
+    protection: protection,
   );
 
   /// What tells it apart: the same ref name can wait in two repositories. A colon is not allowed
@@ -304,6 +310,7 @@ class PendingPush {
     trailers: said.trailers,
     message: _message(said.message),
     target: readOrNull(said.target, WorkTarget.from),
+    protection: RecordedProtection(weaker: said.weaker, runtime: said.runtime, lacks: said.lacks),
   );
 }
 
@@ -444,7 +451,11 @@ class PushReview {
     this.cut,
     this.paged,
     this.outsideSources = const <String>[],
+    this.protection = const RecordedProtection(),
   });
+
+  /// How the task that pushed it was protected.
+  final RecordedProtection protection;
 
   /// The unified diff, in the order of [files].
   final String diff;

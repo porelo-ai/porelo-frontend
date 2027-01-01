@@ -6,6 +6,7 @@ import 'package:porelo_frontend/client.dart';
 import '../app/fleet_model.dart';
 import '../app/host_hold_words.dart';
 import '../app/machine_page.dart' show countInWords, sentence;
+import '../app/protections.dart';
 import 'dialog_scroll.dart';
 import 'protection_mark.dart';
 import 'tokens.dart';
@@ -133,7 +134,7 @@ class _HeldCard extends StatelessWidget {
                         ),
                       ),
                       // The page this card stands on lists the missing protections in words.
-                      ProtectionMark.sign(fleet: fleet, machine: host),
+                      ProtectionMark.sign(fleet: fleet, machine: host, own: OwnProtection.of(task)),
                     ],
                   ),
                 ),

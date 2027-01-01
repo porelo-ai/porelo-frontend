@@ -1,13 +1,22 @@
 import 'dart:convert';
 
+import 'package:porelo_contracts_daemon/gate.dart' as contract;
+import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_contracts_wire/wire.dart';
 
 /// What [read] makes of an answer that says [given]: a member the contract always sends and [given] leaves out gets a
 /// plain value of its type, and one that may be left out stays absent.
 ///
+/// A task, and a push and its review, of which [given] says nothing about the protection is an ordinary one, which a
+/// machine names as such: where that word is left out, it reads as weaker.
+///
 /// A member of [given] the contract cannot read is never mended: it throws, as it does for the window.
 T said<T>(T Function(Object? document) read, [Map<String, Object?> given = const <String, Object?>{}]) {
   final sent = jsonDecode(jsonEncode(given)) as Map<String, Object?>;
+  if (const {contract.Task, contract.PendingPush, contract.ReviewAnswer}.contains(T) &&
+      !_ordinary.keys.any(sent.containsKey)) {
+    sent.addAll(_ordinary);
+  }
   while (true) {
     try {
       return read(sent);
@@ -16,6 +25,8 @@ T said<T>(T Function(Object? document) read, [Map<String, Object?> given = const
     }
   }
 }
+
+const _ordinary = <String, Object?>{'weaker': false, 'runtime': 'standard', 'lacks': <String>[]};
 
 /// Whether the member missing at [place] got a value with which the reading comes further.
 bool _filled(Object? Function(Object?) read, Map<String, Object?> sent, String place) {

@@ -1242,6 +1242,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
     }
     final costBefore = _costShown;
     final targetBefore = readiness?.target;
+    final noticeBefore = runtimeNotice?.id;
     switch (await _askWhetherItCanStart(on)) {
       case _Asked.answered:
         if (ready && _costShown != null && _costShown != costBefore) {
@@ -1250,6 +1251,12 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
         // Agreed to is the place that was on screen: another one is read first.
         if (ready && readiness!.target != targetBefore) {
           throw const StartHeld('where its work goes changed meanwhile. Read it above, and press again to start it.');
+        }
+        // Said before anything is sent: one that came or changed since is read first.
+        if (ready && runtimeNotice != null && runtimeNotice!.id != noticeBefore) {
+          throw const StartHeld(
+            'what protects the task changed meanwhile. Read it above, and press again to start it.',
+          );
         }
       case _Asked.notServed:
         // A machine older than the question is started on as before, but for what it would have to check first.
@@ -1260,6 +1267,9 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
         throw const StartHeld('the machine was asked about other choices meanwhile. Press again.');
     }
   }
+
+  /// What is still to be said of the runtime before this start, or null where nothing is. A review says nothing of it.
+  RuntimeNotice? get runtimeNotice => reviewing == null ? readiness?.runtimeNotice : null;
 
   /// Which cost of starting anyway is on screen, or null where none is.
   (String, String)? get _costShown => whatItWouldCost == null ? null : (readiness!.outcome.name, readiness!.credential);
@@ -1779,6 +1789,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
     final noGate = withoutAGate;
     final online = _sendsOnline;
     final chat = chatNamed;
+    final noticeShown = runtimeNotice?.id;
     final given = _given;
     if (given != null && !(identical(given, accepted) && given.isOf(backend))) return null;
     // Only when there is one: absent, the machine takes the provider's default or the agent's own.
@@ -1801,6 +1812,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
       conversation: chat,
       hostFolder: given?.path,
       insecureAccepted: given != null,
+      runtimeNoticeShown: noticeShown,
     );
     var taken = false;
     // The person's word is for one start: what was pressed is sent once.

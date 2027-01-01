@@ -6,16 +6,17 @@ import 'tokens.dart';
 
 const _sign = Icons.gpp_maybe_outlined;
 
-/// The mark of a task whose machine lacks a protection: a sign with the missing ones in words, or the sign alone where
-/// the words stand close by or there is no room, which then says them as its tooltip.
+/// The mark of a task that runs with less protection, or whose machine lacks one: a sign with the missing ones in
+/// words, or the sign alone where the words stand close by or there is no room, which then says them as its tooltip.
 ///
-/// It says what the machine lacks now, never what the task was started without. Draws nothing where the machine keeps
-/// every protection, and nothing where it never said.
+/// It says what the task itself lacks, as its machine recorded it, and below that what the machine lacks now, no
+/// sentence twice. Draws nothing where neither lacks any, and nothing of a machine that never said.
 class ProtectionMark extends StatelessWidget {
   /// The sign and its words; [color] is the words' on a ground of its own, such as a console's.
   const ProtectionMark({
     required this.fleet,
     required this.machine,
+    this.own,
     this.color,
     this.padding = EdgeInsets.zero,
     super.key,
@@ -25,6 +26,7 @@ class ProtectionMark extends StatelessWidget {
   const ProtectionMark.sign({
     required this.fleet,
     required this.machine,
+    this.own,
     this.padding = const EdgeInsets.only(left: Space.small),
     super.key,
   }) : color = null,
@@ -35,6 +37,9 @@ class ProtectionMark extends StatelessWidget {
 
   /// The machine's name as the window shows it.
   final String machine;
+
+  /// What is said of the task the mark stands at; null where it stands at no one task.
+  final OwnProtection? own;
 
   /// The color of the words, where not the window's own; the sign has its own everywhere.
   final Color? color;
@@ -47,14 +52,20 @@ class ProtectionMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fleet = this.fleet;
-    if (fleet == null) return const SizedBox.shrink();
     return ListenableBuilder(
-      listenable: fleet,
+      listenable: Listenable.merge([fleet]),
       builder: (context, _) {
-        final missing = missingProtections(fleet.capabilities);
-        if (missing.isEmpty) return const SizedBox.shrink();
+        final said = own?.sentences ?? const <String>{};
+        final missing = [
+          for (final sentence in missingProtections(fleet?.capabilities))
+            if (!said.contains(sentence)) sentence,
+        ];
+        final words = [
+          ?own?.words,
+          if (missing.isNotEmpty) '${protectionMissingOn(machine)}: ${missing.join(' ')}',
+        ].join('\n');
+        if (words.isEmpty) return const SizedBox.shrink();
         final theme = Theme.of(context);
-        final words = '${protectionMissingOn(machine)}: ${missing.join(' ')}';
         final sign = Icon(_sign, size: Sizes.rowIcon, color: StateColours.of(theme.colorScheme).waiting);
         return Padding(
           padding: padding,

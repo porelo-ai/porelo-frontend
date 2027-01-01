@@ -9,6 +9,7 @@ import '../app/plan_chat.dart';
 import '../app/start_refusals.dart' show TaskCalled;
 import '../app/task_peers.dart';
 import 'dialog_scroll.dart';
+import 'protected_words.dart';
 import 'tokens.dart';
 
 /// Shows whom [task] may talk to, and lets a person hold each peer.
@@ -19,6 +20,7 @@ Future<void> showPeers(
   Mailboxes? mailboxes,
   Set<String> sameProject = const <String>{},
   TaskCalled? called,
+  TaskProtection? protection,
 }) => showDialog<void>(
   context: context,
   builder: (_) => PeersDialog(
@@ -26,13 +28,24 @@ Future<void> showPeers(
     mailboxes: mailboxes,
     sameProject: sameProject,
     called: called,
+    protection: protection,
   ),
 );
 
 /// Whom one task may talk to, and which of them is held.
 class PeersDialog extends StatefulWidget {
   /// Constructor taking the task's peers.
-  const PeersDialog({required this.peers, this.mailboxes, this.sameProject = const <String>{}, this.called, super.key});
+  const PeersDialog({
+    required this.peers,
+    this.mailboxes,
+    this.sameProject = const <String>{},
+    this.called,
+    this.protection,
+    super.key,
+  });
+
+  /// What the sign beside the title reads, and the machine whose tasks the messages came from; null where there is none.
+  final TaskProtection? protection;
 
   /// What a person calls a task of the same project; null where the machine's tasks are not known.
   final TaskCalled? called;
@@ -63,14 +76,14 @@ class _PeersDialogState extends State<PeersDialog> {
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: Listenable.merge(<Listenable?>[widget.peers, widget.mailboxes]),
+    animation: Listenable.merge(<Listenable?>[widget.peers, widget.mailboxes, widget.protection?.fleet]),
     builder: (context, _) {
       final model = widget.peers;
       final peers = model.peers;
       final text = Theme.of(context).textTheme;
       return AlertDialog(
         key: const Key('peers-dialog'),
-        title: const Text('Holding messages to a peer'),
+        title: ProtectedWords('Holding messages to a peer', protection: widget.protection),
         content: SizedBox(
           width: Sizes.dialog,
           child: DialogScroll(
@@ -151,8 +164,9 @@ class _PeersDialogState extends State<PeersDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(
+            ProtectedWords(
               _isOtherWork(peer) ? widget.called?.call(peer.name) ?? taskNameShown([peer.name]) : peer.name,
+              protection: _isOtherWork(peer) ? _protectionOf(peer.name) : null,
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             // Who it is, where the address alone says nothing to a person: "Written to alice" read
@@ -205,14 +219,40 @@ class _PeersDialogState extends State<PeersDialog> {
       // A message that could not go is said as that, in the error's colour: a release that failed
       // at sending showed only as the same message held again (walk 8).
       for (final (index, event) in events.indexed)
-        Text(
+        ProtectedWords(
           _eventWords(event),
-          key: ValueKey<String>('talk-event $index'),
+          protection: _senderOf(event),
+          after: _senderNamed(event),
+          textKey: ValueKey<String>('talk-event $index'),
           style: event.event == 'deferred'
               ? text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error)
               : text.bodySmall,
         ),
     ];
+  }
+
+  /// Where a line names the sender: its peer for a message that came in, else the message itself, since the line names
+  /// no task then.
+  static String _senderNamed(TalkEvent event) => event.event == 'delivered' ? '(${event.peer})' : event.message;
+
+  /// What the sign beside the task [name] of this project reads, by its name there.
+  TaskProtection? _protectionOf(String name) => switch (widget.protection) {
+    final on? => TaskProtection(
+      fleet: on.fleet,
+      machine: on.machine,
+      isIt: (task) => task.project == widget.peers.task.project && task.task == name,
+    ),
+    null => null,
+  };
+
+  /// What the sign beside the sender of [event] reads, as it was then; null where that task was not weaker, and where
+  /// the machine says of no task of its own that it sent it.
+  TaskProtection? _senderOf(TalkEvent event) {
+    final on = widget.protection;
+    final recorded = event.sender;
+    if (on == null || recorded == null) return null;
+    final sender = TaskProtection.recorded(recorded, fleet: on.fleet, machine: on.machine);
+    return sender.own.words == null ? null : sender;
   }
 
   static String _eventWords(TalkEvent event) {

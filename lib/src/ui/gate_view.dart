@@ -7,14 +7,18 @@ import 'package:porelo_host/porelo_host.dart' show quoteForAShell;
 
 import '../app/diff.dart';
 import '../app/fetch_here.dart' show pushTrust;
+import '../app/fleet_model.dart';
 import '../app/gate.dart';
 import '../app/makers.dart';
+import '../app/protections.dart';
 import '../app/push_trial.dart' show PushTrial, isFullCommit;
 import '../app/shown_address.dart' show saidShown;
 import '../app/target_words.dart';
 import '../telemetry/press_binding.dart';
 import 'field_column.dart';
 import 'panes.dart';
+import 'protected_words.dart';
+import 'protection_mark.dart';
 import 'reading.dart';
 import 'refused_key.dart';
 import 'release_notices.dart';
@@ -30,7 +34,21 @@ import 'fact_rows.dart';
 /// decides. This is the one screen in the product where the decision is taken.
 class GateView extends StatelessWidget {
   /// Constructor taking the gate, the keyboard and what a row opens.
-  const GateView({required this.gate, required this.focusNode, required this.onOpen, required this.onClose, super.key});
+  const GateView({
+    required this.gate,
+    required this.focusNode,
+    required this.onOpen,
+    required this.onClose,
+    this.fleet,
+    this.machine = '',
+    super.key,
+  });
+
+  /// The machine's model, which lists its tasks and says what protection it lacks; null where it is not watched.
+  final FleetModel? fleet;
+
+  /// The machine's name, as the window shows it.
+  final String machine;
 
   /// What is waiting, and what is being made of it.
   final Gate gate;
@@ -64,7 +82,11 @@ class GateView extends StatelessWidget {
       if (gate.unread.isNotEmpty) _Unread(unread: gate.unread),
       if (gate.otherProblem != null) GateProblem(words: gate.otherProblem!),
       for (final rejected in gate.rejectedByTasks)
-        RejectedNotice(rejected: rejected, onDismiss: () => gate.dismissRejection(rejected)),
+        RejectedNotice(
+          rejected: rejected,
+          onDismiss: () => gate.dismissRejection(rejected),
+          protection: _protectionOf(fleet, machine, gate.project?.name ?? '', rejected.task),
+        ),
       if (gate.mode.isNotEmpty)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: Space.normal, vertical: Space.small),
@@ -85,6 +107,8 @@ class GateView extends StatelessWidget {
               ? 'Nothing could be read.'
               : 'Nothing is waiting. Everything this project pushed has been decided.',
           rowOf: (context, push, selected) => _WaitingRow(
+            fleet: fleet,
+            machine: machine,
             push: push,
             checks: gate.checksOf(push),
             // Named where there is more than one to tell apart: each repository has a gate of
@@ -115,7 +139,17 @@ class GateView extends StatelessWidget {
 }
 
 class _WaitingRow extends StatelessWidget {
-  const _WaitingRow({required this.push, required this.checks, this.repository});
+  const _WaitingRow({
+    required this.push,
+    required this.checks,
+    required this.fleet,
+    required this.machine,
+    this.repository,
+  });
+
+  final FleetModel? fleet;
+
+  final String machine;
 
   final PendingPush push;
 
@@ -153,6 +187,13 @@ class _WaitingRow extends StatelessWidget {
                 key: ValueKey<String>('waiting-checks ${push.id}'),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
+            ProtectionMark(
+              key: ValueKey<String>('waiting-protection ${push.id}'),
+              fleet: fleet,
+              machine: machine,
+              own: OwnProtection.recorded(push.protection),
+              padding: const EdgeInsets.only(top: Space.small),
+            ),
           ],
         ),
       ),
@@ -307,6 +348,7 @@ class ReviewView extends StatelessWidget {
     required this.onClose,
     required this.onApprove,
     required this.onReject,
+    this.fleet,
     this.onApproveAgain,
     this.login,
     this.sshConfig,
@@ -324,6 +366,9 @@ class ReviewView extends StatelessWidget {
     this.trialCalled,
     super.key,
   });
+
+  /// The machine's model, which lists its tasks and says what protection it lacks; null where it is not watched.
+  final FleetModel? fleet;
 
   /// What a person calls the task of a trial; null where its machine is not watched.
   final String Function(PushTrial trial)? trialCalled;
@@ -427,6 +472,7 @@ class ReviewView extends StatelessWidget {
                               key: const Key('review-not-whole'),
                             ),
                           ),
+                          _protectionMark(),
                           if (push.fetch.isNotEmpty) _ownClone(push),
                         ]
                       : gate.ranked.isEmpty
@@ -434,6 +480,7 @@ class ReviewView extends StatelessWidget {
                           ..._notices(),
                           // First: whether its checks finished decides how the rest is read.
                           if (gate.checks case final checks?) _Checks(checks: checks, push: push, gate: gate),
+                          _protectionMark(),
                           WhoMadeIt(push: push, commits: gate.commits),
                           for (final (place, file) in files.indexed)
                             _File(file: file, inPart: place == files.length - 1 && gate.diffContinues),
@@ -450,6 +497,7 @@ class ReviewView extends StatelessWidget {
                           ..._notices(),
                           // First: whether its checks finished decides how the rest is read.
                           if (gate.checks case final checks?) _Checks(checks: checks, push: push, gate: gate),
+                          _protectionMark(),
                           WhoMadeIt(push: push, commits: gate.commits),
                           ..._ranked(context, gate, files, onWithoutLineEndings),
                           if (!gate.diffWhole) _DiffRead(gate: gate, onReadMore: onReadMoreDiff),
@@ -459,6 +507,10 @@ class ReviewView extends StatelessWidget {
         ),
         _Decision(
           trialCalled: trialCalled,
+          trialProtection: switch (gate.trialOf(machine, gate.project?.name ?? '', push.id)) {
+            final trial? => _protectionOf(fleet, machine, trial.project, trial.task),
+            null => null,
+          },
           gate: gate,
           onApprove: onApprove,
           onReject: onReject,
@@ -480,6 +532,18 @@ extension on ReviewView {
     fetch: push.fetchFrom(login, sshConfig: sshConfig),
     push: push,
     onFetchHere: onFetchHere == null ? null : () => onFetchHere!(push),
+  );
+
+  /// How the task that made the push was protected, read before who made it.
+  Widget _protectionMark() => ProtectionMark(
+    key: const Key('review-protection'),
+    fleet: fleet,
+    machine: machine,
+    own: switch (gate.protection) {
+      final said? => OwnProtection.recorded(said),
+      null => const OwnProtection.unknown(),
+    },
+    padding: const EdgeInsets.symmetric(horizontal: Space.normal, vertical: Space.small),
   );
 
   /// What must be read before anything else: files no repository gets, an approval that did not reach every repository,
@@ -1094,7 +1158,11 @@ class _Decision extends StatelessWidget {
     this.onOpenTrial,
     this.onEndTrial,
     this.trialCalled,
+    this.trialProtection,
   });
+
+  /// What the sign of the trial's task reads; null where there is no trial.
+  final TaskProtection? trialProtection;
 
   final Gate gate;
   final String Function(PushTrial trial)? trialCalled;
@@ -1173,11 +1241,12 @@ class _Decision extends StatelessWidget {
                 spacing: Space.small,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
-                  Text(
-                    !trial.usable
-                        ? 'Its trial $called did not start as asked, and is only stopped.'
-                        : 'Its trial $called holds ${trial.commit.length > 7 ? trial.commit.substring(0, 7) : trial.commit}'
-                              '${trial.commit == gate.reviewed ? ', the commit reviewed here' : ', not the commit reviewed here now'}.',
+                  ProtectedWords(
+                    'Its trial $called'
+                    '${!trial.usable ? ' did not start as asked, and is only stopped.' : ' holds ${trial.commit.length > 7 ? trial.commit.substring(0, 7) : trial.commit}'
+                              '${trial.commit == gate.reviewed ? ', the commit reviewed here' : ', not the commit reviewed here now'}.'}',
+                    protection: trialProtection,
+                    after: 'Its trial $called',
                     key: const Key('review-trial'),
                     style: small,
                   ),
@@ -1218,10 +1287,20 @@ class _Decision extends StatelessWidget {
   }
 }
 
+/// What the sign of the task [task] of [project] reads, from [fleet]'s list.
+TaskProtection _protectionOf(FleetModel? fleet, String machine, String project, String task) => TaskProtection(
+  fleet: fleet,
+  machine: machine,
+  isIt: (each) => each.project == project && (each.task == task || each.name == task),
+);
+
 /// One line saying a task rejected a push that waited here, with a way to dismiss it.
 class RejectedNotice extends StatelessWidget {
   /// Constructor taking the notice and what dismisses it.
-  const RejectedNotice({required this.rejected, required this.onDismiss, super.key});
+  const RejectedNotice({required this.rejected, required this.onDismiss, this.protection, super.key});
+
+  /// What the sign beside the task's name reads; null where none is to stand there.
+  final TaskProtection? protection;
 
   /// Which push, which task and when.
   final PushRejected rejected;
@@ -1230,14 +1309,18 @@ class RejectedNotice extends StatelessWidget {
   final VoidCallback onDismiss;
 
   /// What the line says; the day and time only where the machine gave them.
-  static String wordsOf(PushRejected rejected) {
+  static String wordsOf(PushRejected rejected) => '${_taskOf(rejected)}${_didOf(rejected)}';
+
+  static String _taskOf(PushRejected rejected) => 'The task ${rejected.shown}';
+
+  static String _didOf(PushRejected rejected) {
     final day = switch (rejected.when) {
       final day? => ' on $day',
       null => '',
     };
     // A push is named after its task: a key's own name says nothing to a person.
     final push = taskNameShown([rejected.name]) == taskWithoutAName ? '' : ' (${rejected.name})';
-    return 'The task ${rejected.shown} rejected ${rejected.subject}$push$day.';
+    return ' rejected ${rejected.subject}$push$day.';
   }
 
   @override
@@ -1250,7 +1333,14 @@ class RejectedNotice extends StatelessWidget {
     ),
     child: Row(
       children: <Widget>[
-        Expanded(child: Text(wordsOf(rejected), key: Key('gate-rejected ${rejected.id}'))),
+        Expanded(
+          child: ProtectedWords(
+            wordsOf(rejected),
+            protection: protection,
+            after: _taskOf(rejected),
+            key: Key('gate-rejected ${rejected.id}'),
+          ),
+        ),
         IconButton(
           key: Key('gate-rejected-dismiss ${rejected.id}'),
           icon: const Icon(Icons.close),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'field_column.dart';
+import 'protected_words.dart';
 import 'tokens.dart';
 import 'dialog_scroll.dart';
 
@@ -14,9 +15,17 @@ Future<String?> askForWords(
   required String label,
   required String confirm,
   bool required = false,
+  TaskProtection? protection,
 }) => showDialog<String>(
   context: context,
-  builder: (_) => WordsDialog(title: title, explain: explain, label: label, confirm: confirm, required: required),
+  builder: (_) => WordsDialog(
+    title: title,
+    explain: explain,
+    label: label,
+    confirm: confirm,
+    required: required,
+    protection: protection,
+  ),
 );
 
 /// The dialog [askForWords] shows.
@@ -28,8 +37,12 @@ class WordsDialog extends StatefulWidget {
     required this.label,
     required this.confirm,
     this.required = false,
+    this.protection,
     super.key,
   });
+
+  /// What the sign beside [title] reads, where it names a task; null where there is none.
+  final TaskProtection? protection;
 
   /// What the dialog is called.
   final String title;
@@ -62,7 +75,7 @@ class _WordsDialogState extends State<WordsDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     key: const Key('words-dialog'),
-    title: Text(widget.title),
+    title: ProtectedWords(widget.title, protection: widget.protection),
     content: SizedBox(
       width: Sizes.dialog,
       child: DialogScroll(

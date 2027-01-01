@@ -835,6 +835,25 @@ class Attention extends ChangeNotifier {
     };
   }
 
+  // How the task of each question was protected when it asked, by the machine and the question's identity there.
+  final _askedUnder = <String, RecordedProtection>{};
+
+  Task? _taskOf(Machine machine, Prompt prompt) =>
+      _fleet(machine)?.tasks.where((each) => each.name == prompt.task).firstOrNull;
+
+  void _noteAsking(Machine machine, Clearance clearance) {
+    final asking = {for (final each in clearance.waiting) '${machine.name}/${each.identity} at ': each};
+    final settled = {for (final each in clearance.settled) '${machine.name}/${each.identity} at '};
+    _askedUnder.removeWhere(
+      (key, _) => key.startsWith('${machine.name}/') && !asking.containsKey(key) && !settled.contains(key),
+    );
+    for (final MapEntry(:key, value: prompt) in asking.entries) {
+      if (_taskOf(machine, prompt) case final task?) {
+        _askedUnder.putIfAbsent(key, () => RecordedProtection.ofListed(task));
+      }
+    }
+  }
+
   /// Questions that ran out, where no settings keep them.
   List<RanOutQuestion> _ranOutHere = const <RanOutQuestion>[];
 
@@ -887,6 +906,7 @@ class Attention extends ChangeNotifier {
     for (final machine in _machines.all) {
       final clearance = _fleet(machine)?.clearance;
       if (clearance == null) continue;
+      _noteAsking(machine, clearance);
       for (final prompt in clearance.settled.where((each) => each.expired)) {
         final id = _ranOutId(machine.name, prompt);
         if (seen.contains(id)) again.add((clearance: clearance, prompt: prompt));
@@ -896,7 +916,16 @@ class Attention extends ChangeNotifier {
           for (final each in kept)
             if (each.seen || !each.id.startsWith(question)) each,
         ];
-        fresh.add(RanOutQuestion(id: id, machine: machine.name, task: prompt.task, shown: prompt.shown));
+        fresh.add(
+          RanOutQuestion(
+            id: id,
+            machine: machine.name,
+            task: prompt.task,
+            shown: prompt.shown,
+            // The task that asked may have been replaced by another of its name since.
+            protection: _askedUnder[question] ?? RecordedProtection.ofListed(_taskOf(machine, prompt)),
+          ),
+        );
       }
     }
     if (again.isNotEmpty) {
@@ -947,10 +976,14 @@ class Attention extends ChangeNotifier {
   }
 
   /// What a person calls the task whose container is [container] on the machine named [machine].
-  String calledOn(String machine, String container) {
-    final listed = _machines.all.where((each) => each.name == machine).firstOrNull;
-    return (listed == null ? null : _fleet(listed)?.shownOf(container)) ?? taskNameShown([container]);
-  }
+  String calledOn(String machine, String container) =>
+      fleetNamed(machine)?.shownOf(container) ?? taskNameShown([container]);
+
+  /// The model of the machine called [machine], while it is listed and watched.
+  FleetModel? fleetNamed(String machine) => switch (_machines.all.where((each) => each.name == machine).firstOrNull) {
+    final listed? => _fleet(listed),
+    null => null,
+  };
 
   /// Outcomes already placed under *Recently resolved*, so one whose time is up does not return.
   final Set<String> _outcomesKept = <String>{};

@@ -342,6 +342,11 @@ class Gate extends ChangeNotifier {
   /// it was started without an instruction. Shown beside what it touched, and never compared with it.
   String? asked;
 
+  RecordedProtection? _protection;
+
+  /// How the task that pushed [looking] was protected: as its review says, else as the list does.
+  RecordedProtection? get protection => _protection ?? looking?.protection;
+
   /// The push's commits, newest first, with who made each: null until reviewed, and where the machine
   /// does not say, which the review card then says.
   List<ReviewCommit>? commits;
@@ -472,6 +477,7 @@ class Gate extends ChangeNotifier {
     listsWhole = false;
     ranked = const <ReviewFile>[];
     asked = null;
+    _protection = null;
     commits = null;
     checks = null;
     outsideSources = const <String>[];
@@ -555,6 +561,7 @@ class Gate extends ChangeNotifier {
         }());
       }
       asked = review.asked;
+      _protection = review.protection;
       cut = review.cut;
       diff = review.diff;
       diffRead = utf8.encode(review.diff).length;

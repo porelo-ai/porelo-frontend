@@ -1,6 +1,7 @@
 import 'package:porelo_contracts_daemon/machine.dart' as contract;
 import 'package:porelo_contracts_daemon/messaging.dart' as contract;
 
+import 'protection.dart';
 import 'wire.dart';
 
 /// Someone who has joined a conversation.
@@ -156,6 +157,9 @@ class HeldMessage {
   /// Why it waits, each in the machine's order.
   final List<HeldExplanation> explanations;
 
+  /// How the task of this machine that wrote it was protected when this host first recorded it; null where no task of this machine did.
+  final RecordedProtection? sender;
+
   /// Constructor taking every field.
   const HeldMessage({
     required this.task,
@@ -170,6 +174,7 @@ class HeldMessage {
     this.direction = '',
     this.cause = '',
     this.explanations = const [],
+    this.sender,
   });
 
   /// Reads one from a reply.
@@ -186,6 +191,10 @@ class HeldMessage {
     direction: said.direction,
     cause: said.cause,
     explanations: [for (final each in said.explanations) HeldExplanation.from(each)],
+    sender: switch (said.weaker) {
+      final weaker? => RecordedProtection(weaker: weaker, runtime: said.runtime, lacks: said.lacks),
+      null => null,
+    },
   );
 
   /// Whether a person still has something to decide: held, or refused by the filter and so still
@@ -323,6 +332,9 @@ class TalkEvent {
   /// Why, for the events that have a why.
   final String detail;
 
+  /// How the task of this machine that wrote it was protected then; null where no task of this machine did.
+  final RecordedProtection? sender;
+
   /// Constructor taking every field.
   const TalkEvent({
     required this.task,
@@ -332,6 +344,7 @@ class TalkEvent {
     required this.id,
     required this.peer,
     required this.detail,
+    this.sender,
   });
 
   /// Reads one from a reply.
@@ -343,6 +356,10 @@ class TalkEvent {
     id: said.id,
     peer: said.peer,
     detail: said.detail,
+    sender: switch (said.weaker) {
+      final weaker? => RecordedProtection(weaker: weaker, runtime: said.runtime, lacks: said.lacks),
+      null => null,
+    },
   );
 }
 

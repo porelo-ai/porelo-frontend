@@ -28,6 +28,7 @@ WaitingChanges waitingChangesOn(
   here: () => signsHere(machines),
   address: address,
   project: project,
+  fleet: fleet,
 );
 
 /// Opens the changes waiting on the machine [on], watched by [fleet], for the project selected there, its address read

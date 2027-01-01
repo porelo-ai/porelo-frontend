@@ -18,13 +18,14 @@ extension PushGoingTo on PendingPush {
     sourceLevel: sourceLevel,
     riskClass: riskClass,
     target: target,
+    protection: protection,
   );
 }
 
 /// The same answer to whether work can start, whose work goes to a target a test names.
 extension StartGoingTo on Readiness {
-  /// The copy that goes to [target].
-  Readiness goingTo(WorkTarget? target) => Readiness(
+  /// The copy that goes to [target], with what is still to be said of the runtime.
+  Readiness goingTo(WorkTarget? target, {RuntimeNotice? notice}) => Readiness(
     ready: ready,
     outcome: outcome,
     agent: agent,
@@ -49,5 +50,6 @@ extension StartGoingTo on Readiness {
     target: target,
     missingForgeCredential: missingForgeCredential,
     addKeyCommand: addKeyCommand,
+    runtimeNotice: notice ?? runtimeNotice,
   );
 }

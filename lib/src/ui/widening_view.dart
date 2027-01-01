@@ -4,6 +4,7 @@ import 'package:porelo_frontend/client.dart';
 import '../app/widening.dart';
 import 'field_column.dart';
 import 'choice_field.dart';
+import 'protected_words.dart';
 import 'tokens.dart';
 import 'dialog_scroll.dart';
 
@@ -21,15 +22,26 @@ Future<void> openWidening(
   required Widening widening,
   required VoidCallback onConsider,
   required VoidCallback onApply,
+  TaskProtection? protection,
 }) => showDialog<void>(
   context: context,
-  builder: (context) => WideningDialog(widening: widening, onConsider: onConsider, onApply: onApply),
+  builder: (context) =>
+      WideningDialog(widening: widening, onConsider: onConsider, onApply: onApply, protection: protection),
 );
 
 /// The dialog itself, separated so it can be built directly in a test.
 class WideningDialog extends StatefulWidget {
   /// Constructor taking the model and what can be done to it.
-  const WideningDialog({required this.widening, required this.onConsider, required this.onApply, super.key});
+  const WideningDialog({
+    required this.widening,
+    required this.onConsider,
+    required this.onApply,
+    this.protection,
+    super.key,
+  });
+
+  /// What the sign beside the title reads; null where there is none.
+  final TaskProtection? protection;
 
   /// What is being asked for, and what came back.
   final Widening widening;
@@ -63,7 +75,7 @@ class _WideningDialogState extends State<WideningDialog> {
       final refused = widening.preview?.outcome.failedOutright ?? false;
 
       return AlertDialog(
-        title: Text('Let ${task?.shown ?? 'this work'} reach something new'),
+        title: ProtectedWords('Let ${task?.shown ?? 'this work'} reach something new', protection: widget.protection),
         content: SizedBox(
           width: Sizes.reachDialog,
           child: DialogScroll(

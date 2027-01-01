@@ -6,6 +6,8 @@ import '../app/fleet_backend.dart';
 import '../app/fleet_model.dart';
 import '../app/machine_functions.dart';
 import '../app/machine_page.dart' show countInWords;
+import '../app/protections.dart';
+import 'protected_words.dart';
 import 'protection_mark.dart';
 import 'tokens.dart';
 import 'dialog_scroll.dart';
@@ -62,15 +64,27 @@ class EmergencyStopDialog extends StatelessWidget {
 
   String _called(String task) => fleet?.shownOf(task) ?? taskNameShown([task]);
 
-  /// The machine's model; null where it is not watched, and no task is marked then.
+  /// The machine's model; null where it is not watched, and nothing is known of its tasks then.
   final FleetModel? fleet;
 
-  /// A task's line with the sign of what its machine lacks; the words stand once under all of them.
-  Widget _marked(Text line) => Row(
+  /// The line of the task [name] with the sign of what its machine lacks, whose words stand once under all of them, and
+  /// under the line what the task itself lacks: the answer names tasks only, the machine's list says the rest.
+  Widget _marked(String name, Text line) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      Flexible(child: line),
-      ProtectionMark.sign(fleet: fleet, machine: machine),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Flexible(child: line),
+          ProtectionMark.sign(fleet: fleet, machine: machine),
+        ],
+      ),
+      ProtectionMark(
+        fleet: null,
+        machine: machine,
+        own: _ownOf(fleet, name),
+        padding: const EdgeInsets.only(left: Space.normal, top: Space.tight, bottom: Space.tight),
+      ),
     ],
   );
 
@@ -148,6 +162,7 @@ class EmergencyStopDialog extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: Space.tight),
                       child: _marked(
+                        task.name,
                         Text(
                           task.helpers == 0
                               ? _called(task.name)
@@ -200,6 +215,7 @@ class EmergencyStopDialog extends StatelessWidget {
                       Padding(
                         padding: const EdgeInsets.only(left: Space.small, top: Space.tight),
                         child: _marked(
+                          task.name,
                           Text(switch (projectOf(task.name)) {
                             final project? => '· ${_called(task.name)}, project $project',
                             null => '· ${_called(task.name)}',
@@ -249,6 +265,10 @@ class EmergencyStopDialog extends StatelessWidget {
     },
   );
 }
+
+/// What the machine of [fleet] recorded of its task [name].
+OwnProtection _ownOf(FleetModel? fleet, String name) =>
+    OwnProtection.ofListed(fleet?.tasks.where((each) => each.name == name).firstOrNull);
 
 /// Asks before stopping everything on every machine, then says what survived on each.
 ///
@@ -350,12 +370,19 @@ class _EverywhereState extends State<_Everywhere> {
                           ],
                         ),
                       ),
-                      // The tasks of a machine are named in one sentence here, so one mark stands for all of them.
-                      if ((_stops[name]?.done?.tasks ?? _stops[name]?.preview?.tasks ?? const []).isNotEmpty)
-                        ProtectionMark(
+                      // The tasks of a machine are named in one sentence here, so the weaker ones are named below it.
+                      if (_stops[name]?.done?.tasks ?? _stops[name]?.preview?.tasks case final tasks?
+                          when tasks.isNotEmpty)
+                        WeakerTasks(
                           fleet: widget.fleets[name],
                           machine: name,
-                          padding: const EdgeInsets.only(top: Space.tight),
+                          tasks: [
+                            for (final task in tasks)
+                              (
+                                shown: widget.fleets[name]?.shownOf(task.name) ?? taskNameShown([task.name]),
+                                own: _ownOf(widget.fleets[name], task.name),
+                              ),
+                          ],
                         ),
                     ],
                   ),

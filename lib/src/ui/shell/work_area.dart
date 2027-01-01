@@ -17,6 +17,7 @@ import '../attention_view.dart';
 import '../image_settings_view.dart';
 import '../page_explanation.dart';
 import '../page_words.dart';
+import '../protected_words.dart';
 import '../refusal.dart';
 import '../running_view.dart';
 import '../shell_services.dart';
@@ -29,7 +30,15 @@ import '../work_page.dart';
 void showImageSettingsOf(BuildContext context, Tile tile) {
   final task = tile.task;
   if (task == null) return;
-  unawaited(showImageSettings(context, backend: tile.fleet.backend, task: task.name, shown: task.shown));
+  unawaited(
+    showImageSettings(
+      context,
+      backend: tile.fleet.backend,
+      task: task.name,
+      shown: task.shown,
+      protection: TaskProtection.named(task.name, fleet: tile.fleet, machine: tile.machine.name),
+    ),
+  );
 }
 
 /// Every piece of work on every machine (or on [onlyMachine]), or what is open over it.

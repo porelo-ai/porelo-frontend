@@ -2,6 +2,7 @@ import 'package:porelo_contracts_daemon/projects.dart' as contract;
 import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 
 import 'credentials.dart';
+import 'runtime_notice.dart';
 import 'start_sources.dart';
 import 'task_names.dart';
 import 'tasks.dart';
@@ -897,6 +898,9 @@ class Readiness {
   /// With `SIGNING_KEY_MISSING`, what to run on the machine to add a key, as arguments; empty otherwise.
   final List<String> addKeyCommand;
 
+  /// What is still to be said before the first task under a weaker runtime starts there; null where nothing is.
+  final RuntimeNotice? runtimeNotice;
+
   /// The one command the machine names for what is missing at the forge or for signing; empty where it names none.
   List<String> get commandThatHelps => missingForgeCredential?.command ?? addKeyCommand;
 
@@ -926,6 +930,7 @@ class Readiness {
     this.target,
     this.missingForgeCredential,
     this.addKeyCommand = const <String>[],
+    this.runtimeNotice,
   });
 
   /// The same answer, naming [chosen] where the machine named no agent: a refusal about an agent
@@ -957,6 +962,7 @@ class Readiness {
           target: target,
           missingForgeCredential: missingForgeCredential,
           addKeyCommand: addKeyCommand,
+          runtimeNotice: runtimeNotice,
         );
 
   /// Reads one from a reply.
@@ -988,6 +994,10 @@ class Readiness {
       (missing) => (address: missing.address, command: missing.command),
     ),
     addKeyCommand: said.addKeyCommand,
+    runtimeNotice: switch (said.runtimeNotice) {
+      final notice? => RuntimeNotice.from(notice),
+      null => null,
+    },
   );
 
   /// The forge a credential is missing for, with nothing of its address but where it leads; empty where that cannot be

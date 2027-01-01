@@ -21,6 +21,7 @@ import '../operations.dart';
 import '../shell_services.dart';
 import '../sign_in_panel.dart';
 import '../panes.dart';
+import '../protected_words.dart';
 
 import 'package:porelo_frontend/client.dart';
 
@@ -195,6 +196,8 @@ Widget? openedView(ShellServices services, OpenedViewPorts ports, {Machine? on})
     case GateOpened():
       return GateView(
         gate: services.gate,
+        fleet: fleet,
+        machine: machine.name,
         focusNode: ports.focusNode,
         onOpen: (push) => unawaited(ports.look(push, on: machine)),
         onClose: services.shell.close,
@@ -206,6 +209,7 @@ Widget? openedView(ShellServices services, OpenedViewPorts ports, {Machine? on})
       return ReviewView(
         trialCalled: fleet == null ? null : (trial) => fleet.shownOfTask(project: trial.project, task: trial.task),
         gate: services.gate,
+        fleet: fleet,
         onBack: services.shell.openGate,
         onClose: services.shell.close,
         onApprove: () => unawaited(ports.approve(on: machine)),
@@ -240,7 +244,18 @@ Widget? openedView(ShellServices services, OpenedViewPorts ports, {Machine? on})
     case LogOpened(machine: final onMachine, :final task, :final log, :final formatted):
       final tail = services.logs.find(task, log, machine: onMachine, formatted: formatted);
       if (tail == null) return null;
-      return LogView(tail: tail, logs: services.logs, onClose: services.shell.close);
+      // By the log's own machine, which need not be the one open now.
+      final itsMachine = services.machines.all.where((each) => each.name == tail.machine).firstOrNull;
+      return LogView(
+        tail: tail,
+        logs: services.logs,
+        protection: TaskProtection.named(
+          tail.task,
+          fleet: itsMachine == null ? null : services.machines.watching(itsMachine),
+          machine: tail.machine,
+        ),
+        onClose: services.shell.close,
+      );
     case OperationsOpened():
       return OperationsList(
         operations: services.operations,

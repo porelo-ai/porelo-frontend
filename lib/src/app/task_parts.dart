@@ -53,21 +53,23 @@ String rightsWords(Task task) => switch (task.rights) {
   final rights => rights.map((right) => shownName(right).isEmpty ? _unnamedRight : rightLabel(right)).join('\n'),
 };
 
-/// The runtime [task]'s container runs under and, one line each, the protections it is without; null for the standard
-/// runtime and where the machine did not say one. A word this build does not know stands there as the machine gave it.
+/// The runtime [task]'s container runs under and, one line each, the protections it is without; *not known* where
+/// none was recorded, and null for the standard runtime. A word this build does not know stands there as the machine gave it.
 String? runtimeWords(Task task) => switch (task.runtime) {
-  null || 'standard' => null,
+  null => 'not known',
+  'standard' => null,
   final runtime => [
-    runtime == 'gvisor' ? 'gVisor' : _word(runtime, 'a runtime the machine did not name'),
+    runtime == 'gvisor' ? 'gVisor' : machineWord(runtime, 'a runtime the machine did not name'),
     if (task.lacks case final lacks?)
-      for (final word in lacks) taskProtectionSentences[word] ?? _word(word, 'a protection the machine did not name')
+      for (final word in lacks)
+        taskProtectionSentences[word] ?? machineWord(word, 'a protection the machine did not name')
     else
       'protections it lacks: $notSaid',
   ].join('\n'),
 };
 
 /// [word] as the machine gave it, on one line, or [unnamed] where it holds nothing.
-String _word(String word, String unnamed) => word.trim().isEmpty ? unnamed : lineShownWithin(word, 64);
+String machineWord(String word, String unnamed) => word.trim().isEmpty ? unnamed : lineShownWithin(word, 64);
 
 const _unnamedRight = 'a right the machine did not name';
 

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/src/app/commands.dart';
 import 'package:porelo_frontend/src/ui/expandable_list_row.dart';
+import 'package:porelo_frontend/src/ui/protected_words.dart';
 
 void main() {
   // Harm: disclosure can navigate away, and navigation can accidentally run an action.
@@ -44,6 +45,34 @@ void main() {
     expect(find.text('Retained server details'), findsNothing, reason: 'only disclosure closes the local details');
     expect(opened, 1, reason: 'closing disclosure cannot navigate');
     expect(acted, 0, reason: 'closing disclosure cannot run the main command');
+  });
+
+  // Harm: on a phone's width the title is cut before the task it names, and the task reads as protected.
+  testWidgets('the sign of the task a cut title names stays in sight', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const title = 'example-docs needs a grant for porelo-checkout-shell before its work can go on';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ExpandableListRow(
+            leading: const Icon(Icons.verified_user_outlined),
+            title: title,
+            titleTask: (
+              protection: TaskProtection.named('porelo-checkout-shell', fleet: null, machine: 'laptop'),
+              named: 'porelo-checkout-shell',
+            ),
+            state: 'Grant needed',
+            onOpen: () {},
+            details: const SizedBox.shrink(),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byKey(const Key('protection-sign')).hitTestable(), findsOneWidget);
   });
 
   // Harm: a command sent from the wrong row can change another machine, or bypass a refusal.

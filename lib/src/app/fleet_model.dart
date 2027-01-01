@@ -821,6 +821,27 @@ class FleetModel extends ChangeNotifier {
     );
   }
 
+  /// What is still to be said of the runtime before [task] is made or started again, or null where nothing is. **It
+  /// stops no start**: a check that fails and a machine that does not know it both answer null. Nobody waits for it once
+  /// [abandoned] completes.
+  Future<RuntimeNotice?> runtimeNoticeBefore(Task task, {Future<void>? abandoned}) async {
+    final project = projectNameOf(task);
+    if (project == null) return null;
+    final again = againAs(task);
+    try {
+      final answer = await backend.canStart(
+        project: project,
+        agent: task.agent.isEmpty ? null : task.agent,
+        repository: again.repository,
+        noGate: again.noGate,
+        abandoned: abandoned,
+      );
+      return answer.runtimeNotice;
+    } on Exception {
+      return null;
+    }
+  }
+
   /// Why [task] is not taken down to be made again, or null where it can be: a machine without a gate makes only a task
   /// that has none, one without projects of its own none that only reads, and removing any other would lose it.
   String? whyNotRecreated(Task task) {

@@ -9,6 +9,7 @@ import '../app/unattended_run.dart';
 import '../client/models.dart';
 import 'how_long.dart';
 import 'panes.dart';
+import 'protected_words.dart';
 import 'selection_list.dart';
 import 'setup_parts.dart';
 import 'terminal_look.dart';
@@ -624,7 +625,14 @@ class _RunState extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(summary),
-          Text(<String>[if (run.named.isNotEmpty) run.named, run.project, run.machine.name].join(' · ')),
+          ProtectedWords(
+            <String>[if (run.named.isNotEmpty) run.named, run.project, run.machine.name].join(' · '),
+            // One its machine did not list yet is said to be that above, and nothing is claimed of it.
+            protection: task == null
+                ? null
+                : TaskProtection.named(task.name, fleet: run.fleet, machine: run.machine.name),
+            after: run.named,
+          ),
           if (!connected) const Text('Lost contact with the machine; showing its last report.'),
           Text(state),
           if (run.lastLine != null) SelectableText(run.lastLine!),

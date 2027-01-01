@@ -12,13 +12,15 @@ import '../app/machines.dart';
 import 'dialog_scroll.dart';
 import 'tokens.dart';
 import 'needs_machine.dart';
+import 'protected_words.dart';
 
-/// Asks the machine for an authorization and shows where it stands until it is settled.
-Future<void> showGranting(BuildContext context, Granting granting) async {
+/// Asks the machine for an authorization and shows where it stands until it is settled; [neededBy] is how the task is
+/// protected that waits for it, where one does.
+Future<void> showGranting(BuildContext context, Granting granting, {TaskProtection? neededBy}) async {
   granting.start();
   await showDialog<void>(
     context: context,
-    builder: (_) => GrantDialog(granting: granting),
+    builder: (_) => GrantDialog(granting: granting, neededBy: neededBy),
   );
   granting.dispose();
 }
@@ -30,10 +32,13 @@ Future<void> showGranting(BuildContext context, Granting granting) async {
 /// as though this interface were doing the work.
 class GrantDialog extends StatelessWidget {
   /// Constructor taking what is being granted.
-  const GrantDialog({required this.granting, super.key});
+  const GrantDialog({required this.granting, this.neededBy, super.key});
 
   /// What granting the authorization knows and does.
   final Granting granting;
+
+  /// How the task is protected that waits for it; null where none does.
+  final TaskProtection? neededBy;
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -43,7 +48,7 @@ class GrantDialog extends StatelessWidget {
       final scheme = Theme.of(context).colorScheme;
       return AlertDialog(
         key: const Key('grant-dialog'),
-        title: Text('Grant ${granting.entry}'),
+        title: ProtectedWords('Grant ${granting.entry}', protection: neededBy),
         content: SizedBox(
           width: Sizes.dialog,
           child: DialogScroll(
@@ -201,6 +206,7 @@ class AuthorizationRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
+    final task = taskOf(needed, fleet, machine.name);
     return Card(
       key: ValueKey<String>('authorization ${machine.name}/${needed.credential}'),
       color: scheme.surfaceContainerHighest,
@@ -209,7 +215,12 @@ class AuthorizationRow extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
-            Text(headline(needed, fleet), style: const TextStyle(fontWeight: FontWeight.bold)),
+            ProtectedWords(
+              headline(needed, fleet),
+              protection: task?.protection,
+              after: task?.named,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
             NeedsMachine(machine.name),
             const SizedBox(height: Space.tight),
             Text(standing(needed.state)),
@@ -220,7 +231,13 @@ class AuthorizationRow extends StatelessWidget {
               onPressed: resolved
                   ? null
                   : grantAttentionCommand(
-                      run: () => unawaited(showGranting(context, Granting(fleet.backend, machine, needed.credential))),
+                      run: () => unawaited(
+                        showGranting(
+                          context,
+                          Granting(fleet.backend, machine, needed.credential),
+                          neededBy: task?.protection,
+                        ),
+                      ),
                     ).run,
               icon: const Icon(Icons.verified_user_outlined, size: Sizes.rowIcon),
               label: const Text('Grant it'),
@@ -230,6 +247,18 @@ class AuthorizationRow extends StatelessWidget {
       ),
     );
   }
+
+  /// The task of [machine] that [needed] names, by its words in [headline]; null where it names none.
+  static ({TaskProtection protection, String named})? taskOf(
+    AuthorizationNeeded needed,
+    FleetModel? fleet,
+    String machine,
+  ) => needed.task.isEmpty
+      ? null
+      : (
+          protection: TaskProtection.named(needed.task, fleet: fleet, machine: machine),
+          named: fleet?.shownOf(needed.task) ?? taskNameShown([needed.task]),
+        );
 
   /// Which credential and work, as [fleet]'s machine lists it; the machine has its own line.
   static String headline(AuthorizationNeeded needed, FleetModel? fleet) {

@@ -4,12 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/client.dart';
 
 import '../app/merge_by_git.dart' show isBranchName;
+import '../app/protections.dart';
 import 'field_column.dart';
 import '../app/repository_names.dart' show fullNameOf;
 import '../app/shown_address.dart';
 import '../app/shown_text.dart';
 import '../app/waiting_changes.dart';
 import 'dialog_scroll.dart';
+import 'protection_mark.dart';
 import 'tokens.dart';
 
 /// Opens [changes], and ends them once the dialog is closed.
@@ -125,6 +127,13 @@ class _WaitingChangesDialogState extends State<WaitingChangesDialog> {
     return <Widget>[
       const Divider(),
       Text('${lineWhole(change.subject)} (${saidShown(change.waiting)})', key: ValueKey<String>('change $name')),
+      ProtectionMark(
+        key: ValueKey<String>('change-protection $name'),
+        fleet: waiting.fleet,
+        machine: waiting.machineName,
+        own: OwnProtection.recorded(change.protection),
+        padding: const EdgeInsets.only(top: Space.small),
+      ),
       Wrap(
         spacing: Space.small,
         children: <Widget>[

@@ -66,6 +66,11 @@ void main() {
     return '${local.year}-${two(local.month)}-${two(local.day)} at ${two(local.hour)}:${two(local.minute)}';
   }
 
+  // The words of the line, whatever sign stands behind the task's name.
+  Finder line(String words) => find.byWidgetPredicate(
+    (each) => each is Text && (each.data ?? each.textSpan?.toPlainText(includePlaceholders: false)) == words,
+  );
+
   // Harm: a push a task rejected is taken for one that vanished, or for the person's own refusal.
   testWidgets('the line names the task, the push and the time, and goes when dismissed', (tester) async {
     final gate = await aGateWhereATaskRejected(
@@ -74,12 +79,12 @@ void main() {
     await show(tester, gate);
 
     final words = 'The task screener-1 rejected Round to the nearest penny (fix) on ${clock('2026-01-02T03:04:05Z')}.';
-    expect(find.text(words), findsOneWidget);
+    expect(line(words), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('gate-rejected-dismiss fix')));
     await tester.pump();
 
-    expect(find.text(words), findsNothing);
+    expect(line(words), findsNothing);
     expect(gate.rejectedByTasks, isEmpty);
   });
 
@@ -88,7 +93,7 @@ void main() {
     final gate = await aGateWhereATaskRejected(PushEnd(decision: 'REJECTED', rejectedBy: task));
     await show(tester, gate, width: 360);
 
-    expect(find.text('The task $task rejected Round to the nearest penny (fix).'), findsOneWidget);
+    expect(line('The task $task rejected Round to the nearest penny (fix).'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

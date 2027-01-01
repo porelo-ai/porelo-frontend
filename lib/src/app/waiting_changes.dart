@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:porelo_frontend/client.dart';
 
 import 'fleet_backend.dart';
-import 'fleet_model.dart' show Reachability;
+import 'fleet_model.dart' show FleetModel, Reachability;
 import 'gate.dart' show PushTooLarge;
 import 'host_token.dart' show httpsAddressOf;
 import 'lost_contact.dart';
@@ -154,6 +154,7 @@ class WaitingChanges extends ChangeNotifier with QuietAfterDispose {
     required this._here,
     required this.address,
     this.project,
+    this.fleet,
   });
 
   final FleetBackend _waiting;
@@ -161,6 +162,9 @@ class WaitingChanges extends ChangeNotifier with QuietAfterDispose {
 
   /// The machine the changes wait at, as the person calls it.
   final String machineName;
+
+  /// The machine's model, which says what protection it lacks; null where it is not watched.
+  final FleetModel? fleet;
 
   /// How git on this computer reaches that machine.
   final GitReach reach;

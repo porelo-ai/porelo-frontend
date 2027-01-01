@@ -14,6 +14,7 @@ import '../app/fleet_model.dart';
 import '../app/logs.dart';
 import '../app/machine_functions.dart';
 import '../app/machines.dart';
+import '../app/protections.dart';
 import '../app/session.dart';
 import 'attention_view.dart';
 import 'block_task_elements.dart';
@@ -393,6 +394,7 @@ class _RunningViewState extends State<RunningView> {
                 child: ProtectionMark(
                   fleet: tile.fleet,
                   machine: tile.machine.name,
+                  own: OwnProtection.ofListed(tile.task),
                   color: TerminalLook.consoleOf(context).muted,
                   padding: const EdgeInsets.fromLTRB(Space.normal, 0, Space.normal, Space.small),
                 ),
@@ -814,7 +816,11 @@ class _Tab extends StatelessWidget {
                     fontWeight: chosen ? FontWeight.w600 : null,
                   ),
                 ),
-                ProtectionMark.sign(fleet: tile.fleet, machine: tile.machine.name),
+                ProtectionMark.sign(
+                  fleet: tile.fleet,
+                  machine: tile.machine.name,
+                  own: OwnProtection.ofListed(tile.task),
+                ),
                 if (blockTasks case final tasks?)
                   ListenableBuilder(
                     listenable: tasks,

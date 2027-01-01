@@ -81,6 +81,9 @@ class StartRun {
   /// start**, only the sign-in.
   final signInsAfterAFailedStart = <String, SigningIn>{};
 
+  // The tasks whose machine is asked before they start again, until the person answered.
+  final _asked = <(Machine, String)>{};
+
   // What waits on the end of a start to offer its sign-in, by operation: taken off when the window goes.
   final _waits = <String, VoidCallback>{};
 
@@ -145,13 +148,33 @@ class StartRun {
 
   /// Starts the unattended [task] of [machine] again as it stands, by its project, its name and its repository alone,
   /// and opens its run. An operation like a first start: the machine answers only once the agent's run is over.
-  void again(Machine machine, Task task) {
+  ///
+  /// The machine is asked first whether something is still to be said of the runtime, which is said meanwhile; only then
+  /// [confirm] shows it, and nothing is started where the person leaves it.
+  Future<void> again(Machine machine, Task task, {required Future<bool> Function(RuntimeNotice notice) confirm}) async {
     final fleet = machines.watching(machine);
     if (fleet == null) return notWatchedYet(machine);
     final project = fleet.projectNameOf(task);
     if (project == null || task.task.isEmpty) {
       return fleet.say('${task.shown} was not started: ${fleet.whyNotNamed(task)}.');
     }
+    // Pressed twice, it is asked and started once.
+    if (!_asked.add((machine, task.name))) return;
+    final RuntimeNotice? notice;
+    try {
+      final before = fleet.status;
+      final asking = 'Asking ${machine.name}…';
+      fleet.say(asking);
+      notice = await fleet.runtimeNoticeBefore(task);
+      if (fleet.status == asking) fleet.say(before);
+      if (!open()) return;
+      if (notice != null && !await confirm(notice)) return;
+    } finally {
+      _asked.remove((machine, task.name));
+    }
+    // The machine may have been forgotten or exchanged while it was asked or the person read.
+    if (!open() || !machines.all.contains(machine)) return;
+    if (!identical(machines.watching(machine), fleet)) return notWatchedYet(machine);
     final again = fleet.againAs(task);
     final operation = operations.run(
       title: 'Start ${task.shown} again',
@@ -164,6 +187,7 @@ class StartRun {
         noGate: again.noGate,
         readOnly: again.readOnly,
         allRepositories: again.allRepositories,
+        runtimeNoticeShown: notice?.id,
       ),
     );
     runs[operation.id] = UnattendedRun(

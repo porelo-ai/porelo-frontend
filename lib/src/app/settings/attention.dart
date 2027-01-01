@@ -1,3 +1,5 @@
+import 'package:porelo_frontend/client.dart' show RecordedProtection;
+
 import 'link.dart';
 
 /// A question about a blocked connection that ran out with nobody answering it.
@@ -8,6 +10,7 @@ class RanOutQuestion {
     required this.machine,
     required this.task,
     required this.shown,
+    this.protection = const RecordedProtection(),
     this.seen = false,
     this.seenAt = '',
   });
@@ -22,6 +25,7 @@ class RanOutQuestion {
       machine: machine,
       task: task,
       shown: shown,
+      protection: RecordedProtection.fromStored(stored['protection']),
       seen: stored['seen'] == true,
       seenAt: seenAt is String ? seenAt : '',
     );
@@ -40,6 +44,9 @@ class RanOutQuestion {
   /// What it asked to reach.
   final String shown;
 
+  /// How the work was protected when its question ran out: it may be gone by now.
+  final RecordedProtection protection;
+
   /// Whether somebody said they have seen it.
   final bool seen;
 
@@ -52,6 +59,7 @@ class RanOutQuestion {
     machine: machine,
     task: task,
     shown: shown,
+    protection: protection,
     seen: true,
     seenAt: at.toUtc().toIso8601String(),
   );
@@ -62,6 +70,7 @@ class RanOutQuestion {
     'machine': machine,
     'task': task,
     'shown': shown,
+    'protection': protection.stored,
     'seen': seen,
     if (seenAt.isNotEmpty) 'seenAt': seenAt,
   };

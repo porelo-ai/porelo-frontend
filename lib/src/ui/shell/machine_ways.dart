@@ -2,17 +2,21 @@ import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/client.dart' show Task;
 
 import '../../app/commands/hosts.dart' show hostNameOf;
+import '../../app/desk.dart';
 import '../../app/drive_setup.dart';
+import '../../app/fleet_model.dart';
 import '../../app/further_user.dart';
 import '../../app/host_runs.dart';
 import '../../app/machine_setup.dart' show MachineSetupFailed;
 import '../../app/machine_ways.dart';
 import '../../app/machines.dart';
 import '../../app/organization_source.dart' show OrganizationView;
+import '../../app/protections.dart';
 import '../../app/root_way.dart';
 import '../../app/settings.dart';
 import '../../app/take_off.dart';
 import '../further_user_dialog.dart';
+import '../protection_mark.dart';
 import '../shell_services.dart';
 import '../take_off_dialog.dart';
 
@@ -139,6 +143,13 @@ class MachineWays {
         called: (task, {account, project}) => machine == null
             ? null
             : _calledThere(machines, [machine, ...others()], task, account: account, project: project),
+        markOf: (task, {account, project}) => _markThere(
+          machines,
+          machine == null ? const [] : [machine, ...others()],
+          task,
+          account: account,
+          project: project,
+        ),
       ),
     );
     if (run.loginFound case final login? when machine != null) {
@@ -152,16 +163,39 @@ class MachineWays {
     final row = account == null
         ? rows.first
         : rows.where((each) => each.host.contains('@') && each.host.split('@').first == account).firstOrNull;
-    final found = row == null
-        ? const <Task>[]
-        : [
-            for (final each in machines.watching(row)?.tasks ?? const <Task>[])
-              if (project == null
-                  ? each.name == task || each.task == task
-                  : each.project == project && each.task == task)
-                each,
-          ];
-    return found.length == 1 ? found.single.shownInItsProject : null;
+    return row == null ? null : _taskOn(machines.watching(row), task, project: project)?.shownInItsProject;
+  }
+
+  /// The one task of [fleet] that goes by [task], in [project] where one is named; null for none or several.
+  static Task? _taskOn(FleetModel? fleet, String task, {String? project}) {
+    final found = [
+      for (final each in fleet?.tasks ?? const <Task>[])
+        if (project == null ? each.name == task || each.task == task : each.project == project && each.task == task)
+          each,
+    ];
+    return found.length == 1 ? found.single : null;
+  }
+
+  /// The sign of [task] of [account], as the one of [rows] watched as that account lists it; one no such row lists
+  /// counts as not known.
+  static Widget _markThere(Machines machines, List<Machine> rows, String task, {String? account, String? project}) {
+    String? watchedAs(Machine row) => row.account.isNotEmpty
+        ? row.account
+        : row.host.contains('@')
+        ? row.host.split('@').first
+        : row.isThisComputer
+        ? desk.environment['USER']
+        : null;
+    final row = account == null ? rows.firstOrNull : rows.where((each) => watchedAs(each) == account).firstOrNull;
+    final fleet = row == null ? null : machines.watching(row);
+    return ListenableBuilder(
+      listenable: Listenable.merge([fleet]),
+      builder: (context, _) => ProtectionMark.sign(
+        fleet: fleet,
+        machine: row?.name ?? '',
+        own: OwnProtection.ofListed(_taskOn(fleet, task, project: project)),
+      ),
+    );
   }
 
   /// Adds a further user to [machine], and answers the machine it is watched as.

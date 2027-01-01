@@ -12,6 +12,7 @@ import '../app/commands.dart';
 import '../app/fleet_model.dart';
 import '../app/folder_choice.dart' show folderShown;
 import '../app/hand_in.dart';
+import '../app/protections.dart';
 import '../app/take_out.dart';
 import '../app/machine_functions.dart';
 import '../app/task_parts.dart';
@@ -25,6 +26,7 @@ import 'how_long.dart';
 import 'missing_credentials_view.dart';
 import 'page_explanation.dart';
 import 'project_part_row.dart' show ProjectPartsSection;
+import 'protected_words.dart';
 import 'protection_mark.dart';
 import 'task_drafts_view.dart';
 import 'task_sources_view.dart';
@@ -34,13 +36,16 @@ import 'tokens.dart';
 /// The heading over a pane, so a pane is identifiable when it is the only one on screen.
 class PaneHeader extends StatelessWidget {
   /// Constructor taking what the pane is called and anything to show beside it.
-  const PaneHeader({required this.title, this.trailing, this.leading, this.page = false, super.key});
+  const PaneHeader({required this.title, this.titleTask, this.trailing, this.leading, this.page = false, super.key});
 
   /// Whether this is the head of a page opened over the frame, which draws that page's `i` and its words.
   final bool page;
 
   /// What the pane is.
   final String title;
+
+  /// The task [title] names, by its words there, whose sign stands beside them; null where it names none.
+  final ({TaskProtection protection, String named})? titleTask;
 
   /// Shown at the end of the header, usually a count.
   final Widget? trailing;
@@ -64,7 +69,14 @@ class PaneHeader extends StatelessWidget {
       child: Row(
         children: <Widget>[
           ?leading,
-          Flexible(child: Text(title, style: Theme.of(context).textTheme.titleSmall)),
+          Flexible(
+            child: ProtectedWords(
+              title,
+              protection: titleTask?.protection,
+              after: titleTask?.named,
+              style: Theme.of(context).textTheme.titleSmall,
+            ),
+          ),
           if (scope != null) PageExplanationButton(id: scope.id, settings: scope.settings),
           const Spacer(),
           ?trailing,
@@ -195,6 +207,7 @@ class WorkDetail extends StatelessWidget {
                 key: const Key('work-protection'),
                 fleet: fleet,
                 machine: machine,
+                own: OwnProtection.of(task),
                 padding: const EdgeInsets.only(bottom: Space.wide),
               ),
               if (_files(context) case final rows when rows.isNotEmpty)

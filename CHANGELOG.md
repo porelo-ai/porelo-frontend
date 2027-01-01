@@ -27,6 +27,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Wherever the window names a task that runs with less protection, it says so: in the lists, the emergency stop, the stop of a VM, held messages, the consoles, the gate and its reviews, pull requests, the dialogs of one task, the removal of a project, *Take Porelo off* and the notification of a task that asks. The words, or the sign that holds them, name what the task itself lacks and then what its machine lacks. A task whose runtime is not known is marked as well, and a push keeps its mark after its task is removed.
+- Before the first task under a weaker runtime starts on a machine, the window says once which runtime it is and what it does not protect: on the last page of *Start work*, in *Start agents*, in *Recreate*, and in a dialog before *Start again*. *Start again* and *Recreate* ask the machine for it first.
+- The details of a task whose container runtime was not recorded say that it is not known.
 - The page of an estimation on the *Planning* board says for each issue what makes its size and minutes uncertain, and no longer repeats the plan and the acceptance of the analysis.
 - An analysis on the *Planning* board names no size and no minutes any more, neither for an issue nor for one it proposes; the estimation gives both once the analysis is accepted.
 - On the *Planning* board, *Accept* on a story without issues starts a pre-analysis: the start of an assistant opens, filled in with the request to analyze that story, and the story stands in *In Pre-Analysis* until you agree to its first issues. *Open the terminal* on its card leads back to its assistant, and the card says why one cannot start yet.
@@ -292,6 +295,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- The logs of two tasks of the same name on two machines are kept apart. Before, opening the second one showed the first one's lines.
 - *Start work* on the *Planning* board names an installed agent that cannot be used, such as one whose adapter is too old, with the reason, and starts the work with any other agent. One such agent kept the whole work from starting.
 - An analysis on the *Planning* board whose agents could not be started says why in one sentence, with the start's whole output below it, line by line.
 - On the *Planning* board, *One more round* on a reading's blocking findings has them reworked before the work is read again; the button was called *One more reading*.

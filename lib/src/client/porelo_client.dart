@@ -291,9 +291,11 @@ class PoreloClient {
     NewCheckout? checkout,
     String? hostDirectory,
     bool? hostDirectoryAccepted,
+    String? runtimeNoticeShown,
   }) => _tasks.start(
     hostDirectory: hostDirectory,
     hostDirectoryAccepted: hostDirectoryAccepted,
+    runtimeNoticeShown: runtimeNoticeShown,
     sources: sources,
     checkout: checkout,
     task: task,

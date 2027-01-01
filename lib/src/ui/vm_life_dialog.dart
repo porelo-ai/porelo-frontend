@@ -1,10 +1,13 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:porelo_frontend/client.dart' show Task;
 
 import '../app/fleet_model.dart';
+import '../app/protections.dart';
 import '../app/vm_life.dart';
 import 'dialog_scroll.dart';
+import 'protected_words.dart';
 import 'setup_parts.dart';
 import 'tokens.dart';
 
@@ -21,7 +24,7 @@ class VmLifeDialog extends StatefulWidget {
 }
 
 class _VmLifeDialogState extends State<VmLifeDialog> {
-  List<String>? _tasks;
+  List<Task>? _tasks;
   bool? _tasksRead;
 
   @override
@@ -45,8 +48,8 @@ class _VmLifeDialogState extends State<VmLifeDialog> {
     builder: (context, _) {
       final life = widget.life;
       final fleet = life.machines.watching(life.machine);
-      final tasks =
-          _tasks ?? fleet?.tasks.where((task) => task.running).map((task) => task.shown).toList() ?? const <String>[];
+      final tasks = _tasks ?? fleet?.tasks.where((task) => task.running).toList() ?? const <Task>[];
+      final names = tasks.map((task) => task.shown).join(', ');
       final tasksRead = _tasksRead ?? (fleet?.reachability == Reachability.connected && (fleet?.listRead ?? false));
       final noun = life.what;
       final verb = life.start ? 'Start' : 'Stop';
@@ -68,14 +71,20 @@ class _VmLifeDialogState extends State<VmLifeDialog> {
                   Text(
                     tasks.isNotEmpty
                         ? tasksRead
-                              ? 'These tasks end: ${tasks.join(', ')}.'
-                              : 'This window last saw these tasks running: ${tasks.join(', ')}. '
+                              ? 'These tasks end: $names.'
+                              : 'This window last saw these tasks running: $names. '
                                     'Any task still running there ends.'
                         : tasksRead
                         ? 'No task runs there.'
                         : 'This window has no current task list. Any task still running there ends.',
                     key: const Key('vm-tasks'),
                   ),
+                  if (tasks.isNotEmpty)
+                    WeakerTasks(
+                      fleet: fleet,
+                      machine: life.machine.name,
+                      tasks: [for (final task in tasks) (shown: task.shown, own: OwnProtection.of(task))],
+                    ),
                   Text('The $noun and everything saved in it stay. Nothing is removed.'),
                   if (life.machine.isLima && life.memory != null)
                     Text('This Mac gets the VM\'s memory back, up to ${life.memory}.'),

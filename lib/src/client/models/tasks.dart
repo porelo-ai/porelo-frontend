@@ -253,6 +253,9 @@ class Task {
   /// does not know; null where the machine did not say, and then nothing is known of [lacks] either.
   final String? runtime;
 
+  /// Whether it counts as weaker protected than Porelo's own tasks, by the machine's word.
+  final bool weaker;
+
   /// The protections it is without, in the words `Describe` explains. **Null says that nothing is known, which is
   /// never that it lacks none**: that is the empty list.
   final List<String>? lacks;
@@ -471,6 +474,7 @@ class Task {
     required this.securityClass,
     this.runtime,
     this.lacks,
+    this.weaker = true,
     required this.state,
     required this.running,
     required this.helpers,
@@ -738,6 +742,7 @@ class Task {
     securityClass: said.securityClass,
     runtime: said.runtime,
     lacks: said.lacks,
+    weaker: said.weaker,
     state: said.state,
     running: said.running,
     helpers: said.helpers,

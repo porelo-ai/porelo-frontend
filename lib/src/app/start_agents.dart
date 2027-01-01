@@ -386,6 +386,16 @@ class StartAgents extends ChangeNotifier with QuietAfterDispose, ChatChoice {
     ];
   }
 
+  /// What is still to be said of the runtime of a new task to start, each once: a task brought back is no first one.
+  List<RuntimeNotice> get runtimeNotices {
+    final seen = <String>{};
+    return <RuntimeNotice>[
+      for (final row in toStart)
+        if (!row.continues)
+          if (row.readiness?.runtimeNotice case final notice? when seen.add(notice.id)) notice,
+    ];
+  }
+
   /// Whether a start is under way.
   bool get starting => rows.any((each) => each.state == AgentStart.starting);
 
@@ -619,6 +629,7 @@ class StartAgents extends ChangeNotifier with QuietAfterDispose, ChatChoice {
             repository: row.repository,
             now: true,
             conversation: conversation,
+            runtimeNoticeShown: row.continues ? null : row.readiness?.runtimeNotice?.id,
           )) {
             if (event is StartLine && event.line.trim().isNotEmpty) lastLine = event.line;
           }

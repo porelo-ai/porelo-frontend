@@ -67,6 +67,7 @@ class _Wedged implements FleetBackend {
     String? conversation,
     String? hostFolder,
     bool insecureAccepted = false,
+    String? runtimeNoticeShown,
   }) => const Stream<StartEvent>.empty();
 
   @override
@@ -662,6 +663,7 @@ class _Machine implements FleetBackend {
     String? conversation,
     String? hostFolder,
     bool insecureAccepted = false,
+    String? runtimeNoticeShown,
   }) => const Stream<StartEvent>.empty();
 
   @override

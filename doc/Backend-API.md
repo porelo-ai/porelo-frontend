@@ -159,6 +159,12 @@ the types the window shows.
   for `security_label`, without which tasks start too: a task that lacks it says so itself. A word this window does not
   know is shown as it is. The machine's page asks `Describe` anew when it is opened and at *Check again*, since a
   protection the machine could not check in time is left out of that answer too.
+- **What one task lacks is said by the task itself**, beside what its machine lacks: `Task.weaker`, `runtime` and `lacks`.
+  A weaker task carries a mark wherever the window names it, its own protections first, no sentence twice. `weaker`
+  absent reads as true, and a runtime that was not recorded reads as not known, never as protected. The same three on
+  `PendingPush` and `ReviewAnswer` keep the mark once the task is removed.
+- **A message names its sender's protection itself**: `HeldMessage`, `TalkEvent` and `TalkAnswer` carry the three only for
+  a sender that is a task of this machine. Without them nothing is claimed of the sender.
 - **After a task's start, made here or elsewhere, the window asks `Describe` twice**: at once, and again 31 seconds
   later. A start can give the machine a protection back or be the first to run without one, and the daemon repeats one
   reading for 30 seconds, so the first answer may be from before the start.
@@ -345,8 +351,13 @@ The OpenAPI documents carry the detail, a comment per call and per field. The sh
   read only while that run is over, for a task a person works in too; another word changes nothing. `CanStart`'s
   `MEMORY_SHORT` holds the start in every mode until it is asked again, and `Start` refuses with `memory_short`.
 - Runtime: `Task.runtime` and `Task.lacks` say what the task's container runs under and which protections it is without,
-  shown in its details for every runtime but `standard`. Both absent says only that nothing is known. `CanStart`'s
+  shown in its details for every runtime but `standard`. Both absent is said there as not known. `CanStart`'s
   `RUNTIME_UNAVAILABLE` holds the start in every mode, and `Start` refuses with `machine_unsupported` or `gvisor_being_taken_out`.
+- Runtime notice: `CanStart` answers `runtimeNotice` (`runtime`, `lacks`, `id`) until a start on the machine named its
+  `id` in `runtimeNoticeShown`. The form, *Start agents*, *Start again* and *Recreate* show it before anything is sent, and
+  the window keeps nothing of it. *Start again* and *Recreate* ask `CanStart` for it alone: a check that fails, or a
+  machine that does not answer it, stops neither, and the notice stays to be said. The form holds the start where the
+  notice came or changed with the last check. `StartReview` has no member for it.
 - Helpers: `Task.helpersEnded` names each helper that is gone because memory ran out, with the bound where it is known
   (`memory` where it is not). Absent says only that nothing is known, never that all helpers are well.
 - `Tail` follows a log. Every reply's `offset` is the byte position of its first line in the log named by its opaque
@@ -573,6 +584,8 @@ unchanged:
   name and `commit`, never one by its name alone; where the list shows none it is read again once, then the window
   says so and does nothing. *Stop and remove it* calls `Stop`, then `Remove`, with that task's container, each said
   apart.
+- `HostPullRequest.trailers` holds `Porelo-Gate: none` where the work came from a task without a gate; its row and its
+  details in *Needs you* say so. Without that line nothing is claimed.
 - `PendingPush.sourceLevel` (`E0`, `E1`, `I1`, `A`) and `riskClass` (`C0`-`C3`) are shown before
   the start, under a warning always said: the strongest for an absent or other word, shown as `unknown`, for `E0`
   and for `C3`. Neither is in the contract yet, so both are `unknown`.

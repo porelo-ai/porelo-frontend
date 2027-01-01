@@ -811,6 +811,20 @@ asked first who the account is; one that is neither root nor in a group that may
   only by *Its certificate has ended, so its commits and pushes are refused.*, since it is not certified again. The
   machine says so; the window never reads it from a name.
 
+### Tasks with less protection
+
+- **The mark is one sign, an amber shield, in two forms** (`lib/src/ui/protection_mark.dart`): with its sentences where a
+  person decides about the task, and alone beside a name, with the sentences as its tooltip. It draws nothing for a task
+  that is not weaker on a machine that lacks nothing.
+- **A name carries the sign through one widget** (`lib/src/ui/protected_words.dart`), which follows the machine's list: a
+  dialog that stays open gains the sign when its task is replaced by a weaker one.
+- **What is not known counts as weaker**: a task the machine does not list, one whose runtime was not recorded, and one
+  the machine leaves unsaid.
+- **A record of the past keeps what was true then**: a push and a message say it themselves, and a question that ran out
+  keeps it with the question in the settings file, since its task may be gone.
+- **The notice before the first start under a weaker runtime** (`lib/src/ui/runtime_notice_view.dart`) stands above the
+  button that starts, without a question of its own; only *Start again*, which has no dialog, gets one while it is due.
+
 ### Stopped messages
 
 - The dialog names the agent, task, project and peer using the task list and agent inventory of the message's own

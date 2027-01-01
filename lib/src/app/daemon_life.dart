@@ -331,8 +331,8 @@ class DaemonLife {
     if (answering) throw const FailedSaying('It was stopped, and something still answers.');
   }
 
-  /// Takes [task] on [machine], watched as [fleet], down and starts it again from scratch, once [confirm] says yes and
-  /// the way is clear; [windowHere] says whether the window is still there, and [openOperation] shows the start.
+  /// Takes [task] on [machine], watched as [fleet], down and starts it again from scratch, once [confirm] says yes,
+  /// having shown what the machine, asked meanwhile, still has to say of the runtime, and the way is clear; [windowHere] says whether the window is still there, and [openOperation] shows the start.
   /// **Nothing is started after a refused removal** — that would lose the reason — and nothing is removed, nor asked,
   /// where the machine could not make it again: why is said instead.
   ///
@@ -342,7 +342,7 @@ class DaemonLife {
     Task task, {
     required Machine machine,
     required FleetModel fleet,
-    required Future<bool> Function() confirm,
+    required Future<bool> Function(Future<RuntimeNotice?> notice) confirm,
     required bool Function() windowHere,
     required void Function(String operation) openOperation,
   }) async {
@@ -374,7 +374,16 @@ class DaemonLife {
     }
 
     if (held(fleet.whyNotNamed(task) ?? fleet.whyNotRecreated(task), 'was not removed')) return;
-    final agreed = await confirm();
+    final left = Completer<void>();
+    final notice = fleet.runtimeNoticeBefore(task, abandoned: left.future);
+    final bool agreed;
+    final String? noticeShown;
+    try {
+      agreed = await confirm(notice);
+      noticeShown = agreed ? (await notice)?.id : null;
+    } finally {
+      left.complete();
+    }
     // Asked again: the machine may have been exchanged while the person read.
     if (!agreed || !windowHere() || !listed(machine) || held(whyNot(), 'was not removed')) return;
     final clear = await fleet.clearTheWayToRecreate(task.name, whyNot: whyNot);
@@ -402,6 +411,7 @@ class DaemonLife {
         // The yes above stood under the reminder that named this folder.
         hostFolder: folder.isEmpty ? null : folder,
         insecureAccepted: folder.isNotEmpty,
+        runtimeNoticeShown: noticeShown,
       ),
     );
     openOperation(operation.id);

@@ -6,7 +6,9 @@ import 'package:porelo_block/porelo_block.dart' show BlockSlot;
 import 'package:porelo_frontend/client.dart';
 
 import '../app/agent_sign_in.dart';
+import '../app/held_message_words.dart';
 import '../app/held_reason.dart';
+import '../app/protections.dart';
 import '../app/shown_text.dart' show lineWhole;
 import '../app/shown_address.dart' show withoutAddressSecrets;
 import '../app/builds.dart';
@@ -42,6 +44,7 @@ import 'organization_token_words.dart';
 import 'filtered_list_section.dart';
 import 'gate_view.dart' show WhoMadeIt;
 import 'page_explanation.dart';
+import 'protected_words.dart';
 import 'protection_mark.dart';
 import 'sign_in_panel.dart';
 import 'task_reports_view.dart';
@@ -403,6 +406,7 @@ extension on _AttentionViewState {
 
     var title = row.machine;
     String? subtitle;
+    Widget? sign;
     var state = resolved ? 'Resolved' : 'Needs you';
     var resolvedState = 'Resolved';
     var icon = Icons.info_outline;
@@ -563,7 +567,13 @@ extension on _AttentionViewState {
         primary = grantAttentionCommand(
           run: () {
             if (fleet == null) return;
-            unawaited(showGranting(context, Granting(fleet.backend, each.machine, each.needed.credential)));
+            unawaited(
+              showGranting(
+                context,
+                Granting(fleet.backend, each.machine, each.needed.credential),
+                neededBy: AuthorizationRow.taskOf(each.needed, fleet, each.machine.name)?.protection,
+              ),
+            );
           },
           unavailable: reason ?? (fleet == null ? notWatchedYet : null),
         );
@@ -579,6 +589,11 @@ extension on _AttentionViewState {
           final other => 'Ended: $other',
         };
         icon = Icons.merge_type;
+        sign = switch (OwnProtection.ofTrailers(each.request.trailers)) {
+          // Of the task alone: what the machine lacks now says nothing of a pull request on its forge.
+          final own? => ProtectionMark.sign(fleet: null, machine: row.machine, own: own),
+          null => null,
+        };
         primary = _openPullRequest(each, reason);
       case AttentionKind.pullRequestsRefused:
         final each = row.value as PullRequestsRefusedRow;
@@ -790,12 +805,40 @@ extension on _AttentionViewState {
             title,
             row.kind == AttentionKind.message ? lineWhole(withoutAddressSecrets(row.machine)) : row.machine,
           ),
+      titleTask: switch (row.value) {
+        (:final Machine machine, :final HeldMessage message) => _senderOf(machine, message),
+        (:final Machine machine, :final AuthorizationNeeded needed) => AuthorizationRow.taskOf(
+          needed,
+          attention.fleetOf(machine),
+          machine.name,
+        ),
+        // A question that ran out keeps what its task lacked then: the task may be gone.
+        final RanOutQuestion question => (
+          protection: TaskProtection.recorded(
+            question.protection,
+            fleet: attention.fleetNamed(question.machine),
+            machine: question.machine,
+          ),
+          named: attention.calledOn(question.machine, question.task),
+        ),
+        // A resolved row draws no sentences, so its task's name says it.
+        final Tile tile when resolved => (
+          protection: TaskProtection.recorded(
+            RecordedProtection.ofListed(tile.task),
+            fleet: tile.fleet,
+            machine: tile.machine.name,
+          ),
+          named: title,
+        ),
+        _ => null,
+      },
       wrapTitle: row.kind == AttentionKind.forwardMoved || row.kind == AttentionKind.message,
       subtitle: said?.under ?? subtitle,
       // Which limit was reached, and on which machine, stand at its end.
       subtitleMaxLines: endedForMemory ? null : 2,
       primaryFilled: row.kind == AttentionKind.tile,
       state: resolved ? resolvedState : state,
+      sign: sign,
       onOpen: navigation.run,
       primary: resolved || steps.isNotEmpty ? null : primary ?? navigation,
       primaryKey: primaryKey,
@@ -806,6 +849,8 @@ extension on _AttentionViewState {
           ProtectionMark(
             fleet: tile.fleet,
             machine: tile.machine.name,
+            // One its machine does not list yet is not known, which never reads as protected.
+            own: OwnProtection.ofListed(tile.task),
             padding: const EdgeInsets.fromLTRB(Space.normal, 0, Space.normal, Space.small),
           ),
         if (held != null)
@@ -814,6 +859,20 @@ extension on _AttentionViewState {
       trailing: blockTaskTrailing(attention.blockTasks, blockTask),
       details: _details(context, row, resolved: resolved, includePrimary: resolved),
     );
+  }
+
+  /// The task of [machine] that wrote [message], for the sign beside its name; null where none of its tasks did.
+  ({TaskProtection protection, String named})? _senderOf(Machine machine, HeldMessage message) {
+    // A resolved one stays while its machine is connected again, and keeps what it said of its sender.
+    final fleet = widget.attention.fleetOf(machine);
+    final sender = heldMessageSender(
+      message,
+      tasks: fleet?.tasks ?? const <Task>[],
+      called: fleet?.shownOf(message.task),
+    );
+    final recorded = message.sender;
+    if (sender == null || recorded == null) return null;
+    return (protection: TaskProtection.recorded(recorded, fleet: fleet, machine: machine.name), named: sender);
   }
 
   /// What a row of work offers on itself, where it has more than one next step: a question its
@@ -1126,6 +1185,14 @@ extension on _AttentionViewState {
                 ],
               ),
             ),
+            if (OwnProtection.ofTrailers(request.trailers) case final own?)
+              ProtectionMark(
+                key: const Key('pull-request-protection'),
+                fleet: null,
+                machine: row.machine,
+                own: own,
+                padding: const EdgeInsets.fromLTRB(Space.normal, 0, Space.normal, Space.small),
+              ),
             // The head commit's makers as the machine reads them, judged as a push's at the gate is.
             WhoMadeIt(
               push: PendingPush(
@@ -2252,6 +2319,8 @@ class WorkRow extends StatelessWidget {
             ProtectionMark(
               fleet: tile.fleet,
               machine: tile.machine.name,
+              // One its machine does not list yet is not known, which never reads as protected.
+              own: OwnProtection.ofListed(tile.task),
               padding: const EdgeInsets.only(bottom: Space.small),
             ),
             if (task != null)

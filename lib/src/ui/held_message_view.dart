@@ -11,6 +11,7 @@ import '../app/machines.dart';
 import '../app/shown_address.dart' show withoutAddressSecrets;
 import '../app/shown_text.dart';
 import 'dialog_scroll.dart';
+import 'protected_words.dart';
 import 'tokens.dart';
 import 'told_parts.dart';
 
@@ -228,6 +229,11 @@ class _HeldMessageDialogState extends State<HeldMessageDialog> {
   @override
   Widget build(BuildContext context) {
     final read = _read;
+    final sender = heldMessageSender(
+      widget.message,
+      tasks: widget.fleet.tasks,
+      called: widget.fleet.shownOf(widget.message.task),
+    );
     final done = _done;
     final text = Theme.of(context).textTheme;
     final standing = read?.standing ?? widget.message.standing;
@@ -252,7 +258,19 @@ class _HeldMessageDialogState extends State<HeldMessageDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Text(_who(direction, read?.peer ?? widget.message.peer), style: text.bodyLarge),
+              ProtectedWords(
+                _who(direction, read?.peer ?? widget.message.peer),
+                protection: switch (widget.message.sender) {
+                  final recorded? when sender != null => TaskProtection.recorded(
+                    recorded,
+                    fleet: widget.fleet,
+                    machine: widget.fleet.backend.label,
+                  ),
+                  _ => null,
+                },
+                after: sender,
+                style: text.bodyLarge,
+              ),
               if (_problem != null) Text(_problem!, key: const Key('held-message-problem')),
               if (done != null && done.outcome == 'NOT_DELIVERABLE')
                 ToldWarning(

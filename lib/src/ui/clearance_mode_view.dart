@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/client.dart';
 
+import 'protected_words.dart';
 import 'tokens.dart';
 import 'dialog_scroll.dart';
 
@@ -59,81 +60,87 @@ enum Enforcement {
 /// recall a connection that was already refused — the packet was dropped and nothing retries it —
 /// and turning it back on does not recall anything already let through. **The ruleset
 /// is loaded throughout**, so none of this opens a destination by itself.
-Future<Enforcement?> askHowToEnforce(BuildContext context, {required String task, required String now}) =>
-    showDialog<Enforcement>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('What $task does with a blocked connection'),
-        content: SizedBox(
-          width: Sizes.dialogMedium,
-          child: DialogScroll(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  now.isEmpty
-                      // Every task started before the field existed. An absence to render, not a
-                      // fourth mode to invent.
-                      ? 'It is running, and stays running. Nothing recorded what it does today.'
-                      : 'It is running, and stays running. Today it is “$now”.',
-                  key: const Key('what-it-does-now'),
-                ),
-                const SizedBox(height: Space.normal),
-                const Text(
-                  'This changes nothing that already happened: a connection that was refused '
-                  'stays refused, and anything already let through stays through. The '
-                  'ruleset is loaded either way — what changes is whether a blocked connection '
-                  'produces a question.',
-                  key: Key('changes-nothing-past'),
-                ),
-                const SizedBox(height: Space.normal),
-                for (final mode in Enforcement.values)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: Space.small),
-                    child: OutlinedButton(
-                      key: Key('enforce ${mode.name}'),
-                      onPressed: () => Navigator.of(context).pop(mode),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+///
+/// [protection] is the task's, for the sign beside the title.
+Future<Enforcement?> askHowToEnforce(
+  BuildContext context, {
+  required String task,
+  required String now,
+  TaskProtection? protection,
+}) => showDialog<Enforcement>(
+  context: context,
+  builder: (context) => AlertDialog(
+    title: ProtectedWords('What $task does with a blocked connection', protection: protection),
+    content: SizedBox(
+      width: Sizes.dialogMedium,
+      child: DialogScroll(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              now.isEmpty
+                  // Every task started before the field existed. An absence to render, not a
+                  // fourth mode to invent.
+                  ? 'It is running, and stays running. Nothing recorded what it does today.'
+                  : 'It is running, and stays running. Today it is “$now”.',
+              key: const Key('what-it-does-now'),
+            ),
+            const SizedBox(height: Space.normal),
+            const Text(
+              'This changes nothing that already happened: a connection that was refused '
+              'stays refused, and anything already let through stays through. The '
+              'ruleset is loaded either way — what changes is whether a blocked connection '
+              'produces a question.',
+              key: Key('changes-nothing-past'),
+            ),
+            const SizedBox(height: Space.normal),
+            for (final mode in Enforcement.values)
+              Padding(
+                padding: const EdgeInsets.only(bottom: Space.small),
+                child: OutlinedButton(
+                  key: Key('enforce ${mode.name}'),
+                  onPressed: () => Navigator.of(context).pop(mode),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        const SizedBox(height: Space.small),
+                        Wrap(
+                          spacing: Space.small,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: <Widget>[
-                            const SizedBox(height: Space.small),
-                            Row(
-                              children: <Widget>[
-                                Text(mode.label, style: Theme.of(context).textTheme.titleSmall),
-                                if (mode.name == now) ...<Widget>[
-                                  const SizedBox(width: Space.small),
-                                  Text(
-                                    '— what it does now',
-                                    key: const Key('is-what-it-does-now'),
-                                    style: Theme.of(context).textTheme.bodySmall,
-                                  ),
-                                ],
-                              ],
-                            ),
-                            const SizedBox(height: Space.tight),
-                            Text(mode.what, style: Theme.of(context).textTheme.bodySmall),
-                            const SizedBox(height: Space.small),
+                            Text(mode.label, style: Theme.of(context).textTheme.titleSmall),
+                            if (mode.name == now)
+                              Text(
+                                '— what it does now',
+                                key: const Key('is-what-it-does-now'),
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
                           ],
                         ),
-                      ),
+                        const SizedBox(height: Space.tight),
+                        Text(mode.what, style: Theme.of(context).textTheme.bodySmall),
+                        const SizedBox(height: Space.small),
+                      ],
                     ),
                   ),
-              ],
-            ),
-          ),
+                ),
+              ),
+          ],
         ),
-        actions: <Widget>[
-          TextButton(
-            key: const Key('leave-enforcement'),
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Leave it as it is'),
-          ),
-        ],
       ),
-    );
+    ),
+    actions: <Widget>[
+      TextButton(
+        key: const Key('leave-enforcement'),
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Leave it as it is'),
+      ),
+    ],
+  ),
+);
 
 /// What a change to enforcement did, in one line.
 ///

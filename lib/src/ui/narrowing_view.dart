@@ -4,6 +4,7 @@ import 'package:porelo_frontend/client.dart';
 import '../app/narrowing.dart';
 import 'field_column.dart';
 import 'choice_field.dart';
+import 'protected_words.dart';
 import 'tokens.dart';
 import 'dialog_scroll.dart';
 
@@ -18,15 +19,26 @@ Future<void> openNarrowing(
   required Narrowing narrowing,
   required VoidCallback onConsider,
   required VoidCallback onApply,
+  TaskProtection? protection,
 }) => showDialog<void>(
   context: context,
-  builder: (context) => NarrowingDialog(narrowing: narrowing, onConsider: onConsider, onApply: onApply),
+  builder: (context) =>
+      NarrowingDialog(narrowing: narrowing, onConsider: onConsider, onApply: onApply, protection: protection),
 );
 
 /// The dialog itself, separated so it can be built directly in a test.
 class NarrowingDialog extends StatefulWidget {
   /// Constructor taking the model and what can be done to it.
-  const NarrowingDialog({required this.narrowing, required this.onConsider, required this.onApply, super.key});
+  const NarrowingDialog({
+    required this.narrowing,
+    required this.onConsider,
+    required this.onApply,
+    this.protection,
+    super.key,
+  });
+
+  /// What the sign beside the title reads; null where there is none.
+  final TaskProtection? protection;
 
   /// What is being taken back, and what came back.
   final Narrowing narrowing;
@@ -59,7 +71,7 @@ class _NarrowingDialogState extends State<NarrowingDialog> {
       final result = narrowing.applied;
 
       return AlertDialog(
-        title: Text('Take something back from ${task?.shown ?? 'this work'}'),
+        title: ProtectedWords('Take something back from ${task?.shown ?? 'this work'}', protection: widget.protection),
         content: SizedBox(
           width: Sizes.reachDialog,
           child: DialogScroll(

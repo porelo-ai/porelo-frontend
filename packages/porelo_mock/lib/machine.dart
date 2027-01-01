@@ -185,6 +185,10 @@ class MockMachine {
     if (situation == 'no-watch') daemon.remove('Watch');
   }
 
+  /// What is still to be said before the first task under a weaker runtime starts here; a start that names its id
+  /// takes it away.
+  RuntimeNotice? runtimeNotice;
+
   /// Has the call [name] answered by [answer], given the request as [read] reads it.
   void _answers<R>(String name, R Function(Object?) read, Map<String, Object?> Function(R asked) answer) =>
       daemon.method(name, (parameters) => answer(_asked(read, parameters)));
@@ -755,6 +759,9 @@ class MockMachine {
       fetch:
           'git fetch ssh://porelo@build-01/srv/checkout/.porelo/mirror '
           'refs/porelo/incoming/migrate:refs/remotes/porelo/migrate',
+      runtime: 'standard',
+      lacks: <String>[],
+      weaker: false,
     ),
     'drop-dead-code': const PendingPush(
       name: 'drop-dead-code',
@@ -763,6 +770,9 @@ class MockMachine {
       waiting: '26 minutes',
       at: '2026-09-07T13:50:00Z',
       fetch: '',
+      runtime: 'standard',
+      lacks: <String>[],
+      weaker: false,
     ),
   };
 
@@ -823,7 +833,8 @@ class MockMachine {
   ReviewAnswer _review(ReviewRequest asked) {
     final name = asked.name;
     final whole = _wholeReview(name);
-    final commit = _waiting[name]?.commit ?? '';
+    final push = _waiting[name];
+    final commit = push?.commit ?? '';
     final size = reviewPageSize;
     if (size == null) {
       return ReviewAnswer(
@@ -833,6 +844,9 @@ class MockMachine {
         log: whole.log,
         files: whole.files,
         commits: whole.commits,
+        runtime: push?.runtime,
+        lacks: push?.lacks,
+        weaker: push?.weaker ?? true,
       );
     }
     final files = _entriesPage(whole.files, 0, size);
@@ -846,6 +860,9 @@ class MockMachine {
       log: log.text,
       files: files.entries,
       commits: commits.entries,
+      runtime: push?.runtime,
+      lacks: push?.lacks,
+      weaker: push?.weaker ?? true,
       paged: files.next == null && commits.next == null && log.next == null && diff.next == null
           ? null
           : ReviewPaged(
@@ -1652,7 +1669,7 @@ class MockMachine {
   static const _refusedKey = "git@github.com refused the deploy key 'checkout-deploy' from the vault.";
   static const _keyFix = 'porelo project key checkout';
 
-  static CanStartAnswer _readiness(
+  CanStartAnswer _readiness(
     String outcome, {
     bool ready = false,
     String agent = '',
@@ -1684,6 +1701,7 @@ class MockMachine {
     commit: '',
     sources: const [],
     addKeyCommand: addKeyCommand,
+    runtimeNotice: runtimeNotice,
   );
 
   /// Removes what Porelo built for a project, or says what it would remove.
@@ -3033,6 +3051,11 @@ class MockMachine {
     );
   }
 
+  // As Porelo does: a start that goes ahead records the notice the person read, by its id alone.
+  void _noticeRead(StartRequest asked) {
+    if (asked.runtimeNoticeShown == runtimeNotice?.id) runtimeNotice = null;
+  }
+
   Stream<StartAnswer> _launch(StartRequest asked) async* {
     final saysSteps = asked.steps == true;
     if (situation == 'start-waits') {
@@ -3069,6 +3092,7 @@ class MockMachine {
         throw const MockRefusal('InvalidParameter', <String, dynamic>{'parameter': 'hostDirectory'});
       }
       if (existing.hostDirectory?.path case final given? when given.isNotEmpty) _canGive(given);
+      _noticeRead(asked);
       yield _startAgain(existing);
       return;
     }
@@ -3103,6 +3127,7 @@ class MockMachine {
       'Preparing the workspace',
       'Starting the gate',
     ];
+    _noticeRead(asked);
     final failing = situation == 'failing-start';
     final prompt = asked.prompt ?? '';
     // The backend's own rule, not this one's: a prompt means UNATTENDED unless something else was
@@ -3388,6 +3413,16 @@ class MockTask {
   /// What happens to a connection its ruleset blocks.
   String clearance;
 
+  /// The runtime its container runs under; null where none was recorded.
+  String? runtime = 'standard';
+
+  /// The protections it lacks.
+  List<String>? lacks = const [];
+
+  /// Whether it counts as weaker: every runtime but Porelo's own two, and one that was never recorded. porelod's rule,
+  /// played here; a client never derives this.
+  bool get weaker => !const {'standard', 'gvisor'}.contains(runtime);
+
   /// What a person calls it, or empty.
   String label = '';
 
@@ -3446,6 +3481,9 @@ class MockTask {
     repository: '',
     commit: '',
     securityClass: securityClass,
+    runtime: runtime,
+    lacks: runtime == null ? null : lacks,
+    weaker: weaker,
     state: state,
     running: running,
     helpers: helpers,

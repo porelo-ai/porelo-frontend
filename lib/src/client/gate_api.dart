@@ -284,6 +284,7 @@ class GateApi {
       cut: readOrNull(said.cut, ReviewCut.from),
       paged: readOrNull(said.paged, ReviewPaged.from),
       outsideSources: said.outsideSources ?? const <String>[],
+      protection: RecordedProtection(weaker: said.weaker, runtime: said.runtime, lacks: said.lacks),
     );
     final paged = review.paged;
     if (paged != null) {

@@ -266,6 +266,7 @@ class TasksApi {
     String? conversation,
     String? hostDirectory,
     bool? hostDirectoryAccepted,
+    String? runtimeNoticeShown,
   }) async* {
     _onlyWholeSources(sources, checkout, repository ?? from);
     if ((hostDirectory != null) != (hostDirectoryAccepted ?? false)) {
@@ -322,6 +323,8 @@ class TasksApi {
         // Exactly as the machine named it: a space at its end leads to another folder.
         hostDirectory: hostDirectory,
         hostDirectoryAccepted: hostDirectory == null ? null : hostDirectoryAccepted,
+        // What the person read of the runtime, so that the machine does not ask for it again.
+        runtimeNoticeShown: runtimeNoticeShown,
         // Only a help to find the task again.
         callerKey: callerKey,
       ).toJson(),

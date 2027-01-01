@@ -15,6 +15,7 @@ import 'fleet_model.dart';
 import 'hidden_values.dart';
 import 'machines.dart';
 import 'operations.dart';
+import 'protections.dart';
 import 'settings.dart';
 
 /// How much a notification is entitled to interrupt.
@@ -209,12 +210,13 @@ class Notifications extends ChangeNotifier {
   /// Tells somebody about decisions waiting on one machine.
   ///
   /// [projectOf] resolves a task to its project, because a question knows which task it is about
-  /// and the switch is per project; [called] says what a person calls the task.
+  /// and the switch is per project; [called] says what a person calls the task, and [protectionOf] how it is protected.
   void watchClearance(
     Clearance clearance, {
     required String Function(String task) projectOf,
     required void Function(Prompt prompt) open,
     String Function(String container)? called,
+    OwnProtection Function(String container)? protectionOf,
   }) {
     clearance.addListener(() {
       for (final prompt in clearance.waiting) {
@@ -222,7 +224,9 @@ class Notifications extends ChangeNotifier {
           Announcement(
             id: 'clearance/${prompt.identity}',
             title: 'Something is waiting for you',
-            body: '${called?.call(prompt.task) ?? taskNameShown([prompt.task])} is asking to reach ${prompt.shown}',
+            body:
+                '${called?.call(prompt.task) ?? taskNameShown([prompt.task])} is asking to reach ${prompt.shown}'
+                '${_lacking(protectionOf?.call(prompt.task))}',
             urgency: Urgency.waiting,
             project: projectOf(prompt.task),
           ),
@@ -250,8 +254,14 @@ class Notifications extends ChangeNotifier {
           projectOf: (task) => _projectOf(fleet, task),
           open: open,
           called: fleet.shownOf,
+          protectionOf: (task) => _protectionOf(fleet, task),
         );
-        watchAuthorizations(fleet.authorizations, machine: machine.name, called: fleet.shownOf);
+        watchAuthorizations(
+          fleet.authorizations,
+          machine: machine.name,
+          called: fleet.shownOf,
+          protectionOf: (task) => _protectionOf(fleet, task),
+        );
       }
     }
 
@@ -271,17 +281,19 @@ class Notifications extends ChangeNotifier {
     required String machine,
     VoidCallback? open,
     String Function(String container)? called,
+    OwnProtection Function(String container)? protectionOf,
   }) {
     authorizations.addListener(() {
       for (final needed in authorizations.open) {
+        final lacking = needed.task.isEmpty ? '' : _lacking(protectionOf?.call(needed.task));
         final forWhat = needed.task.isEmpty ? '' : ' for ${called?.call(needed.task) ?? taskNameShown([needed.task])}';
         _raise(
           Announcement(
             id: 'authorization/$machine/${needed.credential}/${needed.state}/${needed.at}',
             title: 'Something is waiting for you',
             body: needed.state == 'ended'
-                ? '${needed.credential} needs granting again$forWhat, on $machine'
-                : '${needed.credential} needs a grant$forWhat, on $machine',
+                ? '${needed.credential} needs granting again$forWhat, on $machine$lacking'
+                : '${needed.credential} needs a grant$forWhat, on $machine$lacking',
             urgency: Urgency.waiting,
             project: needed.project,
           ),
@@ -292,6 +304,15 @@ class Notifications extends ChangeNotifier {
   }
 
   final List<void Function()> _stopWatching = <void Function()>[];
+
+  static OwnProtection _protectionOf(FleetModel fleet, String task) =>
+      OwnProtection.ofListed(fleet.tasks.where((each) => each.name == task).firstOrNull);
+
+  /// One more sentence where the task asked about runs with less protection, and nothing otherwise.
+  static String _lacking(OwnProtection? own) => switch (own?.firstWords) {
+    final words? => '. $words',
+    null => '',
+  };
 
   static String _projectOf(FleetModel fleet, String task) =>
       fleet.tasks.where((each) => each.name == task).firstOrNull?.project ?? '';

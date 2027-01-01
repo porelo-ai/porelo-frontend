@@ -6,6 +6,7 @@ import 'package:porelo_frontend/client.dart';
 import '../app/start_agents.dart';
 import 'chat_field.dart';
 import 'missing_credentials_view.dart';
+import 'runtime_notice_view.dart';
 import 'sign_in_panel.dart';
 import 'tokens.dart';
 import 'wizard.dart';
@@ -128,6 +129,8 @@ class _Repositories extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
+        for (final notice in starting.runtimeNotices)
+          RuntimeNoticeView(notice: notice, machine: starting.signing.machine),
         for (final row in starting.rows)
           if (!row.namesAnAgent || row.cannot != null || row.runs)
             ListTile(
@@ -157,7 +160,7 @@ class _Repositories extends StatelessWidget {
   }
 }
 
-class _SignIns extends StatelessWidget {
+class _SignIns extends StatefulWidget {
   const _SignIns({required this.starting, required this.onLogIn, required this.onStoreTheMissing});
 
   final StartAgents starting;
@@ -165,7 +168,22 @@ class _SignIns extends StatelessWidget {
   final Future<void> Function(MissingCredential missing)? onStoreTheMissing;
 
   @override
+  State<_SignIns> createState() => _SignInsState();
+}
+
+class _SignInsState extends State<_SignIns> {
+  /// The notices that stood on the page before: one that comes later is said here, for its start says it was read.
+  late final Set<String> _said;
+
+  @override
+  void initState() {
+    super.initState();
+    _said = <String>{for (final notice in widget.starting.runtimeNotices) notice.id};
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final _SignIns(:starting, :onLogIn, :onStoreTheMissing) = widget;
     if (!starting.asked) return const LinearProgressIndicator();
     final missing = starting.signInsNeeded;
     final held = starting.held.toList();
@@ -177,6 +195,8 @@ class _SignIns extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: Space.small,
       children: <Widget>[
+        for (final notice in starting.runtimeNotices)
+          if (!_said.contains(notice.id)) RuntimeNoticeView(notice: notice, machine: starting.signing.machine),
         if (ownSignIns && starting.signInsProblem != null) Text(starting.signInsProblem!),
         if (ownSignIns && starting.agentsToSignIn.isNotEmpty)
           Text('Still to sign in on ${starting.signing.machine}: ${starting.agentsToSignIn.join(', ')}.'),
@@ -199,7 +219,7 @@ class _SignIns extends StatelessWidget {
               if (agent.canLogIn && onLogIn != null)
                 FilledButton.icon(
                   key: ValueKey<String>('start-agents-sign-in ${agent.name}'),
-                  onPressed: () => unawaited(onLogIn!(agent)),
+                  onPressed: () => unawaited(onLogIn(agent)),
                   icon: const Icon(Icons.login, size: Sizes.rowIcon),
                   label: Text('Sign in to ${_labelOf(agent)}'),
                 )

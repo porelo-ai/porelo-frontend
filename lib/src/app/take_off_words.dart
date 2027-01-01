@@ -18,10 +18,21 @@ final class TakeOffWords {
   final TakeOffAnswer answer;
 
   /// What stands in the way because it is only on the machine, a line each.
-  List<String> get blocks => _plain([
+  List<String> get blocks => [for (final each in blockLines) each.words];
+
+  /// [blocks], each with the task it is about as the answer names it, or null where it is about none.
+  List<({String words, ({String task, String? account, String? project})? about})> get blockLines => [
     for (final each in answer.blocks)
-      if (each.kind != BlockingKind.used) _blocked(each),
-  ]);
+      if (each.kind != BlockingKind.used)
+        (
+          words: _plain([_blocked(each)]).single,
+          about: switch (each.kind) {
+            BlockingKind.task => (task: each.name!, account: each.account, project: each.project),
+            BlockingKind.commits => (task: each.task!, account: each.account, project: each.project),
+            _ => null,
+          },
+        ),
+  ];
 
   /// Who else still uses Porelo there, which stands in the way too, a line each.
   List<String> get using => _plain([

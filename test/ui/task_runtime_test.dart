@@ -73,22 +73,22 @@ void main() {
     expect(_words(tester), 'later\\nstandard\nmoat\ntwo\\nlines\na protection the machine did not name');
   });
 
+  // Harm: a task whose runtime was never recorded reads as one that runs as always.
+  testWidgets('one whose machine recorded no runtime says that it is not known', (tester) async {
+    await _detail(tester, {'weaker': true});
+    expect(_words(tester), 'not known');
+  });
+
   // Harm: every task that runs as always is suddenly told to lack something.
-  for (final (said, parts) in const [
-    (
-      'a standard task',
-      {
-        'runtime': 'standard',
-        'lacks': ['security_label'],
-      },
-    ),
-    ('a task of a machine from before', <String, dynamic>{}),
-  ]) {
-    testWidgets('$said has no such row', (tester) async {
-      await _detail(tester, parts);
-      expect(find.byKey(_row), findsNothing);
-      expect(find.text('Container runtime'), findsNothing);
-      expect(find.textContaining('SELinux'), findsNothing);
+  testWidgets('a standard task has no such row', (tester) async {
+    await _detail(tester, {
+      'runtime': 'standard',
+      'lacks': ['security_label'],
+      'weaker': false,
     });
-  }
+    expect(find.text('porelo-checkout-screener-1'), findsWidgets, reason: 'its page is there');
+    expect(find.byKey(_row), findsNothing);
+    expect(find.text('Container runtime'), findsNothing);
+    expect(find.textContaining('SELinux'), findsNothing);
+  });
 }

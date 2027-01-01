@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:porelo_frontend/client.dart' show RuntimeNotice;
 
 import '../app/fleet_model.dart';
 import 'dialog_scroll.dart';
 import 'host_folder_parts.dart';
+import 'protected_words.dart';
+import 'runtime_notice_view.dart';
 import 'tokens.dart';
 
 /// What `Remove` refused to do, and the choice about it.
@@ -109,11 +112,18 @@ class RefusalView extends StatelessWidget {
 ///
 /// What is named here is only what this side knows. What the task *holds* is the daemon's answer,
 /// and it arrives as a refusal rather than as a guess made in a dialog.
-Future<bool> confirmRemove(BuildContext context, {required String task, required bool running}) async =>
+///
+/// [protection] is the task's, for the sign beside the title.
+Future<bool> confirmRemove(
+  BuildContext context, {
+  required String task,
+  required bool running,
+  TaskProtection? protection,
+}) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Remove $task?'),
+        title: ProtectedWords('Remove $task?', protection: protection),
         content: Text(
           '${running ? 'It is running: if it holds nothing, it is stopped first. ' : ''}'
           'Its container is its workspace, so it goes, and whatever the agent installed inside '
@@ -140,56 +150,97 @@ Future<bool> confirmRemove(BuildContext context, {required String task, required
 ///
 /// A task that was given a folder of its machine, [hostFolder] on [machine], gets it again: the question then shows the
 /// reminder of every start with a folder, and its yes is the acceptance for this one start.
+///
+/// While the machine is asked for [notice], what is still to be said of the runtime, the question says so and takes no yes.
 Future<bool> confirmRecreate(
   BuildContext context, {
   required String task,
   required int helpers,
+  required Future<RuntimeNotice?> notice,
   String? hostFolder,
   String machine = '',
+  TaskProtection? protection,
 }) async =>
     await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Recreate $task from scratch?'),
-        content: _withTheReminder(
-          hostFolder,
-          machine,
-          Text(
-            'A task keeps the image it started with, so this is how it picks up a newly built '
-            'environment: it is removed and created again rather than started again.\n\n'
-            'The container goes and so ${helpers == 1 ? 'does the helper' : 'do the $helpers '
-                      'helpers'} beside it. Whatever the agent installed inside — packages, caches, '
-            'anything it built — goes with it and exists nowhere else.\n\n'
-            'Work it holds that never reached the gate will stop this, and say so, rather than '
-            'being destroyed. Nothing is started again until the removal has gone through.',
+      builder: (context) => FutureBuilder<RuntimeNotice?>(
+        future: notice,
+        builder: (context, answer) => AlertDialog(
+          title: ProtectedWords('Recreate $task from scratch?', protection: protection),
+          content: _withWhatIsSaidFirst(
+            hostFolder,
+            machine,
+            asking: answer.connectionState != ConnectionState.done,
+            notice: answer.data,
+            Text(
+              'A task keeps the image it started with, so this is how it picks up a newly built '
+              'environment: it is removed and created again rather than started again.\n\n'
+              'The container goes and so ${helpers == 1 ? 'does the helper' : 'do the $helpers '
+                        'helpers'} beside it. Whatever the agent installed inside — packages, caches, '
+              'anything it built — goes with it and exists nowhere else.\n\n'
+              'Work it holds that never reached the gate will stop this, and say so, rather than '
+              'being destroyed. Nothing is started again until the removal has gone through.',
+            ),
           ),
+          actions: <Widget>[
+            TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
+            FilledButton(
+              key: const Key('recreate-it'),
+              onPressed: answer.connectionState == ConnectionState.done ? () => Navigator.of(context).pop(true) : null,
+              child: const Text('Remove it and build it again'),
+            ),
+          ],
         ),
-        actions: <Widget>[
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text('Cancel')),
-          FilledButton(
-            key: const Key('recreate-it'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Remove it and build it again'),
-          ),
-        ],
       ),
     ) ??
     false;
 
-/// [words] as they stand, or under the reminder of the folder given to the task, where it has one.
-Widget _withTheReminder(String? hostFolder, String machine, Widget words) => hostFolder == null || hostFolder.isEmpty
-    ? words
-    : SizedBox(
-        width: Sizes.dialog,
-        child: DialogScroll(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: Space.normal,
-            children: <Widget>[
-              HostFolderReminder(folder: hostFolder, machine: machine),
-              words,
-            ],
-          ),
-        ),
-      );
+/// [words] as they stand, or with what is read before them: the reminder of the folder given to the task, where it has
+/// one, and the machine's [notice] of the runtime, or below them that the machine is still [asking].
+Widget _withWhatIsSaidFirst(
+  String? hostFolder,
+  String machine,
+  Widget words, {
+  required bool asking,
+  required RuntimeNotice? notice,
+}) {
+  final folder = hostFolder == null || hostFolder.isEmpty ? null : hostFolder;
+  final askingLine = Row(
+    spacing: Space.small,
+    children: <Widget>[
+      const SizedBox.square(
+        dimension: Sizes.rowIcon,
+        child: CircularProgressIndicator(strokeWidth: Sizes.spinnerStroke),
+      ),
+      Expanded(child: Text('Asking $machine whether it can start again.', key: const Key('recreate-asking'))),
+    ],
+  );
+  if (folder == null && notice == null) {
+    if (!asking) return words;
+    // As wide as the words alone, so that the question keeps its width when the answer comes.
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: Space.normal,
+        children: <Widget>[words, askingLine],
+      ),
+    );
+  }
+  return SizedBox(
+    width: Sizes.dialog,
+    child: DialogScroll(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: Space.normal,
+        children: <Widget>[
+          if (folder != null) HostFolderReminder(folder: folder, machine: machine),
+          if (notice != null) RuntimeNoticeView(notice: notice, machine: machine),
+          words,
+          if (asking) askingLine,
+        ],
+      ),
+    ),
+  );
+}

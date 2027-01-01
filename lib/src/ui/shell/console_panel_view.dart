@@ -7,6 +7,7 @@ import 'package:porelo_frontend/client.dart' show taskNameShown;
 import '../../app/console_panel.dart';
 import '../../app/fleet_backend.dart';
 import '../../app/session.dart';
+import '../protected_words.dart';
 import '../session_view.dart';
 import '../terminal_look.dart';
 import '../tokens.dart';
@@ -41,6 +42,7 @@ class ConsolePanelView extends StatelessWidget {
     required this.width,
     this.covers = false,
     this.backend,
+    this.protection,
     super.key,
   });
 
@@ -58,6 +60,9 @@ class ConsolePanelView extends StatelessWidget {
 
   /// The daemon of the task's machine, for the terminal's earlier output.
   final FleetBackend? backend;
+
+  /// What the sign beside the task's name reads; null where the machine does not list the task.
+  final TaskProtection? protection;
 
   /// The terminal's keyboard.
   final FocusNode terminalFocus;
@@ -111,7 +116,13 @@ class ConsolePanelView extends StatelessWidget {
                     children: <Widget>[
                       ColoredBox(
                         color: Primitives.panelHead,
-                        child: _Head(panel: panel, session: session, onClose: onClose, onOpenTaskPage: onOpenTaskPage),
+                        child: _Head(
+                          panel: panel,
+                          session: session,
+                          protection: protection,
+                          onClose: onClose,
+                          onOpenTaskPage: onOpenTaskPage,
+                        ),
                       ),
                       if (session != null)
                         ColoredBox(
@@ -155,10 +166,17 @@ class ConsolePanelView extends StatelessWidget {
 
 /// The panel's head: whose console, which task and whether it is live, *Open on the Task page* and X.
 class _Head extends StatelessWidget {
-  const _Head({required this.panel, required this.session, required this.onClose, required this.onOpenTaskPage});
+  const _Head({
+    required this.panel,
+    required this.session,
+    required this.protection,
+    required this.onClose,
+    required this.onOpenTaskPage,
+  });
 
   final ConsolePanel panel;
   final Session? session;
+  final TaskProtection? protection;
   final VoidCallback onClose;
   final VoidCallback onOpenTaskPage;
 
@@ -166,6 +184,7 @@ class _Head extends StatelessWidget {
   Widget build(BuildContext context) {
     const console = TerminalLook.screen;
     final text = Theme.of(context).textTheme;
+    final named = 'task ${session?.shown ?? taskNameShown([panel.task?.name])}';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: Space.normal, vertical: Space.small),
       child: Row(
@@ -183,11 +202,30 @@ class _Head extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: text.titleSmall?.copyWith(color: console.strong, fontWeight: FontWeight.w600),
                 ),
-                Text(
-                  'task ${session?.shown ?? taskNameShown([panel.task?.name])} · live',
-                  key: const Key('console-panel-task'),
-                  overflow: TextOverflow.ellipsis,
-                  style: text.bodySmall?.copyWith(color: console.muted),
+                ListenableBuilder(
+                  listenable: Listenable.merge([protection?.fleet]),
+                  builder: (context, _) {
+                    final muted = text.bodySmall?.copyWith(color: console.muted);
+                    const key = Key('console-panel-task');
+                    final protection = this.protection;
+                    if (protection == null || !protection.lacks) {
+                      return Text('$named · live', key: key, overflow: TextOverflow.ellipsis, style: muted);
+                    }
+                    // A long name is cut before the sign, which always stays.
+                    return Row(
+                      key: key,
+                      children: [
+                        Flexible(
+                          flex: 4,
+                          child: Text(named, overflow: TextOverflow.ellipsis, style: muted),
+                        ),
+                        protection.sign,
+                        Flexible(
+                          child: Text(' · live', overflow: TextOverflow.ellipsis, style: muted),
+                        ),
+                      ],
+                    );
+                  },
                 ),
               ],
             ),

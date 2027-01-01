@@ -21,10 +21,14 @@ class TakeOffSubject {
     this.otherRows,
     this.isVm = false,
     this.called,
+    this.markOf,
   });
 
   /// What a person calls a task of an account, as [TakeOffWords.called] takes it.
   final String? Function(String task, {String? account, String? project})? called;
+
+  /// The sign of a task that runs or ran with less protection, drawn beside the line that names it; null draws none.
+  final Widget Function(String task, {String? account, String? project})? markOf;
 
   /// The machine's name.
   final String name;
@@ -177,7 +181,14 @@ class _TakeOffDialogState extends State<TakeOffDialog> {
     final red = Theme.of(context).colorScheme.error;
     final alone = _run.onlyAccount != null;
     return [
-      if (words.blocks.isNotEmpty) _part(context, 'This is only on this machine', words.blocks, red),
+      if (words.blocks.isNotEmpty)
+        _part(context, 'This is only on this machine', words.blocks, red, [
+          for (final line in words.blockLines)
+            if (line.about case final about?)
+              widget.subject.markOf?.call(about.task, account: about.account, project: about.project)
+            else
+              null,
+        ]),
       if (words.using.isNotEmpty) _part(context, 'Others still use Porelo here', words.using, red),
       // It comes off the others first, one by one; the whole goes once one account is left.
       if (words.others.isNotEmpty)
@@ -234,14 +245,26 @@ class _TakeOffDialogState extends State<TakeOffDialog> {
     ];
   }
 
-  Widget _part(BuildContext context, String title, List<String> lines, [Color? color]) => lines.isEmpty
+  /// [lines] under [title], each with its one of [marks] beside it, where it has any.
+  Widget _part(BuildContext context, String title, List<String> lines, [Color? color, List<Widget?>? marks]) =>
+      lines.isEmpty
       ? const SizedBox.shrink()
       : Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(title, style: Theme.of(context).textTheme.labelLarge?.copyWith(color: color)),
             const SizedBox(height: Space.tight),
-            for (final line in lines) Text('•  $line'),
+            for (final (at, line) in lines.indexed)
+              if (marks?[at] case final mark?)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Flexible(child: Text('•  $line')),
+                    mark,
+                  ],
+                )
+              else
+                Text('•  $line'),
           ],
         );
 

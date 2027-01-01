@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/client.dart';
 
+import '../app/fleet_model.dart';
 import '../app/project_deletion.dart';
+import '../app/protections.dart';
+import 'protection_mark.dart';
 import 'tokens.dart';
 import 'dialog_scroll.dart';
 
@@ -15,27 +18,50 @@ import 'dialog_scroll.dart';
 Future<void> openProjectDeletion(
   BuildContext context, {
   required ProjectDeletion deleting,
+  required FleetModel fleet,
+  required String machine,
   required void Function({required bool force}) onRemove,
 }) => showDialog<void>(
   context: context,
-  builder: (context) => ProjectDeletionDialog(deleting: deleting, onRemove: onRemove),
+  builder: (context) => ProjectDeletionDialog(deleting: deleting, fleet: fleet, machine: machine, onRemove: onRemove),
 );
 
 /// The dialog itself, separated so it can be built directly in a test.
-class ProjectDeletionDialog extends StatelessWidget {
-  /// Constructor taking the model and what agreeing does.
-  const ProjectDeletionDialog({required this.deleting, required this.onRemove, super.key});
+class ProjectDeletionDialog extends StatefulWidget {
+  /// Constructor taking the model, the machine it is removed from, and what agreeing does.
+  const ProjectDeletionDialog({
+    required this.deleting,
+    required this.fleet,
+    required this.machine,
+    required this.onRemove,
+    super.key,
+  });
 
   /// What would go, what did, and why it was refused.
   final ProjectDeletion deleting;
+
+  /// The machine's model, whose list says how each running task is protected.
+  final FleetModel fleet;
+
+  /// The machine's name as the window shows it.
+  final String machine;
 
   /// Removes it. `force` is a second, separate decision.
   final void Function({required bool force}) onRemove;
 
   @override
+  State<ProjectDeletionDialog> createState() => _ProjectDeletionDialogState();
+}
+
+class _ProjectDeletionDialogState extends State<ProjectDeletionDialog> {
+  // What the list last said of each task named here: once it is removed the list has it no more.
+  final _known = <String, OwnProtection>{};
+
+  @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: deleting,
+    animation: Listenable.merge([widget.deleting, widget.fleet]),
     builder: (context, _) {
+      final ProjectDeletionDialog(:deleting, :onRemove) = widget;
       final scheme = Theme.of(context).colorScheme;
       final answer = deleting.answer;
 
@@ -73,15 +99,8 @@ class ProjectDeletionDialog extends StatelessWidget {
                           const SizedBox(height: Space.tight),
                           Text(deleting.whatForcingCosts, key: const Key('what-forcing-costs')),
                           const SizedBox(height: Space.small),
-                          for (final each in <String>[...answer.unreviewed, ...answer.running])
-                            Padding(
-                              padding: const EdgeInsets.only(top: Space.tight),
-                              child: Text(
-                                each,
-                                key: const Key('what-stands-in-the-way'),
-                                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-                              ),
-                            ),
+                          for (final each in answer.unreviewed) _line(each, textKey: _inTheWay),
+                          for (final each in answer.running) _line(each, textKey: _inTheWay, mark: _markOf(each)),
                         ],
                       ),
                     ),
@@ -91,13 +110,10 @@ class ProjectDeletionDialog extends StatelessWidget {
                     Text(deleting.removed ? 'What went' : 'What goes', style: Theme.of(context).textTheme.labelLarge),
                     const SizedBox(height: Space.tight),
                     for (final removal in answer.removes)
-                      Padding(
-                        padding: const EdgeInsets.only(top: Space.tight),
-                        child: Text(
-                          '${removal.label}  ·  ${removal.what}',
-                          key: const Key('what-goes'),
-                          style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-                        ),
+                      _line(
+                        '${removal.label}  ·  ${removal.what}',
+                        textKey: const Key('what-goes'),
+                        mark: removal.kind == 'TASK' ? _markOf(removal.what) : null,
                       ),
                   ],
                   if (answer.keeps.isNotEmpty) ...<Widget>[
@@ -146,6 +162,41 @@ class ProjectDeletionDialog extends StatelessWidget {
       );
     },
   );
+
+  static const _inTheWay = Key('what-stands-in-the-way');
+
+  Widget _markOf(String task) =>
+      ProtectionMark.sign(fleet: widget.fleet, machine: widget.machine, own: _protectionOf(task));
+
+  Widget _line(String words, {required Key textKey, Widget? mark}) => Padding(
+    padding: const EdgeInsets.only(top: Space.tight),
+    child: Row(
+      children: <Widget>[
+        Flexible(
+          child: Text(
+            words,
+            key: textKey,
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          ),
+        ),
+        ?mark,
+      ],
+    ),
+  );
+
+  /// What the machine's list says of the task the answer names [task]; or said before it was removed; not known
+  /// where it never listed one, or lists several.
+  OwnProtection _protectionOf(String task) {
+    final found = [
+      for (final each in widget.fleet.tasks)
+        if (each.project == widget.deleting.project && (each.name == task || each.task == task)) each,
+    ];
+    return switch (found) {
+      [] => _known[task] ?? const OwnProtection.unknown(),
+      [final one] => _known[task] = OwnProtection.of(one),
+      _ => const OwnProtection.unknown(),
+    };
+  }
 }
 
 class _Block extends StatelessWidget {

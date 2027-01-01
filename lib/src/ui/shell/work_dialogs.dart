@@ -4,14 +4,20 @@ import 'package:porelo_frontend/client.dart';
 import '../../app/hand_in.dart';
 import '../../app/machines.dart';
 import '../dialog_scroll.dart';
+import '../protected_words.dart';
 import '../tokens.dart';
 import '../words_dialog.dart';
 
 /// Asks which of [files] to take back from [task], by name; null where none is chosen.
-Future<String?> askWhichFileToTakeBack(BuildContext context, Task task, List<HandedFile> files) => showDialog<String>(
+Future<String?> askWhichFileToTakeBack(
+  BuildContext context,
+  Task task,
+  List<HandedFile> files, {
+  TaskProtection? protection,
+}) => showDialog<String>(
   context: context,
   builder: (asked) => SimpleDialog(
-    title: Text('Take a file back from ${task.shown}'),
+    title: ProtectedWords('Take a file back from ${task.shown}', protection: protection),
     children: <Widget>[
       for (final file in files)
         SimpleDialogOption(
@@ -24,7 +30,7 @@ Future<String?> askWhichFileToTakeBack(BuildContext context, Task task, List<Han
 );
 
 /// Asks for a person's own words for the inbox of [task]'s agent; null where none were given.
-Future<String?> askWordsForTheInbox(BuildContext context, Task task) => askForWords(
+Future<String?> askWordsForTheInbox(BuildContext context, Task task, {TaskProtection? protection}) => askForWords(
   context,
   title: 'Write to the agent of ${task.shown}',
   explain:
@@ -33,6 +39,7 @@ Future<String?> askWordsForTheInbox(BuildContext context, Task task) => askForWo
   label: 'What you want it to know',
   confirm: 'Put it in its inbox',
   required: true,
+  protection: protection,
 );
 
 /// Shows [command], which the refusal of a key names, and asks whether to run it in a terminal on [machine].
