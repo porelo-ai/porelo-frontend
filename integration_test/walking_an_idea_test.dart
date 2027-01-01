@@ -8,11 +8,13 @@ import 'package:integration_test/integration_test.dart';
 import './step/the_interface_is_running.dart';
 import './step/i_open_the_planning_of_the_walk_project.dart';
 import './step/the_planner_of_the_run_answers_for_the_project.dart';
-import './step/i_discuss_an_idea_with_the_walk_agent_until_the_discussion_ends.dart';
-import './step/porelo_on_the_machine_says_the_discussion_ran_and_ended.dart';
-import './step/the_window_hands_the_idea_in.dart';
-import './step/the_planner_holds_the_story_with_its_issues_in_idea.dart';
-import './step/i_move_each_issue_of_the_story_to_backlog_one_state_at_a_time.dart';
+import './step/i_have_the_assistant_of_the_board_make_a_story_without_issues.dart';
+import './step/the_planner_holds_the_story_without_issues_in_idea.dart';
+import './step/i_drop_the_story_on_accept_and_start_its_assistant_in_the_dialog.dart';
+import './step/the_story_stands_in_preanalysis_and_its_card_leads_into_the_terminal.dart';
+import './step/i_agree_to_the_first_issues_of_the_story_in_that_terminal.dart';
+import './step/the_story_stands_in_accepted_with_its_issues.dart';
+import './step/i_move_each_accepted_issue_of_the_story_to_backlog_one_state_at_a_time.dart';
 import './step/each_issue_stands_in_backlog_on_the_board.dart';
 import './step/i_ask_for_the_work_of_the_story_to_implementing_with_the_walk_agent.dart';
 import './step/the_proposal_moved_nothing.dart';
@@ -31,15 +33,17 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   group('''A real idea walks to Finished through the window''', () {
-    testWidgets('''an idea made in a discussion is taken to Finished''', (tester) async {
+    testWidgets('''an idea talked over with the assistant is taken to Finished''', (tester) async {
       await theInterfaceIsRunning(tester);
       await iOpenThePlanningOfTheWalkProject(tester);
       await thePlannerOfTheRunAnswersForTheProject(tester);
-      await iDiscussAnIdeaWithTheWalkAgentUntilTheDiscussionEnds(tester);
-      await poreloOnTheMachineSaysTheDiscussionRanAndEnded(tester);
-      await theWindowHandsTheIdeaIn(tester);
-      await thePlannerHoldsTheStoryWithItsIssuesInIdea(tester);
-      await iMoveEachIssueOfTheStoryToBacklogOneStateAtATime(tester);
+      await iHaveTheAssistantOfTheBoardMakeAStoryWithoutIssues(tester);
+      await thePlannerHoldsTheStoryWithoutIssuesInIdea(tester);
+      await iDropTheStoryOnAcceptAndStartItsAssistantInTheDialog(tester);
+      await theStoryStandsInPreanalysisAndItsCardLeadsIntoTheTerminal(tester);
+      await iAgreeToTheFirstIssuesOfTheStoryInThatTerminal(tester);
+      await theStoryStandsInAcceptedWithItsIssues(tester);
+      await iMoveEachAcceptedIssueOfTheStoryToBacklogOneStateAtATime(tester);
       await eachIssueStandsInBacklogOnTheBoard(tester);
       await iAskForTheWorkOfTheStoryToImplementingWithTheWalkAgent(tester);
       await theProposalMovedNothing(tester);

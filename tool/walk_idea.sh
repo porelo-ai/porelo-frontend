@@ -13,9 +13,9 @@
 #   tool/walk_idea.sh clean  --vm USER@VM --vm-key FILE --report DIR
 #   each also with [--vm-known-hosts FILE] [--vm-jump USER@HOST [--vm-jump-known-hosts FILE]]
 #
-# A red step keeps the run: nothing is cleaned up, the VM's state stays for a repair by hand, and the report DIR holds
-# the run's state. `resume` copies this checkout's HEAD there again and walks on from step N (step 1, which opens the
-# planning, always runs); `clean` takes the kept run away as a run's own ending does.
+# A red step keeps the run, as does any red end of one taken up again: nothing is cleaned up, the VM's state stays for a
+# repair by hand, and the report DIR holds the run's state. `resume` copies this checkout's HEAD there again and walks on
+# from step N (step 1, which opens the planning, always runs); `clean` takes the kept run away as a run's own ending does.
 #
 # `check` says what the VM lacks and changes nothing. `run` checks first, then makes the story's own repositories in ORG
 # and seeds them. --porelo-project, --issue-repo and the seed's folders name templates in ORG (foo-project, foo-1,
@@ -65,6 +65,11 @@
 # state, so it is given the --porelo and --planner its prepare had; nothing is installed again, porelo is not swapped.
 # Everything that names the story's repositories (the project placed, the vault, the declaration, the planner's state)
 # is made by the run after the revert. A `resume` never reverts: it goes on with the kept VM as it is.
+#
+# walking_an_idea needs a planner that knows the pre-analysis of a story, and its porelo project's copy lets the board's
+# assistant write with the planner's tools. `run --from 4` walks it from its accepted story on, with a planner that
+# knows no pre-analysis too: the seed's state of it is left out, and the script makes the story with its accepted issues
+# through the planner's API before the window opens.
 #
 # --mail drop, the default, applies the porelo project without its mail section; keep applies it as it is, which only a
 # VM whose porelo applies a project's mail section takes: until the VM's porelo does, a walk goes without mail.
@@ -305,7 +310,7 @@ check() {
     planner_checked
     porelo_checked
     # shellcheck disable=SC2016 # expanded on the VM, not here
-    missing=$(on_vm "mode=$mode; "'for t in xvfb-run dbus-run-session clang cmake ninja pkg-config git curl jq xz python3 porelo; do
+    missing=$(on_vm "mode=$mode; agent=$agent; given=${porelo_dir:+yes}; "'for t in xvfb-run dbus-run-session clang cmake ninja pkg-config git curl jq xz python3 porelo; do
             command -v "$t" >/dev/null || echo "tool $t"
         done
         for p in libgtk-3-dev libsecret-1-dev; do dpkg -s "$p" >/dev/null 2>&1 || echo "package $p"; done
@@ -316,6 +321,22 @@ check() {
             echo "a packaged planner at /usr/libexec/porelo/planner, which the account'"'"'s porelo-planner service starts beside the run'"'"'s"
         # One planner runs per account, and the window follows it. Cleaning a kept run up needs none of this.
         if [ "$mode" != clean ]; then
+            d=${XDG_DATA_HOME:-$HOME/.local/share}/porelo
+            for a in "$agent" github; do
+                [ -x "$d/adapters/$a/adapter" ] || [ -x "/usr/libexec/porelo/adapters/$a/adapter" ] ||
+                    echo "no adapter $a of porelo: install its package"
+            done
+            [ -s "$d/providers/openrouter.yaml" ] || [ -s /usr/share/porelo/providers/openrouter.yaml ] ||
+                echo "no provider openrouter of porelo: install the package porelo-providers"
+            # The assistant changes the board with the planner'"'"'s tools, which porelo-mcp gives its task.
+            command -v porelo-mcp >/dev/null || echo "no porelo-mcp: install its package"
+            # --porelo puts porelod into ~/.local/bin, where the unit of the package does not look.
+            if [ -n "$given" ]; then
+                case "$(systemctl --user show --property=ExecStart porelod 2>/dev/null)" in
+                *"path=$HOME/.local/bin/porelod "*) ;;
+                *) echo "the user unit porelod does not start ~/.local/bin/porelod, where --porelo puts it: give no --porelo and install its package" ;;
+                esac
+            fi
             unit=porelo-planner.service
             at=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/porelo-planner/planner.sock
             state=$(systemctl --user is-active "$unit" 2>/dev/null) || true
@@ -569,6 +590,10 @@ token=$("$WALK_FORGE_TOKEN") || {
 # The answers of the forge's API, never the token; gone with the clean-up.
 work=$(mktemp -d)
 
+# Whether the script makes the story the window walks on with: its steps before the fourth are then not walked.
+accepted_story=''
+[ "$mode" != run ] || [ "$test" != walking_an_idea ] || [ "$from" -lt 4 ] || accepted_story=yes
+
 # The seed is copied, its templates' names made the story's below; the given folder is never changed. A story's own
 # seed in this checkout, tool/walk-seeds/<test>, is written over the seed given: what its test needs of the
 # repositories beyond the shared seed, such as a fault its reader is bound to find. Its folders carry the templates'
@@ -585,6 +610,10 @@ if [ "$mode" = run ] && [ -n "$seed" ]; then
             case " ${seeded[*]} " in *" $each "*) ;; *) seeded+=("$each") ;; esac
         done
         echo "walk: the seed of $test from tool/walk-seeds is written over the one given"
+    fi
+    if [ -n "$accepted_story" ] && [ -f "$seed/$porelo_template/stories/workflow.yml" ]; then
+        # A planner from before the pre-analysis refuses the project for the mark it does not know.
+        sed -i '/pre-analysis:/d; s/In Pre-Analysis, //' "$seed/$porelo_template/stories/workflow.yml"
     fi
 fi
 # Every template's name, where it stands alone, made the story's: in a file of the folders or files named, never in
@@ -621,7 +650,8 @@ EOF
 # The porelo project's own repository is followed from the story's copy in the organization, where the planner reads
 # its planning: porelo names a project's own upstream only from `central` under project.yml's `project:`, so a copy that
 # names none there is given its own. The walk's stories and issues are kept by the planner in a local directory on the
-# VM, never in Git: the copy's planner.yml names the local tracker in place of any its template names.
+# VM, never in Git: the copy's planner.yml names the local tracker in place of any its template names. Given the word
+# assistant, it also releases the planner's tools the board's assistant is started with, which porelo else refuses.
 cat >"$work/central.py" <<'EOF'
 import re, sys
 central = sys.argv[1]
@@ -637,6 +667,33 @@ block = [line for line in lines[head + 1:end] if line.strip()]
 indent = re.match(r"[ \t]*", block[0])[0] if block else "    "
 if not any(re.match(re.escape(indent) + r"central\s*:", line) for line in block):
     lines.insert(head + 1, f'{indent}central: "{central}"')
+tools = ("getOutline searchItems listIssues getIssueParts getStory getWorkflow applyBoardChange createStory setStoryText "
+         "moveIssues comment").split()
+def top(name):
+    return next((i for i, line in enumerate(lines) if re.match(name + r"\s*:", line)), None)
+if sys.argv[2:] == ["assistant"]:
+    while lines and not lines[-1].strip():
+        lines.pop()
+    signed = top("signed")
+    if signed is None:
+        lines.append("signed: [planner]")
+    else:
+        listed = re.fullmatch(r"signed\s*:\s*\[(.*)\]\s*(#.*)?", lines[signed])
+        if not listed:
+            sys.exit("walk: the signed: of project.yml is no list on one line")
+        names = [name.strip() for name in listed[1].split(",") if name.strip()]
+        lines[signed] = "signed: [" + ", ".join(names + ["planner"] * ("planner" not in names)) + "]"
+    entry = ["    planner:", "        tools: [" + ", ".join(tools) + "]"]
+    if top("tools") is None:
+        lines += ["tools:", *entry]
+    else:
+        head, end = block_of("tools")
+        held = [line for line in lines[head + 1:end] if line.strip()]
+        indent = re.match(r"[ \t]*", held[0])[0] if held else "    "
+        if any(re.match(re.escape(indent) + r"planner\s*:", line) for line in held):
+            sys.exit("walk: project.yml releases tools of the planner already; whether all the assistant needs is not read")
+        lines[head + 1:head + 1] = [indent + "planner:", indent * 2 + entry[1].strip()]
+    lines.append("")
 open("project.yml", "w", encoding="utf-8").write("\n".join(lines))
 open("planner.yml", "w", encoding="utf-8").write("tracker:\n  kind: local\n")
 EOF
@@ -824,6 +881,44 @@ while time.monotonic() - started < bound:
 sys.exit(f"walk: the planner of the unit {unit} did not answer for {held} seconds within {bound} seconds; last: {last}")
 EOF
 
+# Makes the story the window walks on with, as its own steps would have left it: the title they find it by, and one
+# accepted issue in each issue repository. The planner opens the project by itself once porelod lists it.
+cat >"$work/accepted-story.py" <<'EOF'
+import http.client, json, os, socket, sys, time
+project, repositories = sys.argv[1], sys.argv[2:]
+class Planner(http.client.HTTPConnection):
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX)
+        self.sock.settimeout(60)
+        self.sock.connect(f"/run/user/{os.getuid()}/porelo-planner/planner.sock")
+def asked(method, path, body=None):
+    planner = Planner("localhost")
+    planner.request(method, f"/projects/{project}{path}", None if body is None else json.dumps(body),
+                    {"Accept": "application/json", "Content-Type": "application/json"})
+    answer = planner.getresponse()
+    return answer.status, answer.read().decode("utf-8", "replace")
+def made(path, body):
+    status, answer = asked("POST", path, body)
+    if status != 201:
+        sys.exit(f"walk: POST {path} answered {status}: {answer[:500]}")
+    return json.loads(answer)
+until = time.monotonic() + 300
+while (read := asked("GET", "/workflow"))[0] != 200:
+    if time.monotonic() > until:
+        sys.exit(f"walk: the planner does not open {project}: {read[0]} {read[1][:500]}")
+    time.sleep(3)
+story = made("/stories", {"seen": {}, "idea": {"issues": [], "story": {
+    "title": f"A hello file for {project}", "gain": "A user gains a file hello.txt that says hello.",
+    "test": "hello.txt is there and says hello.", "priority": "Low"}}})
+seen = story["versions"]
+for repository in repositories:
+    issue = made("/issues", {"repository": repository, "title": f"Add hello.txt to {repository}", "size": "S",
+                             "mustBeTrue": f"hello.txt at the top of {repository} says hello.", "worker": "AGENT",
+                             "story": story["id"], "state": "Accepted", "seen": seen})
+    seen = {**seen, **issue["versions"]}
+print(f"walk: {story['id']} stands in the planner with an accepted issue in {', '.join(repositories)}")
+EOF
+
 # Ends the run's planner by its unit, and waits for it; false where the unit cannot be told to have ended.
 # shellcheck disable=SC2329 # run by cleanup, on the EXIT trap
 stop_the_planner() {
@@ -881,6 +976,9 @@ if [ "$mode" != run ]; then
     # shellcheck source=/dev/null
     . "$report/state.sh"
 fi
+# What the earlier steps made is not lost to a window or a planner that does not start: taken up again, a run goes only
+# once it ended green.
+[ "$mode" != resume ] || kept=yes
 # shellcheck disable=SC2329
 cleanup() {
     if [ -n "$kept" ]; then
@@ -954,8 +1052,12 @@ cleanup() {
     # A task the window noted that the project's clear did not take (a project placed before the run is not cleared):
     # stopped and removed by its name.
     for each in $tasks; do
-        as_the_person_on_vm "if porelo task list | awk 'NR > 1 {print \$1}' | grep -qx -- '$each'; then
-                porelo task stop -- '$each' >/dev/null 2>&1; porelo task remove --force -- '$each' >/dev/null; fi" </dev/null ||
+        # Asked as JSON: the list a person reads shows the short names, not the containers the window noted.
+        as_the_person_on_vm "listed=\$(porelo task list --json) || exit 1
+            for name in \$(printf '%s' \"\$listed\" | jq -r --arg task '$each' --arg project '$porelo_project' \\
+                '.tasks[] | select(.name == \$task or (.task == \$task and .project == \$project)) | .name'); do
+                porelo task stop -- \"\$name\" >/dev/null 2>&1; porelo task remove --force -- \"\$name\" >/dev/null || exit 1
+            done" </dev/null ||
             left+=("the task $each on $vm (porelo task remove --force $each there)")
     done
     # The story's project out of the organization, where it is listed there: the run added it, as its start found it not.
@@ -1199,7 +1301,7 @@ make_repository() {
     if [ "$template" = "$porelo_template" ]; then
         # shellcheck disable=SC2015 # either failing stops the run
         on_vm "cd ~/$run/fill/'$repository' && python3 -I - '$story-' '${templates[*]}' ." <"$work/rename.py" >&2 &&
-            on_vm "cd ~/$run/fill/'$repository' && python3 -I - 'https://github.com/$org/$repository'" \
+            on_vm "cd ~/$run/fill/'$repository' && python3 -I - 'https://github.com/$org/$repository' $([ "$test" != walking_an_idea ] || echo assistant)" \
                 <"$work/central.py" >&2 &&
             on_vm "set -e; cd ~/$run/fill/'$repository'; git add -A; git diff --cached --quiet ||
                 git -c user.name='Porelo walk' -c user.email=walk@example.org commit -q -m 'Take the template $template for the walk $name'" \
@@ -1505,6 +1607,12 @@ if [ -n "$planner" ]; then
         echo "walk: the run's planner does not answer on $vm; the journal of its unit $(planner_unit) is in $report/planner.log" >&2
         exit 1
     fi
+    if [ -n "$accepted_story" ]; then
+        on_vm "python3 -I - '$project' ${issue_repos[*]}" <"$work/accepted-story.py" || {
+            echo "walk: the accepted story could not be made in the planner on $vm" >&2
+            exit 1
+        }
+    fi
 fi
 # The steps an earlier attempt of this run noted; this attempt is judged on the ones after them.
 steps_before=$(on_vm "cat ~/$run/steps.txt 2>/dev/null | wc -l" </dev/null) && [[ $steps_before =~ ^[0-9]+$ ]] || steps_before=0
@@ -1561,5 +1669,5 @@ if ! grep -q '^OK ' "$report/scenarios.txt" 2>/dev/null || grep -q '^FAIL ' "$re
 fi
 cat "$report/steps.txt"
 # A red step keeps the run for a repair by hand and the next step.
-if grep -q '^FAIL ' "$work/these-steps"; then kept=yes; fi
+if grep -q '^FAIL ' "$work/these-steps"; then kept=yes; elif [ "$status" -eq 0 ]; then kept=''; fi
 exit "$status"

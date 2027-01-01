@@ -2,9 +2,12 @@
 # The planner reads it from the project repository as stories/workflow.yml.
 # closed: the work is over. measured: moving an issue into this state needs a stage record.
 # working: an agent works in this state. review: a person looks at the finished work here.
+# pre-analysis: a story without issues stands here while its assistant finds the first ones with the person.
+# box: the label of the box the board takes a story's drop on.
 states:
   - {name: Idea, closed: false}
-  - {name: Accepted, closed: false}
+  - {name: In Pre-Analysis, closed: false, working: true, pre-analysis: true}
+  - {name: Accepted, closed: false, box: Accept}
   - {name: In analysis, closed: false, working: true}
   - {name: Analyzed, closed: false}
   - {name: Under estimation, closed: false, working: true}
@@ -15,10 +18,10 @@ states:
   - {name: Reworking, closed: false, working: true, measured: true}
   - {name: Review, closed: false, review: true, measured: true}
   - {name: Rework, closed: false}
-  - {name: Finished, closed: true, measured: true}
+  - {name: Finished, closed: true, measured: true, box: Prepare finished}
   - {name: Rejected, closed: true}
 phases:
-  - {name: Ideas, states: [Idea, Accepted]}
+  - {name: Ideas, states: [Idea, In Pre-Analysis, Accepted]}
   - {name: Analysis, states: [In analysis, Analyzed]}
   - {name: Estimation, states: [Under estimation, Estimated]}
   - {name: Backlog, states: [Backlog]}

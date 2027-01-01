@@ -61,7 +61,7 @@ abstract final class Walk {
   static Duration get bindDeadline =>
       Duration(minutes: int.tryParse(Platform.environment['PORELO_WALK_TASK_MINUTES'] ?? '') ?? 10);
 
-  /// What the discussion's agent is told to end its session.
+  /// What the agent the person talks with is told to end its session.
   static String get quit {
     final said = Platform.environment['PORELO_WALK_AGENT_QUIT'] ?? '';
     return said.isEmpty ? '/quit' : said;
@@ -85,6 +85,29 @@ abstract final class Walk {
           'down without asking further.',
   };
 
+  /// The state a new story stands in, the one it is pre-analyzed in and the one its first issues are made in, as the
+  /// walk's own workflow names them.
+  static const newState = 'Idea', preAnalysis = 'In Pre-Analysis', accepted = 'Accepted';
+
+  /// The person's first words to the board's assistant: the story alone, as its issues are found in its pre-analysis.
+  static String get storyWords =>
+      'Make one new story, without any issue. Title: $title. Gain: a user gains a file hello.txt at the top of '
+      '${_placed(issueRepositories)} that says hello. Test: hello.txt is there and says hello. Priority: Low. '
+      'Its issues are found later, so make none. I agree with this as written: make the story without asking further.';
+
+  /// The person's yes to the first issues, which names them whole, so that it holds whatever the assistant proposed.
+  static String get issueWords =>
+      'Yes. Make exactly these issues under the story, whatever you proposed, and no other: '
+      '${issueRepositories.map(_issueIn).join('; ')}. '
+      'Each changes only its own repository and waits on no other. Make them in $accepted now, without asking further.';
+
+  static String _issueIn(String repository) =>
+      'one in the repository $repository, titled "Add hello.txt to $repository", size S, worked by an Agent; what must '
+      'be true: hello.txt at the top of $repository says hello';
+
+  static String _placed(List<String> names) =>
+      names.length == 1 ? 'the repository ${names.single}' : 'each of the repositories ${_named(names)}';
+
   static String _named(List<String> names) => '${names.sublist(0, names.length - 1).join(', ')} and ${names.last}';
 
   static String _required(String variable) {
@@ -102,7 +125,7 @@ abstract final class Walk {
   /// The containers of the project's tasks before the step that starts one.
   static Set<String> tasksBefore = {};
 
-  /// The discussion's container, once it was seen.
+  /// The container of the discussion, or of the assistant the person talked with last, once it was seen.
   static String? discussion;
 
   /// The builders' and the readers' containers, one per issue, once each was seen.
@@ -584,6 +607,136 @@ Future<Terminal> theSessionsTerminal(WidgetTester tester) async {
   return tester.widget<TerminalView>(view.last).terminal;
 }
 
+/// Fills the dialog of Start assistant as the walk orders it, with the walk's agent and model, and starts it; [words]
+/// replace the first words, which stay as the dialog holds them without. Answers the words sent. The assistant's
+/// container is [Walk.discussion] from then on.
+Future<String> startTheAssistant(WidgetTester tester, {String? words}) async {
+  await noteTheTasks();
+  final field = find.byKey(const Key('assistant-words'));
+  final next = find.byKey(const Key('wizard-next'));
+  final start = find.byKey(const Key('wizard-start'));
+  // Its first page where the project's file does not let an assistant write to the board.
+  final lacking = find.byKey(const Key('assistant-copy-lines'));
+  if (lacking.evaluate().isNotEmpty) fail("the project's file lacks the lines an assistant needs");
+  if (words != null) {
+    await tester.enterText(field, words);
+    await pumpFor(tester);
+  }
+  final sent = tester
+      .widget<EditableText>(find.descendant(of: field, matching: find.byType(EditableText)))
+      .controller
+      .text;
+  await _pressOnceOffered(tester, next, 'the next page of Start assistant');
+  final agent = find.byKey(const Key('assistant-agent'));
+  final list = find.descendant(
+    of: agent,
+    matching: find.byWidgetPredicate((widget) => widget is DropdownButton<String>),
+  );
+  // The list takes no tap before the machine named its agents.
+  await pumpUntil(
+    tester,
+    () => list.evaluate().isNotEmpty && (tester.widget<DropdownButton<String>>(list).items?.isNotEmpty ?? false),
+    timeout: const Duration(minutes: 2),
+    what: 'Start assistant to offer its agents',
+  );
+  await tester.tap(agent);
+  await pumpFor(tester);
+  final choice = find.byKey(ValueKey<String>('start-agent-choice ${Walk.agent}'));
+  await pumpUntil(tester, () => choice.evaluate().isNotEmpty, what: 'the machine to offer ${Walk.agent}');
+  await tester.tap(choice.last);
+  await pumpFor(tester);
+  await tester.enterText(find.byKey(const Key('assistant-model')), Walk.model);
+  await pumpFor(tester);
+  await _pressOnceOffered(tester, next, 'the last page of Start assistant');
+  await _pressOnceOffered(tester, start, 'Start it in Start assistant');
+  await pumpUntil(tester, () => start.evaluate().isEmpty, what: 'Start assistant to close');
+  Walk.discussion = theContainerOf(await theNewTask(tester, 'the assistant', within: const Duration(minutes: 10)));
+  return sent;
+}
+
+/// Presses [button] once it is there and takes a press; [what] in the words of a failure.
+Future<void> _pressOnceOffered(WidgetTester tester, Finder button, String what) async {
+  await pumpUntil(
+    tester,
+    () => button.evaluate().isNotEmpty && tester.widget<ButtonStyleButton>(button).onPressed != null,
+    timeout: const Duration(minutes: 2),
+    what: '$what to be offered',
+  );
+  await tester.ensureVisible(button);
+  await tester.tap(button);
+  await pumpFor(tester);
+}
+
+/// Opens the assistant's terminal by [opens], which the board shows once the assistant is ready.
+Future<Terminal> openTheAssistantsTerminal(WidgetTester tester, Finder opens, String what) async {
+  await pumpUntil(tester, () => opens.evaluate().isNotEmpty, timeout: const Duration(minutes: 10), what: what);
+  await tester.ensureVisible(opens.first);
+  await pumpFor(tester);
+  await tester.tap(opens.first);
+  await pumpFor(tester);
+  // A window started again for a run taken up does not know that nobody opened this one yet, and asks the person. In a
+  // run of one window that sentence is a fault, and the wait below fails on it.
+  final anew = find.byKey(const Key('running-new-terminal'));
+  if ((int.tryParse(Platform.environment['PORELO_WALK_FROM'] ?? '') ?? 1) > 1) {
+    await pumpFor(tester, const Duration(seconds: 3));
+    if (anew.evaluate().isNotEmpty) {
+      noteStep('   the window, started again, asks for a new terminal, which is pressed');
+      await tester.tap(anew);
+      await pumpFor(tester);
+    }
+  }
+  // The one shown may still be that of the assistant before, which ended.
+  final view = find.byType(TerminalView);
+  Terminal? shown() => view.evaluate().isEmpty ? null : tester.widget<TerminalView>(view.last).terminal;
+  await pumpUntil(
+    tester,
+    () => shown() != null && !identical(shown(), _talkedIn),
+    timeout: const Duration(minutes: 2),
+    what: "the assistant's terminal",
+  );
+  _talkedIn = shown()!;
+  return _talkedIn!;
+}
+
+Terminal? _talkedIn;
+
+/// Talks in [terminal] until [done]: each time the agent waits for the person, the next of [answers] is said, the last
+/// one again where the agent asks once more; fails naming [what] where none of them brought it.
+Future<void> talkUntil(
+  WidgetTester tester,
+  Terminal terminal,
+  Future<bool> Function() done, {
+  required List<String> answers,
+  required String what,
+}) async {
+  for (final answer in [...answers, answers.last]) {
+    await untilQuiet(tester, terminal, quiet: const Duration(minutes: 1), within: Walk.taskDeadline);
+    if (await done()) return;
+    await say(tester, terminal, answer);
+  }
+  await untilQuiet(tester, terminal, quiet: const Duration(seconds: 90), within: Walk.taskDeadline);
+  await pumpUntil(tester, done, timeout: const Duration(minutes: 1), what: what);
+}
+
+/// Ends the assistant the person talks with in [terminal], as the person leaves it: first its agent, then the shell it
+/// ends into. Waits until porelo says so.
+Future<void> endTheAssistant(WidgetTester tester, Terminal terminal) async {
+  // Its last answer may still be written after the board changed.
+  await untilQuiet(tester, terminal, quiet: const Duration(seconds: 30), within: Walk.taskDeadline);
+  await say(tester, terminal, Walk.quit);
+  await untilQuiet(tester, terminal, quiet: const Duration(seconds: 10), within: const Duration(minutes: 2));
+  await say(tester, terminal, 'exit');
+  await untilItEnds(tester, Walk.discussion!, within: const Duration(minutes: 5), goneIsEnded: true);
+}
+
+/// Takes the walk's story and its issues from the planner where no earlier step noted them, as in a run that begins
+/// with a story accepted already.
+Future<void> knowTheStory() async {
+  final story = Walk.story ??= (await probe(['story-id', Walk.title])).trim();
+  if (Walk.issues.isEmpty) Walk.issues = await theStorysIssues(story);
+  if (Walk.issues.isEmpty) fail('$story has no issue');
+}
+
 /// Types [words] into [terminal] and presses Enter, as a person at the keyboard.
 Future<void> say(WidgetTester tester, Terminal terminal, String words) async {
   terminal.textInput(words);
@@ -685,19 +838,7 @@ Future<Finder> theCardOnTheBoard(WidgetTester tester) async {
 /// Drags the story's card onto [state]'s box, as the person closes a story whose issues are all done: the planner
 /// gives an open story no closed state of its own. Waits until the planner holds the story there.
 Future<void> dropTheStoryOn(WidgetTester tester, String state) async {
-  final card = await theCardOnTheBoard(tester);
-  final target = find.byKey(Key('planning-box $state'));
-  await pumpUntil(tester, () => target.evaluate().isNotEmpty, what: 'the box of $state on the board');
-  final gesture = await tester.startGesture(tester.getTopLeft(card.first) + const Offset(24, 16));
-  await tester.pump(const Duration(milliseconds: 100));
-  final to = tester.getCenter(target.first);
-  final from = tester.getTopLeft(card.first) + const Offset(24, 16);
-  for (var step = 1; step <= 10; step++) {
-    await gesture.moveTo(Offset.lerp(from, to, step / 10)!);
-    await tester.pump(const Duration(milliseconds: 50));
-  }
-  await gesture.up();
-  await pumpFor(tester);
+  await dragTheStoryTo(tester, state);
   // A move that can do harm is warned of first, and the person goes on.
   final confirm = find.byKey(const Key('planning-move-confirm'));
   await pumpUntil(
@@ -712,6 +853,23 @@ Future<void> dropTheStoryOn(WidgetTester tester, String state) async {
     timeout: const Duration(minutes: 2),
     what: 'the planner to hold ${Walk.story} in $state',
   );
+}
+
+/// Drags the story's card onto [state]'s box and lets it go there.
+Future<void> dragTheStoryTo(WidgetTester tester, String state) async {
+  final card = await theCardOnTheBoard(tester);
+  final target = find.byKey(Key('planning-box $state'));
+  await pumpUntil(tester, () => target.evaluate().isNotEmpty, what: 'the box of $state on the board');
+  final gesture = await tester.startGesture(tester.getTopLeft(card.first) + const Offset(24, 16));
+  await tester.pump(const Duration(milliseconds: 100));
+  final to = tester.getCenter(target.first);
+  final from = tester.getTopLeft(card.first) + const Offset(24, 16);
+  for (var step = 1; step <= 10; step++) {
+    await gesture.moveTo(Offset.lerp(from, to, step / 10)!);
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  await gesture.up();
+  await pumpFor(tester);
 }
 
 Future<void> toTheStory(WidgetTester tester) async {
@@ -734,7 +892,7 @@ Future<List<String>> theMovesOffered(WidgetTester tester, String issue) async {
     tester,
     () {
       final button = find.byKey(Key('planning-move $issue'));
-      return button.evaluate().isNotEmpty && tester.widget<PopupMenuButton<Object?>>(button.first).enabled;
+      return button.evaluate().isNotEmpty && tester.widget<InkWell>(button.first).onTap != null;
     },
     timeout: const Duration(minutes: 1),
     what: 'the state menu of $issue to take moves',
@@ -743,6 +901,7 @@ Future<List<String>> theMovesOffered(WidgetTester tester, String issue) async {
   await pumpFor(tester);
   await tester.tap(find.byKey(Key('planning-move $issue')).first);
   await pumpFor(tester);
+  await _unfold(tester, 'Move to');
   final prefix = 'planning-move-to $issue ';
   final offered = [
     for (final each
@@ -778,6 +937,14 @@ Future<void> _sidewaysToTheEnd(WidgetTester tester, Finder found) async {
   await tester.pump(const Duration(milliseconds: 100));
 }
 
+/// Unfolds the [group] of an open state menu, which an issue with moves and starts both has.
+Future<void> _unfold(WidgetTester tester, String group) async {
+  final entry = find.widgetWithText(SubmenuButton, group);
+  if (entry.evaluate().isEmpty) return;
+  await tester.tap(entry.first);
+  await pumpFor(tester);
+}
+
 /// Opens [issue]'s state menu on the story's page and picks the entry keyed [pick], [what] in the words of a failure.
 Future<void> pickFromTheMoveMenu(WidgetTester tester, String issue, Key pick, String what) async {
   final move = find.byKey(Key('planning-move $issue'));
@@ -800,8 +967,11 @@ Future<void> pickFromTheMoveMenu(WidgetTester tester, String issue, Key pick, St
       await tester.ensureVisible(move.first);
       await _sidewaysToTheEnd(tester, move.first);
       await pumpFor(tester);
-      await tester.tap(move.first);
+      // A page drawn again meanwhile stands at its top: it is scrolled to the menu anew.
+      if (move.hitTestable().evaluate().isEmpty) continue;
+      await tester.tap(move.hitTestable().first);
       await pumpFor(tester);
+      await _unfold(tester, '$pick'.contains('planning-start-issue') ? 'Start' : 'Move to');
       if (to.evaluate().isEmpty) await pumpFor(tester, const Duration(seconds: 5));
       // A menu open without the pick is closed, or the next tap lands on it instead of the button.
       if (to.evaluate().isEmpty) {
@@ -926,6 +1096,13 @@ Future<void> fillTheWorkForm(WidgetTester tester, String target) async {
 Future<void> chooseTheWalkAgent(WidgetTester tester, List<String> repositories) async {
   for (final repository in repositories) {
     final agent = find.byKey(Key('story-work-main-agent $repository'));
+    // A repository's choices show once its block is open.
+    if (agent.evaluate().isEmpty) {
+      final open = find.byKey(Key('story-work-open $repository'));
+      await tester.ensureVisible(open);
+      await tester.tap(open);
+      await pumpFor(tester);
+    }
     await tester.ensureVisible(agent);
     await tester.tap(agent);
     await pumpFor(tester);

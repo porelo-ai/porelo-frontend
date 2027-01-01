@@ -5,15 +5,18 @@ Feature: A real idea walks to Finished through the window
     # The window runs in a VM against that VM's own porelo and the planner the driver started
     # there for the run, as the test person. Each read step asks the planner's probe and porelo on the machine,
     # never the window, and the walk stops at the first step whose effect does not appear.
-    Scenario: an idea made in a discussion is taken to Finished
+    # The steps from the accepted story on also run by themselves: PORELO_WALK_FROM=4 finds the story by its title.
+    Scenario: an idea talked over with the assistant is taken to Finished
         Given the interface is running
         When I open the planning of the walk project
         Then the planner of the run answers for the project
-        When I discuss an idea with the walk agent until the discussion ends
-        Then porelo on the machine says the discussion ran and ended
-        When the window hands the idea in
-        Then the planner holds the story with its issues in Idea
-        When I move each issue of the story to Backlog one state at a time
+        When I have the assistant of the board make a story without issues
+        Then the planner holds the story without issues in Idea
+        When I drop the story on Accept and start its assistant in the dialog
+        Then the story stands in Pre-Analysis and its card leads into the terminal
+        When I agree to the first issues of the story in that terminal
+        Then the story stands in Accepted with its issues
+        When I move each accepted issue of the story to Backlog one state at a time
         Then each issue stands in Backlog on the board
         When I ask for the work of the story to Implementing with the walk agent
         Then the proposal moved nothing
