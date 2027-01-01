@@ -1648,8 +1648,8 @@ class _ShellState extends State<Shell> {
     gate: widget.services.gate,
     settings: widget.services.settings,
     machines: widget.services.machines,
-    askCommand: ({required push, required commit, required machine, required command}) =>
-        askToTryThePush(context, push: push, commit: commit, machine: machine, command: command),
+    askCommand: ({required push, required commit, required machine, required command, required ask}) =>
+        askToTryThePush(context, push: push, commit: commit, machine: machine, command: command, ask: ask),
     terminal:
         ({
           required title,

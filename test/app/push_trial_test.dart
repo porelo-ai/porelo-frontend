@@ -95,6 +95,55 @@ void main() {
     expect(stored.trialCommand('build-01', 'checkout'), isNull);
   });
 
+  Readiness said(String outcome, {bool ready = false, String provider = '', String detail = ''}) => Readiness(
+    ready: ready,
+    outcome: StartOutcome(outcome),
+    agent: '',
+    provider: provider,
+    credential: '',
+    detail: detail,
+  );
+
+  // The harm: a start nobody checked, as no answer is taken for a yes, or a decision on a review that is out of date.
+  test('only a yes is a yes, and a push that moved is told from every other refusal', () {
+    TrialCheck read(Object came) => readTrialCheck(came, machine: 'build-01');
+    DaemonRefusal place(String reason) =>
+        DaemonRefusal('PlaceUnreadable', <String, dynamic>{'reason': reason, 'detail': 'nothing waits as migrate'});
+    expect(read(said('READY', ready: true)), isA<TrialCanStart>());
+    expect(read(place('MovedSinceReview')), isA<TrialCheckMoved>());
+    for (final came in <Object>[
+      said('SETTINGS_NOT_ALLOWED'),
+      said('VAULT_LOCKED'),
+      said('AN_OUTCOME_OF_LATER', detail: 'the moon is full'),
+      place('NoSuchPush'),
+      const DaemonRefusal('MovedSinceReview', <String, dynamic>{}),
+      const DaemonRefusal('VaultLocked', <String, dynamic>{}),
+      const Disconnected('gone'),
+      const Disconnected('late', reason: DisconnectionReason.timedOut),
+      const UnreadableAnswer('outcome is no text'),
+      const FeatureNotSupported('CanStart'),
+    ]) {
+      expect(read(came), isA<TrialHeld>().having((held) => held.words, 'words', isNotEmpty), reason: '$came');
+    }
+    expect((read(said('AN_OUTCOME_OF_LATER', detail: 'the moon is full')) as TrialHeld).words, contains('moon'));
+    expect((read(place('NoSuchPush')) as TrialHeld).words, contains('nothing waits as migrate'));
+  });
+
+  // The harm: a refusal that does not say what is wrong, beginning with a provider nobody named.
+  test('a provider the machine does not name is said by what the machine says of it', () {
+    const detail = "project.yml names a model for 'acme', which this machine does not know";
+    expect(said('UNKNOWN_PROVIDER', detail: detail).whatToDo, detail);
+    expect(said('UNKNOWN_PROVIDER', provider: 'acme', detail: detail).whatToDo, startsWith('acme is not a provider'));
+  });
+
+  // The harm: the yes is for another commit than the one the start pins.
+  test('the machine is asked about the push the start names, at its full commit alone', () {
+    final asked = trialPlace(push, reviewed).toWire().gatePush!;
+    expect(trialStart('checkout', push, reviewed), contains('push:${asked.name}@${asked.commit}'));
+    expect(asked.repository, isNull, reason: 'the start names none there');
+    expect(() => trialPlace(push, '9a3c1f2'), throwsArgumentError);
+  });
+
   String answer(String commit, Object noAgent, {String mode = 'SHELL'}) =>
       '{"task": "checkout-2", "commit": "$commit", "mode": "$mode", "noAgent": $noAgent}';
 

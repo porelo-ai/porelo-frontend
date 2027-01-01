@@ -714,7 +714,7 @@ void main() {
       await startingSaysNothingAnsweredFromTheUpstream(tester);
       await iStartWorkInThisProject(tester);
       await iChooseTheAgent(tester, 'An Agent');
-      await itSays(tester, 'within ten seconds');
+      await itSays(tester, 'Nothing answered from the repository');
       await fixingItInATerminalIsNotOffered(tester);
       await iAskAgainFromTheStart(tester);
       await whetherWorkCanStartIsAskedAgain(tester);

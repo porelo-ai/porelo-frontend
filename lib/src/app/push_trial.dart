@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:porelo_host/porelo_host.dart' show quoteForAShell;
 
 import '../client/models.dart';
+import '../wire/daemon_exception.dart' show DaemonRefusal, Disconnected;
+import 'start_refusals.dart' show refusalShown, startRefusalWords;
 
 /// The source levels Porelo names; any other word, and none, is shown as unknown.
 const trialSourceLevels = <String>{'E0', 'E1', 'I1', 'A'};
@@ -53,6 +55,13 @@ List<String> trialStart(String project, PendingPush push, String commit, {String
     '--detach',
     '--json',
   ];
+}
+
+/// The place the machine is asked about before [trialStart]: [push] pinned to [commit], as the start's own option names
+/// it, so without a repository.
+RunPlace trialPlace(PendingPush push, String commit) {
+  if (!isFullCommit(commit)) throw ArgumentError.value(commit, 'commit', 'not a full commit id');
+  return RunPlace(gatePush: (repository: null, name: push.name), gatePushCommit: commit);
 }
 
 /// The attach to a trial task, which gives its shell: it has no agent, and no option is needed for that.
@@ -147,6 +156,72 @@ Task? trialTaskIn(
       place?.gatePushCommit == commit &&
       (task == null || each.name == task || each.task == task);
 }).firstOrNull;
+
+/// Asks the machine whether a trial would start, until [abandoned] completes.
+typedef AskWhetherATrialCanStart = Future<Readiness> Function(Future<void> abandoned);
+
+/// What the person answered to a trial: the command to keep, and whether the push moved since its review, so that
+/// nothing starts.
+typedef TrialAsked = ({List<String> command, bool moved});
+
+/// What the machine said to whether a trial's start would work.
+sealed class TrialCheck {
+  const TrialCheck();
+}
+
+/// The start would work.
+class TrialCanStart extends TrialCheck {
+  /// Constructor.
+  const TrialCanStart();
+}
+
+/// The push moved since its review was read.
+class TrialCheckMoved extends TrialCheck {
+  /// Constructor.
+  const TrialCheckMoved();
+}
+
+/// Nothing is to be started, for what [words] say.
+class TrialHeld extends TrialCheck {
+  /// Constructor taking why, in words, and the cause where there is one beside them.
+  const TrialHeld(this.words, {this.cause = ''});
+
+  /// What stands in the way, in words.
+  final String words;
+
+  /// What kept the machine from answering; empty where it answered or nothing said it.
+  final String cause;
+}
+
+/// Reads what came of asking [machine] whether a trial can start: its [Readiness], or the error in its place. Only an
+/// answer that work can start is a yes; no answer, and one that cannot be read, holds the start as a refusal does.
+TrialCheck readTrialCheck(Object came, {required String machine}) => switch (came) {
+  Readiness(ready: true) => const TrialCanStart(),
+  // This dialog has no button for it, so it names the place that has one.
+  Readiness(outcome: StartOutcome(name: 'SETTINGS_NOT_ALLOWED')) => TrialHeld(
+    _nothingStarted(
+      'The repository\'s porelo.yml sets what this machine has not allowed yet. Read and allow it in Start work.',
+    ),
+  ),
+  final Readiness answer => TrialHeld(_nothingStarted(answer.whatToDo)),
+  DaemonRefusal(name: 'PlaceUnreadable', parameters: {'reason': 'MovedSinceReview'}) => const TrialCheckMoved(),
+  // Not the words of a refused start, which speak of a review and a pull request.
+  DaemonRefusal(name: 'PlaceUnreadable', parameters: {'detail': final String detail}) when detail.trim().isNotEmpty =>
+    TrialHeld(_nothingStarted(detail)),
+  final DaemonRefusal refusal => TrialHeld(refusalShown(startRefusalWords(refusal, machine: machine))),
+  Disconnected(:final reasonWords) => TrialHeld(_notSaid, cause: _sentence(reasonWords)),
+  _ => TrialHeld(_notSaid, cause: _sentence('$came')),
+};
+
+const _notSaid = 'The machine did not say whether work can start. Ask it again.';
+
+String _nothingStarted(String why) => 'Nothing was started. ${refusalShown(why)}';
+
+String _sentence(String words) {
+  final said = refusalShown(words);
+  if (said.isEmpty) return '';
+  return '${said[0].toUpperCase()}${said.substring(1)}${said.endsWith('.') ? '' : '.'}';
+}
 
 /// What came of a trial's start.
 sealed class TrialStart {

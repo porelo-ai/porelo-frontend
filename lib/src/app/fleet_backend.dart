@@ -312,6 +312,15 @@ abstract interface class StartsWork {
     Future<void>? abandoned,
   });
 
+  /// Whether a trial can start in [project] (and [repository]) at [place], without an agent, asked before anything is
+  /// created. It takes only what that start names, so the answer is about that start.
+  Future<Readiness> canStartTrial({
+    required String project,
+    String? repository,
+    required RunPlace place,
+    Future<void>? abandoned,
+  });
+
   /// What a start of several repositories is chosen from.
   SourcesApi get sources;
 
@@ -1635,6 +1644,14 @@ class PoreloBackend
   );
 
   @override
+  Future<Readiness> canStartTrial({
+    required String project,
+    String? repository,
+    required RunPlace place,
+    Future<void>? abandoned,
+  }) => _opened().canStart(project: project, repository: repository, place: place, noAgent: true, abandoned: abandoned);
+
+  @override
   SourcesApi get sources => _opened().sources;
 
   @override
@@ -2221,7 +2238,7 @@ class UpstreamUnreadable implements Exception {
   String get why => switch (cause) {
     'KEY_REFUSED' => 'The repository’s server refused what this machine offered for it.',
     'NOT_FOUND' => 'The server has no such repository, or none this credential may read.',
-    'UNREACHABLE' => 'Nothing answered from the repository’s server within ten seconds.',
+    'UNREACHABLE' => 'Nothing answered from the repository’s server.',
     'UNKNOWN_HOST_KEY' =>
       'The repository’s server offers another key than the one this machine remembers. That is what '
           'somebody in between looks like: find out why before going on.',

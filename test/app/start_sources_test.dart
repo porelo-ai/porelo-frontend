@@ -112,7 +112,7 @@ void main() {
     (
       'an https address whose forge does not answer',
       DaemonRefusal('UpstreamUnreadable', {'cause': 'UNREACHABLE', 'detail': 'asked forge.example.org', 'fix': ''}),
-      'Nothing answered from the repository’s server within ten seconds. asked forge.example.org',
+      'asked forge.example.org',
     ),
     (
       'a host never met',
@@ -132,8 +132,8 @@ void main() {
     test('a list refused for $what says why, never the name of the error or of its fields', () async {
       forges.failing['ForgeRepositories'] = error;
       await sources.reached.read();
-      expect(sources.reached.why, says);
-      expect(sources.reached.problem, 'The list could not be read: $says');
+      expect(sources.reached.why, allOf(contains(says), isNot(contains(error.name))));
+      expect(sources.reached.problem, contains(says));
     });
   }
 

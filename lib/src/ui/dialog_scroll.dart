@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'tokens.dart';
@@ -50,4 +52,30 @@ class _DialogScrollState extends State<DialogScroll> {
       ),
     ),
   );
+}
+
+/// [child], scrolled to when it appears, so that it is read whole.
+class ScrolledTo extends StatefulWidget {
+  /// Constructor taking what is scrolled to.
+  const ScrolledTo({required this.child, super.key});
+
+  /// What is scrolled to.
+  final Widget child;
+
+  @override
+  State<ScrolledTo> createState() => _ScrolledToState();
+}
+
+class _ScrolledToState extends State<ScrolledTo> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(Scrollable.ensureVisible(context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

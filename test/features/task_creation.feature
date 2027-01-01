@@ -512,7 +512,7 @@ Feature: Starting work with an agent, a mode and a credential
         Given starting says nothing answered from the upstream
         When I start work in this project
         And I choose the agent {'An Agent'}
-        Then it says {'within ten seconds'}
+        Then it says {'Nothing answered from the repository'}
         And fixing it in a terminal is not offered
         When I ask again from the start
         Then whether work can start is asked again

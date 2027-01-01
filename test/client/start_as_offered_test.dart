@@ -212,6 +212,26 @@ void main() {
     }
   });
 
+  // Harm: the machine's yes is for another start than the one that is made.
+  test('a trial is asked about with what its start names, and nothing else', () async {
+    const commit = '9a3c1f2e4b5d6a7c8e9f0a1b2c3d4e5f6a7b8c9d';
+    final every = await on(null);
+    const place = RunPlace(gatePush: (repository: null, name: 'migrate'), gatePushCommit: commit);
+    await every.canStartTrial(project: 'checkout', repository: 'one', place: place);
+    await every.canStartTrial(project: 'checkout', place: place);
+    final whole = <String, dynamic>{
+      'project': 'checkout',
+      'noAgent': true,
+      'place': <String, dynamic>{
+        'gatePush': <String, dynamic>{'name': 'migrate', 'commit': commit},
+      },
+    };
+    expect(asked, [
+      {...whole, 'repository': 'one'},
+      whole,
+    ]);
+  });
+
   // Harm: the machine is asked for what it said it does not have.
   test('a call of a function that is not offered is answered here, and never reaches the machine', () async {
     final core = await on({});

@@ -1596,6 +1596,13 @@ class MockMachine {
   /// rather than the one that ought to apply.
   CanStartAnswer _canStart(CanStartRequest asked) {
     final agent = asked.agent ?? '';
+    // Without an agent neither one nor what it signs in with is asked for.
+    if (asked.noAgent == true) {
+      if (situation == 'upstream-unreadable') {
+        return _readiness('UPSTREAM_KEY_REFUSED', detail: '$_refusedKey Run: $_keyFix');
+      }
+      return _readiness('READY', ready: true, detail: 'no agent runs');
+    }
     if (situation == 'no-agent') {
       return _readiness('NO_AGENT', detail: 'nothing is installed here to run work with');
     }

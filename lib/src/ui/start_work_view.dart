@@ -17,6 +17,7 @@ import '../app/start_work.dart';
 import '../app/target_words.dart';
 import 'chat_field.dart';
 import 'command_to_copy.dart';
+import 'dialog_scroll.dart' show ScrolledTo;
 import 'field_column.dart';
 import 'checkout_subtrees_view.dart';
 import 'choice_field.dart';
@@ -655,13 +656,13 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
   Widget? _underTheReviewsClass() {
     final starting = widget.starting;
     if (starting.reviewRefused case final refused?) {
-      return _ScrolledTo(
+      return ScrolledTo(
         key: ValueKey<String>('start-refused $refused'),
         child: _RefusedOnStarting(starting: starting, words: refused),
       );
     }
     return starting.reviewCannotBeOnline
-        ? _ScrolledTo(
+        ? ScrolledTo(
             key: ValueKey<StartOutcome>(starting.readiness!.outcome),
             child: _NotReady(starting: starting, sources: _sources),
           )
@@ -1400,30 +1401,6 @@ class _RefusedOnStarting extends StatelessWidget {
       ],
     ),
   );
-}
-
-/// [child], scrolled to when it appears, so that it is read whole.
-class _ScrolledTo extends StatefulWidget {
-  const _ScrolledTo({required this.child, super.key});
-
-  final Widget child;
-
-  @override
-  State<_ScrolledTo> createState() => _ScrolledToState();
-}
-
-class _ScrolledToState extends State<_ScrolledTo> {
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      unawaited(Scrollable.ensureVisible(context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd));
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.child;
 }
 
 /// What stands in the way of starting, and what to do about it.

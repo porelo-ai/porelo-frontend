@@ -456,6 +456,8 @@ class PoreloClient {
     List<ChosenSource>? sources,
     NewCheckout? checkout,
     String? reviewOf,
+    RunPlace? place,
+    bool? noAgent,
     Future<void>? abandoned,
   }) => _tasks.canStart(
     noGate: noGate,
@@ -472,6 +474,8 @@ class PoreloClient {
     credentials: credentials,
     allRepositories: allRepositories,
     reviewOf: reviewOf,
+    place: place,
+    noAgent: noAgent,
     abandoned: abandoned,
   );
 

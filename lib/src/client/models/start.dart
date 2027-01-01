@@ -639,7 +639,7 @@ class StartOutcome {
   /// The upstream's host answered and has no such repository, or none the credential may read.
   static const upstreamNotFound = StartOutcome('UPSTREAM_NOT_FOUND');
 
-  /// Nothing answered from the upstream's host within ten seconds.
+  /// Nothing answered from the upstream's host.
   static const upstreamUnreachable = StartOutcome('UPSTREAM_UNREACHABLE');
 
   /// The upstream could not be read for another cause; `detail` carries git's own last line.
@@ -1025,10 +1025,11 @@ class Readiness {
           'this machine remembers. That is what somebody in between looks like: find out why before going on.',
     'UPSTREAM_KEY_REFUSED' => 'The repository’s server refused what this machine offered for it.',
     'UPSTREAM_NOT_FOUND' => 'The server has no such repository, or none this credential may read.',
-    'UPSTREAM_UNREACHABLE' => 'Nothing answered from the repository’s server within ten seconds.',
+    'UPSTREAM_UNREACHABLE' => 'Nothing answered from the repository’s server.',
     'UPSTREAM_UNREADABLE' => 'The repository could not be read.',
     'SEVERAL_AGENTS' => 'More than one agent is installed. Choose which to run.',
-    'UNKNOWN_PROVIDER' => '$provider is not a provider this machine knows.',
+    // Without one named, as for a start without an agent, the machine's own words below say which it is.
+    'UNKNOWN_PROVIDER' when provider.isNotEmpty => '$provider is not a provider this machine knows.',
     'WRONG_DIALECT' => '$provider does not speak what $agent expects.',
     'NO_PROJECT_FILE' => 'No project file is recorded, and starting takes one.',
     'BAD_TASK_NAME' => detail.isEmpty ? 'This is not a name a task can have.' : detail,

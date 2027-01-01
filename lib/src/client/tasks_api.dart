@@ -601,6 +601,7 @@ class TasksApi {
   /// and naming the other would report a key missing from a vault that has it.
   ///
   /// [reviewOf] is the pull request an online review would be of, asked as for a new one: with the rights of its class.
+  /// [place] is where the run would work, and [noAgent] asks about a start without an agent.
   Future<Readiness> canStart({
     String? project,
     String? agent,
@@ -616,9 +617,12 @@ class TasksApi {
     List<ChosenSource>? sources,
     NewCheckout? checkout,
     String? reviewOf,
+    RunPlace? place,
+    bool? noAgent,
     Future<void>? abandoned,
   }) async {
     _onlyWholeSources(sources, checkout, repository);
+    if (reviewOf != null && place != null) throw ArgumentError('A review is asked about at its pull request alone.');
     final request = _asOffered(
       contract.CanStartRequest.functions,
       contract.CanStartRequest(
@@ -635,7 +639,8 @@ class TasksApi {
         credentials: credentials == null || credentials.isEmpty ? null : credentials,
         sources: sources?.map((each) => each.toWire()).toList(),
         checkout: checkout?.toWire(),
-        place: reviewOf == null ? null : contract.Place(pullRequest: reviewOf),
+        noAgent: noAgent,
+        place: reviewOf == null ? place?.toWire() : contract.Place(pullRequest: reviewOf),
         rights: reviewOf == null ? null : const <String>[contract.Right.reply, contract.Right.openThreads],
       ).toJson(),
       contract.CanStartRequest.fromJson,

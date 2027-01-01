@@ -9,13 +9,14 @@ import 'machines.dart';
 import 'push_trial.dart';
 import 'settings.dart';
 
-/// Asks the person for the command a trial of [push] at [commit] on [machine] runs, offering [command]; null where
-/// the person put it away.
-typedef AskTrialCommand = Future<List<String>?> Function({
+/// Asks the person for the command a trial of [push] at [commit] on [machine] runs, offering [command], and by [ask]
+/// the machine whether it can start; null where the person put it away.
+typedef AskTrialCommand = Future<TrialAsked?> Function({
   required PendingPush push,
   required String commit,
   required String machine,
   required List<String>? command,
+  required AskWhetherATrialCanStart ask,
 });
 
 /// What a terminal says while its program works without asking anything.
@@ -85,8 +86,9 @@ class PushTrials {
   /// Whether the window is still open at all.
   final bool Function() open;
 
-  /// Starts a trial of the push looked at on [owner], its own machine: asked first, pinned to the commit the review
-  /// read, in a terminal so its start is seen; then its shell, with the person's command typed and not run.
+  /// Starts a trial of the push looked at on [owner], its own machine: the person and the machine are asked first. It is
+  /// pinned to the commit the review read, in a terminal so its start is seen; then its shell, with the person's
+  /// command typed and not run.
   Future<void> tryThePush(Machine owner) async {
     final fleet = machines.watching(owner);
     if (fleet == null) return notWatchedYet(owner);
@@ -96,21 +98,28 @@ class PushTrials {
     if (push == null || project == null || commit == null || !isFullCommit(commit)) return;
     // One at a time per push: a second start would take the first one's place unseen.
     if (gate.trialOf(owner.name, project, push.id) != null) return;
-    final command = await askCommand(
+    final repository = push.repository.isEmpty ? null : push.repository;
+    final asked = await askCommand(
       push: push,
       commit: commit,
       machine: owner.name,
       command: settings.trialCommand(owner.name, project),
+      ask: (abandoned) => fleet.backend.canStartTrial(
+        project: project,
+        repository: repository,
+        place: trialPlace(push, commit),
+        abandoned: abandoned,
+      ),
     );
-    if (command == null || !stillShows(owner)) return;
+    if (asked == null || !stillShows(owner)) return;
     try {
-      await settings.setTrialCommand(owner.name, project, command);
+      await settings.setTrialCommand(owner.name, project, asked.command);
     } on ArgumentError {
       fleet.say('The command could not be kept, so no trial was made.');
       return;
     }
     if (!stillShows(owner)) return;
-    final repository = push.repository.isEmpty ? null : push.repository;
+    if (asked.moved) return _readAgainAsMoved(owner, fleet, push);
     final start = onTheMachine(owner, trialStart(project, push, commit, repository: repository), terminal: true);
     if (start == null || !open()) {
       fleet.say('${owner.name} is not a machine a terminal is opened on from here.');
@@ -144,9 +153,7 @@ class PushTrials {
     );
     switch (readTrialStart(code: code, said: said, reviewed: commit)) {
       case TrialMoved():
-        fleet.say('${push.subject} moved since you reviewed it, so no trial was made. Its review is read again.');
-        // Only the review of that very push is read again: another may be looked at by now.
-        if (stillShows(owner) && gate.looking?.id == push.id) await gate.movedSinceItsReview(fleet.backend);
+        await _readAgainAsMoved(owner, fleet, push);
       case TrialFailed(:final words):
         fleet.say(words);
         // A start that failed after making its container leaves a task only stopping ends.
@@ -169,6 +176,13 @@ class PushTrials {
         gate.keepTrial(standing);
         if (stillShows(owner) && gate.looking?.id == push.id) await openTheTrial(owner);
     }
+  }
+
+  /// Says that [push] moved since its review, so that no trial was made, and reads its review again.
+  Future<void> _readAgainAsMoved(Machine owner, FleetModel fleet, PendingPush push) async {
+    fleet.say('${push.subject} moved since you reviewed it, so no trial was made. Its review is read again.');
+    // Only the review of that very push is read again: another may be looked at by now.
+    if (stillShows(owner) && gate.looking?.id == push.id) await gate.movedSinceItsReview(fleet.backend);
   }
 
   /// The trial's task on [fleet]'s machine: the no-agent task of [project] on the push [push] at [commit], named

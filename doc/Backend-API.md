@@ -552,6 +552,11 @@ unchanged:
 - *Run its tests in a container of its own…* starts, on the push's own machine and in a terminal, `porelo task start
   --project=<project> [-r <repository>] --place push:<name>@<commit> --no-agent --detach --json`, `<commit>` the full commit the
   review named; only once a review names a full one, and not while a trial of that push stands.
+- Before it, on *Start it*, `CanStart` is asked once with `project`, `repository` as given to `-r`, `place.gatePush` with
+  `name` and the full `commit`, and `noAgent` true, and nothing else, since the start names nothing else. Only `ready`
+  true starts. Any other outcome, a refusal and no answer within the usual limit of a call are said in the dialog, which
+  stays and asks again on the next press; leaving it ends the call. `PlaceUnreadable` with the reason `MovedSinceReview`
+  closes it, and what follows is as for the start refused so; with another reason its `detail` is shown.
 - The terminal mixes standard error into standard output, so the answer `{task, commit, mode, noAgent}` is taken only
   at exit 0, as the one JSON object among its lines and the last of them, with `commit` the reviewed one, `mode`
   `SHELL` and `noAgent` true; any other answer offers only to stop and remove the task it names.

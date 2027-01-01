@@ -537,6 +537,14 @@ class _Wedged implements FleetBackend {
       const Readiness(ready: true, outcome: StartOutcome.ready, agent: '', provider: '', credential: '', detail: '');
 
   @override
+  Future<Readiness> canStartTrial({
+    required String project,
+    String? repository,
+    required RunPlace place,
+    Future<void>? abandoned,
+  }) async => throw const FeatureNotSupported('CanStart');
+
+  @override
   Future<List<AgentSignIn>> agentSignIns() async => throw const FeatureNotSupported('AgentSignIns');
 
   @override
@@ -1122,6 +1130,14 @@ class _Machine implements FleetBackend {
     Future<void>? abandoned,
   }) async =>
       const Readiness(ready: true, outcome: StartOutcome.ready, agent: '', provider: '', credential: '', detail: '');
+
+  @override
+  Future<Readiness> canStartTrial({
+    required String project,
+    String? repository,
+    required RunPlace place,
+    Future<void>? abandoned,
+  }) async => throw const FeatureNotSupported('CanStart');
 
   @override
   Future<List<AgentSignIn>> agentSignIns() async => throw const FeatureNotSupported('AgentSignIns');

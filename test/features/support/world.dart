@@ -2398,6 +2398,33 @@ class FakeBackend implements FleetBackend, MakesSignedMerges, ReadsHolds, ReadsS
     );
   }
 
+  /// Each question whether a trial can start, as it was asked.
+  final List<({String project, String? repository, RunPlace place})> askedTrials =
+      <({String project, String? repository, RunPlace place})>[];
+
+  @override
+  Future<Readiness> canStartTrial({
+    required String project,
+    String? repository,
+    required RunPlace place,
+    Future<void>? abandoned,
+  }) async {
+    askedTrials.add((project: project, repository: repository, place: place));
+    unawaited(abandoned?.then((_) => checksEnded++));
+    await heldReadiness?.future;
+    if (readinessFails case final failure?) throw failure;
+    mustBeAProject(project);
+    return nextReadiness ??
+        const Readiness(
+          ready: true,
+          outcome: StartOutcome.ready,
+          agent: '',
+          provider: '',
+          credential: '',
+          detail: 'no agent runs',
+        );
+  }
+
   /// The subtrees `CanStart` leaves without a check, as a machine that misreads the question.
   final Set<String> subtreesNotChecked = <String>{};
 
