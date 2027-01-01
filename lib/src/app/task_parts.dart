@@ -1,6 +1,6 @@
+import 'package:porelo_block/porelo_block.dart' show taskProtectionSentences;
 import 'package:porelo_frontend/client.dart';
 
-import 'protections.dart' show taskProtectionSentences;
 import 'shown_text.dart' show lineShownWithin;
 import 'start_refusals.dart' show rightLabel, shownName;
 

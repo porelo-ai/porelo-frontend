@@ -1,4 +1,4 @@
-import '../shown_text.dart';
+import 'package:porelo_block/shown_text.dart';
 
 /// What a task is called that carries no name a person can read.
 const taskWithoutAName = 'Task without a name';

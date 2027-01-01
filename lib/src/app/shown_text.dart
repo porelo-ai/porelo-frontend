@@ -1,6 +1,6 @@
-import '../client/shown_text.dart';
+import 'package:porelo_block/shown_text.dart';
 
-export '../client/shown_text.dart';
+export 'package:porelo_block/shown_text.dart';
 
 /// The most characters of the machine's sentence on a push's end shown, counted as shown: after every unsafe
 /// character is written out, so a sentence of escapes is bounded as one of letters.

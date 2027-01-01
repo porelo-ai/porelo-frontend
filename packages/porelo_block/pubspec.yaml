@@ -6,7 +6,7 @@ version: 0.7.0-SNAPSHOT
 environment:
     sdk: ^3.13.0
 
-# Interfaces and plain types only: no plugin, nothing of a block's own subject.
+# Interfaces, plain types and shared words only: no plugin, nothing of a block's own subject.
 dependencies:
     flutter:
         sdk: flutter

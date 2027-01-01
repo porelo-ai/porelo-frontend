@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:porelo_block/porelo_block.dart' show protectionSentences, taskProtectionSentences;
 import 'package:porelo_contracts_daemon/task_control.dart' show Protection;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/protections.dart';

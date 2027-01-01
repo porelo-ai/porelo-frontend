@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:porelo_block/porelo_block.dart' show protectionSentences;
 import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
-import 'package:porelo_frontend/src/app/protections.dart';
 import 'package:porelo_frontend/src/app/shell_model.dart';
 
 import '../features/step/i_agree_to_stop_everything.dart';

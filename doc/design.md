@@ -1017,7 +1017,7 @@ nothing. A task that did not come back, or waits to be opened, and does not run 
 A building block is a part of the interface compiled into the window that the window knows by no function: it brings
 rows, pages, finder commands, panels in *Needs you*, elements on a task, lines in *About*, log files and the question
 before it is left, and asks the window only through base functions. `packages/porelo_block` holds both sides'
-interfaces, plain types and stand-ins;
+interfaces, plain types, shared words and stand-ins;
 `lib/src/blocks.dart` is the one place that names a block.
 
 - **The trace of an action** (`packages/porelo_block/lib/trace.dart`) is found by the running code in its zone, by the
