@@ -1,9 +1,28 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/outcome_words.dart';
+
+/// The words the pinned contract names in its text of `StartAnswer.reason`, each written there as `"word" (exit code`.
+Set<String> _contractWords() {
+  final config = File('.dart_tool/package_config.json').absolute;
+  final packages = (jsonDecode(config.readAsStringSync()) as Map<String, Object?>)['packages']! as List<Object?>;
+  final contract = packages.cast<Map<String, Object?>>().singleWhere((it) => it['name'] == 'porelo_contracts_daemon');
+  final root = config.uri.resolve('${contract['rootUri']}/');
+  final source = File.fromUri(root.resolve('lib/task_control.dart')).readAsStringSync();
+  final answer = source.substring(source.indexOf('final class StartAnswer {'));
+  final before = answer.substring(0, answer.indexOf('  final String? reason;')).trimRight().split('\n');
+  final text = before.reversed
+      .takeWhile((line) => line.startsWith('  ///'))
+      .toList()
+      .reversed
+      .map((line) => line.substring(5).trim())
+      .join(' ');
+  return {for (final found in RegExp(r'"([a-z_]+)" \(\d').allMatches(text)) found.group(1)!};
+}
 
 /// The cause a start that ended without its task names, in the outcome the person reads.
 void main() {
@@ -62,18 +81,15 @@ void main() {
   });
 
   // Harm: a word added to the contract and not yet mapped is missed without a sign.
-  test('every word of the contract has a sentence, and the default is for what is not in it', () {
-    final words = File('test/fixtures/start_reason_words.txt')
-        .readAsLinesSync()
-        .where((line) => line.trim().isNotEmpty)
-        .map((line) => line.split(' ').first)
-        .toList();
-    expect(words, hasLength(greaterThan(40)));
+  test('every word of the contract has a sentence, and no sentence is for a word it lacks', () {
+    final words = _contractWords();
+    // A changed form of that text would leave few words or none, and the comparison would pass by examining nothing.
+    expect(words.length, greaterThanOrEqualTo(70), reason: 'the contract no longer names its words as read here');
+    expect(words.difference(startReasonSentences.keys.toSet()), isEmpty, reason: 'words without a sentence');
+    expect(startReasonSentences.keys.toSet().difference(words), isEmpty, reason: 'sentences for no word');
     for (final word in words) {
-      expect(startReasonSentences, contains(word), reason: '$word has no sentence');
       expect(startReasonWords(word), startReasonSentences[word]);
     }
-    expect(startReasonSentences.keys.toSet().difference(words.toSet()), isEmpty, reason: 'a sentence names no word');
   });
 
   test('a failed start of the stream path says the cause too', () {
