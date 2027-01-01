@@ -27,6 +27,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- The page of an estimation on the *Planning* board says for each issue what makes its size and minutes uncertain, and no longer repeats the plan and the acceptance of the analysis.
 - An analysis on the *Planning* board names no size and no minutes any more, neither for an issue nor for one it proposes; the estimation gives both once the analysis is accepted.
 - On the *Planning* board, *Accept* on a story without issues starts a pre-analysis: the start of an assistant opens, filled in with the request to analyze that story, and the story stands in *In Pre-Analysis* until you agree to its first issues. *Open the terminal* on its card leads back to its assistant, and the card says why one cannot start yet.
 - The starts of the *Planning* board, *Start Assistant* among them, propose an end of at least 8 hours. Where a rework goes on in a task whose certificate has ended, the press that sends it also has the window certify that task anew until the end you chose; where that fails, the board says why and sends nothing.
