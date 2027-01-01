@@ -2,20 +2,18 @@ import 'package:flutter_test/flutter_test.dart';
 
 import '../support/e2e.dart';
 import '../support/idea_walk.dart';
+import '../support/reworks.dart';
 import 'i_forward_the_work_of_each_builder_upstream_at_the_gate.dart';
 
 /// Usage: the window runs the rework and it ends
 Future<void> theWindowRunsTheReworkAndItEnds(WidgetTester tester) =>
     walked(tester, '12 [needs-you-offer] the second stands in Reworking and the window runs its rework', () async {
       // Chosen, the planner sets Reworking and offers the rework with the blocking findings; the window starts it by
-      // itself, as it starts the readers.
+      // itself, as it starts the readers, in its builder's task or a new one. Bound to its offer, it is in the
+      // planner's run: nothing is judged before, as the planner sets Reworking only on the window's word.
       Walk.tasksBefore = {...Walk.tasksBefore, ...Walk.readers};
       final second = theSecondIssue();
-      final rework = theContainerOf(await theNewTask(tester, 'the rework task', within: Walk.taskDeadline));
-      if (await theIssueOf(rework) != second.id) fail('asked $rework for the rework of ${second.id}; it works another');
-      // The window posts STARTED a while after porelo lists the task, and the planner sets Reworking only on that
-      // word: nothing is judged before the rework is bound to its offer.
-      await untilEveryTaskBound(tester, [rework], 'the rework');
+      final rework = await theReworksContainer(tester, second.repository);
       final standing = <String>[
         for (final state in ['Reworking', 'Reading', 'Review'])
           if (await probeHolds(['issue-state', second.id, state])) state,
@@ -26,8 +24,7 @@ Future<void> theWindowRunsTheReworkAndItEnds(WidgetTester tester) =>
           '   ${second.id} was set to Reworking; its rework ended before this read, it stands in ${standing.first}',
         );
       }
-      noteStep('   the rework runs in $rework');
-      await untilItEnds(tester, rework, within: Walk.taskDeadline, issue: second.id);
+      await untilTheReworkEnds(tester, second.id, second.repository);
       // The proof of the rework is the planner's own answer: the task bound to the rework offer of the second issue
       // ended, and the issue moved on from Reworking by that end.
       await pumpUntil(
@@ -45,11 +42,14 @@ Future<void> theWindowRunsTheReworkAndItEnds(WidgetTester tester) =>
       }
       noteStep('   its rework ended and ${second.id} moved on from Reworking to ${after.first}');
       // A guarded project's gate holds the rework's push as it held the builders': the person forwards it, and only
-      // then can its reader see it.
-      await forwardTheWorkOf(tester, rework);
+      // then can its reader see it. Taken up again, the step may find it forwarded.
+      if (await theReworkWasForwarded(rework, second.repository)) {
+        noteStep('   the push of the rework was forwarded already');
+      } else {
+        await forwardTheWorkOf(tester, rework);
+      }
       // Reworked, the issue is read again: the window starts that reader by itself. Noted, so the driver's clean-up
       // takes it and what it pushed away with the rest.
-      Walk.tasksBefore = {...Walk.tasksBefore, rework};
       final reader = theContainerOf(
         await theNewTask(tester, 'the reader of the rework', within: const Duration(minutes: 10)),
       );

@@ -66,10 +66,10 @@
 # Everything that names the story's repositories (the project placed, the vault, the declaration, the planner's state)
 # is made by the run after the revert. A `resume` never reverts: it goes on with the kept VM as it is.
 #
-# walking_an_idea needs a planner that knows the pre-analysis of a story, and its porelo project's copy lets the board's
-# assistant write with the planner's tools. `run --from 4` walks it from its accepted story on, with a planner that
-# knows no pre-analysis too: the seed's state of it is left out, and the script makes the story with its accepted issues
-# through the planner's API before the window opens.
+# Every walk of a story needs a planner that knows the pre-analysis of a story, and its porelo project's copy lets the
+# board's assistant write with the planner's tools. `run --from 4` walks walking_an_idea from its accepted story on, with
+# a planner that knows no pre-analysis too: the seed's state of it is left out, and the script makes the story with its
+# accepted issues through the planner's API before the window opens.
 #
 # --mail drop, the default, applies the porelo project without its mail section; keep applies it as it is, which only a
 # VM whose porelo applies a project's mail section takes: until the VM's porelo does, a walk goes without mail.
@@ -174,11 +174,11 @@ case "$mail" in keep | drop) ;; *) usage ;; esac
 case "$test" in walking_an_idea | a_tasks_results_land | the_planner_moves_work_on | forwarding_to_a_branch) ;; *) usage ;; esac
 [ -n "$vm" ] && [ -n "$vm_key" ] || usage
 case "$budget" in '' | *[!0-9]*) echo "walk: --budget-minutes is a whole number of minutes" >&2 && exit 64 ;; esac
-# Every task of the walk runs this agent and model: the discussion, the builder and the reader.
+# Every task of the walk runs this agent and model: the assistant, the builder and the reader.
 agent=${WALK_AGENT:-pi}
 task_model=${WALK_TASK_MODEL:-z-ai/glm-5.3-flash}
 task_minutes=${PORELO_WALK_TASK_MINUTES:-30}
-# What ends the discussion's agent session, typed as the person would; the test's own default where unset.
+# What ends the assistant's agent session, typed as the person would; the test's own default where unset.
 agent_quit=${WALK_AGENT_QUIT:-}
 case "$task_minutes" in '' | *[!0-9]*) echo "walk: PORELO_WALK_TASK_MINUTES is a whole number" >&2 && exit 64 ;; esac
 # Every value goes into a command line on the VM or a URL, so each is held to what it can be (shaped, above).
@@ -1301,7 +1301,7 @@ make_repository() {
     if [ "$template" = "$porelo_template" ]; then
         # shellcheck disable=SC2015 # either failing stops the run
         on_vm "cd ~/$run/fill/'$repository' && python3 -I - '$story-' '${templates[*]}' ." <"$work/rename.py" >&2 &&
-            on_vm "cd ~/$run/fill/'$repository' && python3 -I - 'https://github.com/$org/$repository' $([ "$test" != walking_an_idea ] || echo assistant)" \
+            on_vm "cd ~/$run/fill/'$repository' && python3 -I - 'https://github.com/$org/$repository' $([ "$test" = forwarding_to_a_branch ] || echo assistant)" \
                 <"$work/central.py" >&2 &&
             on_vm "set -e; cd ~/$run/fill/'$repository'; git add -A; git diff --cached --quiet ||
                 git -c user.name='Porelo walk' -c user.email=walk@example.org commit -q -m 'Take the template $template for the walk $name'" \

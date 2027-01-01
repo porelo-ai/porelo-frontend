@@ -3,11 +3,3 @@
 @@ project:
 -  security_class: guarded
 +  security_class: online
-@@ providers.openrouter:
-     model: "z-ai/glm-5.3-flash"
-+limits:
-+  ideas: 1
-+mcp:
-+  methods: ["ProposeIdea"]
-+  agents:
-+    pi:

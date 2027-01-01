@@ -219,7 +219,7 @@ work)
         elif (.work.tasks | all(.ended != null)) then "ended"
         else "unclear" end' <<<"$reply")
     # A task is shown by its role's name and the parts it was started with, never by a role word of Porelo's.
-    jq -r '.work.tasks[]? | "  task \(.task) role=\(.role.name) end=\(.role.endKind) workspace=\(.role.workspace) rights=\(.role.rights | join(",")) services=\(.role.projectServices) readLanded=\(.readLanded | join(",")) place=\(.place // "-" | tostring) \(.repository) \(.state)->\(.done) \(.agent)/\(.model) atWork=\(.atWork) finished=\(if .ended then .ended.finished else "-" end) unpushed=\(if .ended then .ended.unpushed else "-" end)"' <<<"$reply"
+    jq -r '.work.tasks[]? | "  task \(.task) role=\(.role.name) end=\(.role.endKind) workspace=\(.role.workspace) rights=\(.role.rights | join(",")) services=\(.role.projectServices) readLanded=\(.readLanded | join(",")) place=\(.place // "-" | tostring) \(.repository) \(.state)->\(.done) \(.agent)/\(.model) atWork=\(.atWork) finished=\(if .ended then .ended.finished else "-" end) unpushed=\(if .ended then .ended.unpushed else "-" end) since=\(.since)"' <<<"$reply"
     [[ $got == "$want" ]] || fail "work $1" "$want" "$got"
     pass "$1's run is $want"
     ;;

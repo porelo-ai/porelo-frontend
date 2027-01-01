@@ -3,11 +3,15 @@ import 'package:material_ui/material_ui.dart';
 
 import 'e2e.dart';
 
-/// The entry of issue [issue] under what needs a person: a row of its own that names it.
-Finder theEntryOf(String issue) => find.ancestor(
-  of: find.textContaining(issue),
-  matching: find.byWidgetPredicate(
-    (widget) => widget.key is ValueKey && '${(widget.key! as ValueKey).value}'.startsWith('attention-row '),
+/// The entry of issue [issue] that waits under what needs a person: a row of its own that names it. One resolved lately
+/// stays below it for a while and is none.
+Finder theEntryOf(String issue) => find.descendant(
+  of: find.byKey(const Key('open-attention')),
+  matching: find.ancestor(
+    of: find.textContaining(issue),
+    matching: find.byWidgetPredicate(
+      (widget) => widget.key is ValueKey && '${(widget.key! as ValueKey).value}'.startsWith('attention-row '),
+    ),
   ),
 );
 

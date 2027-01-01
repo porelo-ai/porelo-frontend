@@ -67,23 +67,8 @@ abstract final class Walk {
     return said.isEmpty ? '/quit' : said;
   }
 
-  /// The story's title, told the discussion so the probe can find the story by it.
+  /// The story's title, told the assistant so the probe can find the story by it.
   static String get title => 'A hello file for $project';
-
-  /// The idea in the person's first words: everything the discussion's brief asks, so its agent need not ask.
-  static String get idea => switch (issueRepositories) {
-    [final one] =>
-      'Title: $title. A user gains a file hello.txt at the top of the repository $one that says hello. The test '
-          'that shows it works: hello.txt is in $one and says hello. Priority: Low. It concerns the repository $one '
-          'alone, with one issue of size S that an Agent works. I agree with this as written: write it down without '
-          'asking further.',
-    final several =>
-      'Title: $title. A user gains a file hello.txt at the top of each of the repositories ${_named(several)} that '
-          'says hello. The test that shows it works: hello.txt is in each of them and says hello. Priority: Low. It '
-          'concerns the repositories ${_named(several)}, with one issue of size S in each that an Agent works, each '
-          'issue changing only its own repository and waiting on no other. I agree with this as written: write it '
-          'down without asking further.',
-  };
 
   /// The state a new story stands in, the one it is pre-analyzed in and the one its first issues are made in, as the
   /// walk's own workflow names them.
@@ -125,7 +110,7 @@ abstract final class Walk {
   /// The containers of the project's tasks before the step that starts one.
   static Set<String> tasksBefore = {};
 
-  /// The container of the discussion, or of the assistant the person talked with last, once it was seen.
+  /// The container of the assistant the person talked with last, once it was seen.
   static String? discussion;
 
   /// The builders' and the readers' containers, one per issue, once each was seen.
@@ -227,15 +212,19 @@ Future<String> probe(List<String> check) async {
   };
 }
 
+/// The lines the probe prints for the planner's run of [story], one for each offer a task answers: a task that goes on
+/// with a second offer has a line for each.
+Future<List<String>> theRunsLines(String story) async => [
+  for (final line in '${(await _probe(['work', story, 'started'])).stdout}'.split('\n'))
+    if (line.trimLeft().startsWith('task ')) line.trim(),
+];
+
 /// The tasks the planner's run of [story] holds, each bound to the offer it answers: an offer the window has not
 /// reported started yet has none, and is no task of the run here.
-Future<Set<String>> theRunsTasks(String story) async {
-  final ran = await _probe(['work', story, 'started']);
-  return {
-    for (final line in '${ran.stdout}'.split('\n'))
-      if (RegExp(r'^\s*task (\S+) ').firstMatch(line) case final found?) found.group(1)!,
-  };
-}
+Future<Set<String>> theRunsTasks(String story) async => {
+  for (final line in await theRunsLines(story))
+    if (RegExp(r'^task (\S+) ').firstMatch(line) case final found?) found.group(1)!,
+};
 
 /// Whether every issue of [story] stands in one of [states] on the board, whatever its attention.
 Future<bool> everyIssueIn(String story, Set<String> states) async {
@@ -371,7 +360,12 @@ Future<String?> theLandedCommitOf(String container, String repository) async {
       if (entry case {'commit': final String commit} when builders(commit)) return commit;
     }
   }
-  final began = DateTime.parse(Walk.since);
+  return theLastArrivalOf(container, DateTime.parse(Walk.since), except: seeded);
+}
+
+/// The commit of the last accepted push that arrived at the gate of the task in [container] since [since], other than
+/// [except], from porelo's event log on this machine; null where it names none.
+Future<String?> theLastArrivalOf(String container, DateTime since, {String? except}) async {
   final state = Platform.environment['XDG_STATE_HOME'] ?? '${Platform.environment['HOME']}/.local/state';
   final events = File('$state/porelo/events.jsonl');
   if (!events.existsSync()) return null;
@@ -393,9 +387,9 @@ Future<String?> theLandedCommitOf(String container, String repository) async {
         }
         when (task == container || 'porelo-${project}_$task' == container) &&
             project == Walk.poreloProject &&
-            !(DateTime.tryParse(at)?.isBefore(began) ?? true)) {
+            !(DateTime.tryParse(at)?.isBefore(since) ?? true)) {
       final arrived = RegExp(r'^[0-9a-f]+\.\.([0-9a-f]{40,64}) arrived .*: accepted$').firstMatch(detail);
-      if (arrived != null && builders(arrived.group(1)!)) commit = arrived.group(1);
+      if (arrived != null && arrived.group(1) != except) commit = arrived.group(1);
     }
   }
   return commit;
@@ -504,15 +498,24 @@ Future<List<Map<String, dynamic>>> theNewTasks(
     what: 'porelo to list $what of ${Walk.poreloProject}, $count of them',
   );
   found = found.sublist(0, count);
-  // The driver's clean-up takes the forge's branches and pull requests of these tasks away.
-  final into = Platform.environment['PORELO_WALK_TASKS'] ?? '';
-  if (into.isNotEmpty) {
-    for (final each in found) {
-      File(into)
-          .writeAsStringSync('${theContainerOf(each)} ${each['task'] ?? ''}\n', mode: FileMode.append, flush: true);
-    }
-  }
+  noteForTheCleanUp(found);
   return found;
+}
+
+/// Names [tasks] in the file `PORELO_WALK_TASKS`, whose tasks' branches and pull requests the driver's clean-up takes
+/// off the forge: each container once, however often it is found.
+void noteForTheCleanUp(List<Map<String, dynamic>> tasks) {
+  final into = Platform.environment['PORELO_WALK_TASKS'] ?? '';
+  if (into.isEmpty) return;
+  final file = File(into);
+  final noted = {
+    if (file.existsSync())
+      for (final line in file.readAsLinesSync()) line.split(' ').first,
+  };
+  for (final each in tasks) {
+    if (!noted.add(theContainerOf(each))) continue;
+    file.writeAsStringSync('${theContainerOf(each)} ${each['task'] ?? ''}\n', mode: FileMode.append, flush: true);
+  }
 }
 
 /// The issue the task in [container] works, by the repository porelo lists it in; null where no issue is in it.
