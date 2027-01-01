@@ -286,6 +286,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- An analysis started on a board opened from the menu's *Board* row shows its page, where the window said that the planner is no longer available. *Analyze* on a story without issues, and dropping one on *Start analysis*, make its analysis at once and open it.
 - Choosing an agent, in the starts of the *Planning* board and in *Start work*, *Ask again* makes each agent say whether the vault holds its sign-in now, also below its name, where it kept saying *not signed in here* although the start was free. No empty colored bar stays below the choice.
 - A start that ended without its task says its cause in a sentence for every cause the machine names, where 21 of them showed the machine's bare word, such as `starts_held` or `sources_refused`.
 - A machine whose watch of its tasks failed is watched again by itself, after 2 seconds and then after a pause that doubles up to a minute, and at once with *Refresh*; before, its tasks changed only by *Refresh* until the window was started again. The status line says *not live, trying again* meanwhile; *not live* alone stays for a machine that cannot tell its tasks by itself.
