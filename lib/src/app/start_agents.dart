@@ -10,6 +10,7 @@ import 'fleet_backend.dart';
 import 'lost_contact.dart';
 import 'missing_credentials.dart' show MissingCredentialWords;
 import 'quiet_after_dispose.dart';
+import 'shown_address.dart' show saidShown;
 import 'start_refusals.dart' show SignInNeeded, startRefusalWords;
 import 'task_names.dart';
 
@@ -100,7 +101,7 @@ class AgentRow {
   String? get held {
     final answer = readiness;
     if (!toStart || answer == null || answer.ready) return null;
-    return answer.detail.isNotEmpty ? answer.detail : answer.outcome.name.toLowerCase().replaceAll('_', ' ');
+    return saidShown(answer.detail.isNotEmpty ? answer.detail : answer.outcome.name.toLowerCase().replaceAll('_', ' '));
   }
 
   /// One line on what happens to it, for the summary.
@@ -201,7 +202,7 @@ class StartAgents extends ChangeNotifier with QuietAfterDispose, ChatChoice {
       signInsProblem = switch (failed) {
         DaemonRefusal(:final parameters, :final name) =>
           'The machine could not say which agents are signed in: '
-              '${parameters['message'] ?? parameters['detail'] ?? name}',
+              '${saidShown('${parameters['message'] ?? parameters['detail'] ?? name}')}',
         _ => 'The machine could not say which agents are signed in: $failed',
       };
     }
@@ -641,8 +642,8 @@ class StartAgents extends ChangeNotifier with QuietAfterDispose, ChatChoice {
   static String _couldNotSay(DaemonRefusal refusal) {
     final said = refusal.parameters['message'] ?? refusal.parameters['detail'];
     return said is String && said.isNotEmpty
-        ? 'The machine could not say whether work can start: $said'
-        : 'The machine could not say whether work can start (${refusal.name}).';
+        ? 'The machine could not say whether work can start: ${saidShown(said)}'
+        : 'The machine could not say whether work can start (${saidShown(refusal.name)}).';
   }
 
   static String _words(Exception refused, String? lastLine, {required String machine, required List<Agent> agents}) {

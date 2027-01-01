@@ -10,6 +10,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Security
 
 - The line after an approval, a refusal or a drop writes out control and direction characters in the push's subject and name, the branch, the pull request's address and the machine's words, and cuts each where it is too long.
+- The machine's words on a refused start write out control and direction characters, also where it refuses a name, a host's key or a repository's settings. They keep their lines and are not cut short, so a command among them is whole.
 - The lines a person copies to set Porelo up in a WSL distribution compare the package repository's key with the fingerprint the window carries, and stop on another one, naming the fingerprint that came, as the lines for a Lima VM and the window's own run do.
 - A refused forward's address, and any address inside a machine's words on a push or a build, is shown without its user information, query and fragment, and one that cannot be read is not shown. A build's reader, verdicts, jobs and logs are written out on one line, so a job's name with a line break no longer forges a line.
 - A recorded session's earlier output writes out the characters drawn as nothing, as the rest of the window does, where it left some unseen and deleted others without a sign.

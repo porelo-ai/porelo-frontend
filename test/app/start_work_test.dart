@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
+import 'package:porelo_frontend/src/app/start_agents.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
 
 import '../features/support/world.dart';
@@ -75,6 +76,55 @@ class _NeverMetGitHub extends FakeBackend {
           host: 'github.com',
           hostKeys: hostsOffer['github.com']!,
         );
+}
+
+/// A machine that takes neither a key nor an allowance, and says [detail]: in its answer, or as a refusal.
+class _RefusesAll extends _NeverMetGitHub {
+  _RefusesAll(this.detail, {required this.refuses, this.name}) : super(published: true);
+
+  final String detail;
+  final bool refuses;
+
+  /// The refusal's name, or the outcome's of whether work can start; where null, that is answered as for a new host.
+  final String? name;
+
+  DaemonRefusal get _refusal => DaemonRefusal(name ?? 'Failed', <String, dynamic>{'message': detail});
+
+  @override
+  Future<Readiness> canStart({
+    String? project,
+    String? agent,
+    String? task,
+    String? repository,
+    Map<String, String>? credentials,
+    List<ChosenSource>? sources,
+    NewCheckout? newCheckout,
+    bool noGate = false,
+    bool online = false,
+    String? from,
+    String? reviewOf,
+    Future<void>? abandoned,
+  }) async {
+    final name = this.name;
+    if (name == null) return super.canStart(project: project, agent: agent, task: task, repository: repository);
+    if (refuses && agent == 'an-agent') throw _refusal;
+    return Readiness(
+      ready: false,
+      outcome: StartOutcome(name),
+      agent: agent ?? '',
+      provider: '',
+      credential: '',
+      detail: '',
+    );
+  }
+
+  @override
+  Future<HostKeyTrusted> trustHostKey(String host, String fingerprint) async =>
+      refuses ? throw _refusal : HostKeyTrusted(detail: detail);
+
+  @override
+  Future<SettingsAllowed> allowSettings(String repository, String hash) async =>
+      refuses ? throw _refusal : SettingsAllowed(outcome: 'REFUSED', detail: detail);
 }
 
 /// A repository in `default` whose `porelo.yml` sets what the machine has not allowed, as Porelo answers it: only an
@@ -328,6 +378,103 @@ void main() {
       'github.com': <String>['SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU'],
     });
     expect(starting.readiness?.ready, isTrue);
+  });
+
+  group('a machine\'s words on what it refused', () {
+    final hidden = String.fromCharCode(0x202e);
+    final detail = 'no${hidden}t here';
+    const shown = r'no\u{202e}t here';
+
+    // Harm: a character nobody sees hides or turns around why the machine refused.
+    test('to trust or allow are written out, answered or refused', () async {
+      for (final refuses in [false, true]) {
+        final machine = _RefusesAll(detail, refuses: refuses);
+        final starting = StartWork();
+        addTearDown(starting.dispose);
+        await starting.open(machine, machine.theProjectsItHas.first);
+        await starting.trustThePublishedKey();
+        expect(starting.problem, allOf(contains(shown), isNot(contains(hidden))));
+
+        starting
+          ..problem = null
+          ..chooseRepository('shop');
+        await starting.allowTheSettings(
+          const Readiness(
+            ready: false,
+            outcome: StartOutcome.settingsNotAllowed,
+            agent: '',
+            provider: '',
+            credential: '',
+            detail: '',
+            settingsHash: 'h1',
+          ),
+        );
+        expect(starting.problem, allOf(contains(shown), isNot(contains(hidden))));
+      }
+    });
+
+    // Harm: a name from outside forges the line around it where the machine gives no reason.
+    test('without a reason are written out, and so is what was asked', () async {
+      final machine = _RefusesAll('', refuses: true, name: 'Od${hidden}d');
+      final starting = StartWork();
+      addTearDown(starting.dispose);
+      await starting.open(machine, machine.theProjectsItHas.first);
+      starting.chooseRepository('sh${hidden}op');
+      await starting.allowTheSettings(
+        const Readiness(
+          ready: false,
+          outcome: StartOutcome.settingsNotAllowed,
+          agent: '',
+          provider: '',
+          credential: '',
+          detail: '',
+          settingsHash: 'h1',
+        ),
+      );
+      expect(starting.problem, r"The machine could not say allowing sh\u{202e}op's settings (Od\u{202e}d).");
+    });
+
+    test('on one agent of a project are written out', () async {
+      final project = Project.from(
+        said(contract.Project.fromJson, const <String, dynamic>{
+          'name': 'shop',
+          'file': '/srv/shop/project.yml',
+          'repositories': <Map<String, dynamic>>[
+            <String, dynamic>{'name': 'ledger', 'agent': 'an-agent', 'carriedHere': true},
+          ],
+        }),
+      );
+      for (final refuses in [false, true]) {
+        final machine = _RefusesAll('', refuses: refuses, name: 'OD${hidden}D')..theProjectsItHas = <Project>[project];
+        final starting = StartAgents();
+        addTearDown(starting.dispose);
+        await starting.open(machine, project);
+        await pumpEventQueue();
+        final row = starting.rows.single;
+        expect(
+          refuses ? row.askProblem : row.held,
+          refuses ? r'The machine could not say whether work can start (OD\u{202e}D).' : r'od\u{202e}d',
+        );
+      }
+    });
+
+    test('as a name are written out', () async {
+      final machine = FakeBackend(const <Task>[])
+        ..nextReadiness = Readiness(
+          ready: false,
+          outcome: StartOutcome.badTaskName,
+          agent: '',
+          provider: '',
+          credential: '',
+          detail: detail,
+        );
+      final starting = StartWork();
+      addTearDown(starting.dispose);
+      await starting.open(machine, machine.theProjectsItHas.first);
+      starting.callIt('work');
+      await starting.askAgain();
+      expect(starting.nameProblem, shown);
+    });
   });
 
   // Harm: a key of another machine answering in the forge's place is trusted with one press.

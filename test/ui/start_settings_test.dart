@@ -70,6 +70,28 @@ void main() {
     expect(World.startStepShown(tester), 'More options');
   });
 
+  // Harm: a value that hides a part of itself is allowed by a person who never saw it.
+  testWidgets('a hidden character in a setting is written out before it is allowed', (tester) async {
+    final hidden = String.fromCharCode(0x202e);
+    await _toTheTask(
+      tester,
+      _asks([
+        SettingToAllow(key: 'egress.domains[a${hidden}b]', value: 'a${hidden}b', was: 'c${hidden}d'),
+        SettingToAllow(key: 'image.run', value: 'RUN a${hidden}b\nRUN c\n'),
+      ]),
+    );
+    await _press(tester, 'wizard-next');
+    await _press(tester, 'start-settings-names');
+    final shown = <String>[
+      for (final each in tester.widgetList<RichText>(find.byType(RichText))) each.text.toPlainText(),
+      for (final each in tester.widgetList<EditableText>(find.byType(EditableText))) each.controller.text,
+    ];
+    expect(shown.where((each) => each.contains(hidden)), isEmpty);
+    expect(shown, contains(r'a\u{202e}b  before: c\u{202e}d'));
+    expect(shown.where((each) => each.contains(r'RUN a\u{202e}b')), isNotEmpty);
+    expect(shown.where((each) => each.contains(r'egress.domains[a\u{202e}b]')), isNotEmpty);
+  });
+
   // Harm: a person who allows a list that is cut without a word.
   testWidgets('a subject with many settings says how many more there are, and shows them', (tester) async {
     await _toTheTask(

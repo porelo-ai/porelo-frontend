@@ -11,7 +11,8 @@ import '../app/folder_choice.dart' show folderShown;
 import '../app/source_problems.dart';
 import '../app/start_place.dart';
 import '../app/start_sources.dart';
-import '../app/shown_address.dart' show saidShown;
+import '../app/shown_address.dart' show commandWithoutSecrets, saidShown;
+import '../app/shown_text.dart' show writtenOut;
 import '../app/start_work.dart';
 import '../app/target_words.dart';
 import 'chat_field.dart';
@@ -1451,6 +1452,10 @@ class _NotReady extends StatelessWidget {
   final Future<void> Function()? onOpenWithThisDevice;
   final Future<void> Function()? onFixInATerminal;
 
+  /// The machine's words with their lines, whole, as a command among them has to be: only what hides or turns text is
+  /// written out, and no address keeps a secret.
+  static String _machinesWords(String words) => writtenOut(commandWithoutSecrets(words));
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -1481,10 +1486,7 @@ class _NotReady extends StatelessWidget {
           if (onTheRepositories)
             SourceProblemsView(key: const Key('not-ready'), starting: starting, sources: sources)
           else
-            Text(
-              answer.whatToDo == answer.detail ? saidShown(answer.detail) : answer.whatToDo,
-              key: const Key('not-ready'),
-            ),
+            Text(_machinesWords(answer.whatToDo), key: const Key('not-ready')),
           // The daemon's own words, under ours where we have some. Never parsed, only shown. Those on several agents
           // name an option of its command, and the list of agents says the rest.
           if (!onTheRepositories &&
@@ -1495,13 +1497,13 @@ class _NotReady extends StatelessWidget {
             // An unreadable upstream's ends with the command that fixes it, to be copied.
             if (upstream)
               SelectableText(
-                answer.detail,
+                _machinesWords(answer.detail),
                 key: const Key('not-ready-detail'),
                 style: Theme.of(context).textTheme.bodySmall,
               )
             else
               Text(
-                saidShown(answer.detail),
+                _machinesWords(answer.detail),
                 key: const Key('not-ready-detail'),
                 style: Theme.of(context).textTheme.bodySmall,
               ),

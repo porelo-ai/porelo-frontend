@@ -1022,7 +1022,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
     try {
       final trusted = await machine.trustHostKey(host, offer.fingerprint);
       if (opening != _opening) return;
-      if (!trusted.recorded) problem = trusted.detail.isEmpty ? 'Nothing was recorded.' : trusted.detail;
+      if (!trusted.recorded) problem = trusted.detail.isEmpty ? 'Nothing was recorded.' : saidShown(trusted.detail);
     } on DaemonRefusal catch (refusal) {
       if (opening != _opening) return;
       problem = _refused(refusal, 'trusting $host’s key');
@@ -1053,7 +1053,9 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
       if (!allowed.allowed) {
         problem = allowed.outcome == 'CHANGED'
             ? 'porelo.yml changed after it was shown, so nothing was allowed. Read what it sets now.'
-            : (allowed.detail.isEmpty ? 'Nothing was allowed (${allowed.outcome}).' : allowed.detail);
+            : (allowed.detail.isEmpty
+                  ? 'Nothing was allowed (${saidShown(allowed.outcome)}).'
+                  : saidShown(allowed.detail));
       }
     } on DaemonRefusal catch (refusal) {
       if (opening != _opening) return;
@@ -1152,7 +1154,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
       return _signInProblem ??
           (_canStartFailed ? 'The machine did not say whether work can start. Ask it again.' : null) ??
           (reviewCannotBeOnline ? changeTheClass : null) ??
-          (refusedForADestination ? readiness!.whatToDo : null);
+          (refusedForADestination ? saidShown(readiness!.whatToDo) : null);
     }
     if (inANewCheckout && _sourcesProblem == null && (readiness == null || _canStartFailed)) {
       return 'The machine did not say whether work can start. Ask it again.';
@@ -1164,7 +1166,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
       // Said on the steps after the one that holds the rows.
       return const <String>{_onItsRow, _saidAbove}.contains(_refusedSources)
           ? changeTheRepositories
-          : _refusedSources ?? readiness!.whatToDo;
+          : _refusedSources ?? saidShown(readiness!.whatToDo);
     }
     // Nothing is asked of the machine yet, which the repositories' own step says.
     if (inANewCheckout && _sourcesProblem != null) return null;
@@ -1243,7 +1245,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
     switch (await _askWhetherItCanStart(on)) {
       case _Asked.answered:
         if (ready && _costShown != null && _costShown != costBefore) {
-          throw StartHeld('${readiness!.whatToDo} Press again to start it all the same.');
+          throw StartHeld('${saidShown(readiness!.whatToDo)} Press again to start it all the same.');
         }
         // Agreed to is the place that was on screen: another one is read first.
         if (ready && readiness!.target != targetBefore) {
@@ -1315,7 +1317,7 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
     final answer = readiness;
     if (name.isEmpty || answer == null || _readinessName != name) return null;
     if (answer.outcome != StartOutcome.badTaskName) return null;
-    return answer.detail.isEmpty ? 'This is not a name a task can have.' : answer.detail;
+    return answer.detail.isEmpty ? 'This is not a name a task can have.' : saidShown(answer.detail);
   }
 
   /// Whether what the machine last said is about the name rather than about starting at all.
@@ -2083,8 +2085,8 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
   static String _refused(DaemonRefusal refusal, String what) {
     final said = refusal.parameters['message'] ?? refusal.parameters['detail'];
     return said is String && said.isNotEmpty
-        ? 'The machine could not say $what: $said'
-        : 'The machine could not say $what (${refusal.name}).';
+        ? 'The machine could not say ${saidShown(what)}: ${saidShown(said)}'
+        : 'The machine could not say ${saidShown(what)} (${saidShown(refusal.name)}).';
   }
 
   /// Reads the vault's entries and the machine's destinations, for giving the work more than its
