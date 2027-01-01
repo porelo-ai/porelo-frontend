@@ -5,12 +5,12 @@ import '../support/world.dart';
 
 /// Usage: I tell the assistant {words}
 ///
-/// Presses *Start assistant* at the top of the board's first column and answers its first step.
+/// Presses *Start Assistant* above the board and answers its first step.
 Future<void> iTellTheAssistant(WidgetTester tester, String words) async {
   final start = find.byKey(const ValueKey<String>('planning-start-assistant'));
   expect(start, findsOneWidget);
   // A disabled button takes the tap without a word, so it is asked first.
-  expect(tester.widget<ButtonStyleButton>(start).enabled, isTrue, reason: 'Start assistant is disabled');
+  expect(tester.widget<IconButton>(start).onPressed, isNotNull, reason: 'Start Assistant is disabled');
   await tester.ensureVisible(start);
   await tester.tap(start);
   await World.settle(tester);

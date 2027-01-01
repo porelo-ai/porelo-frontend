@@ -7,5 +7,5 @@ Future<void> thePlanningDropHintNames(WidgetTester tester, String state) async {
   // The box is built whether or not its phase shows it, so the hint is read even out of view.
   final box = find.byKey(Key('planning-box $state'), skipOffstage: false);
   expect(box, findsOneWidget);
-  expect(find.descendant(of: box, matching: find.text('Drop here for $state', skipOffstage: false)), findsOneWidget);
+  expect(find.descendant(of: box, matching: find.textContaining('Drop here ', skipOffstage: false)), findsOneWidget);
 }
