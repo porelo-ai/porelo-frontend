@@ -635,8 +635,9 @@ jobs:
         needs: [gate, windows]
         if: needs.gate.outputs.publish == 'true' && needs.windows.result == 'success'
         runs-on: ubuntu-26.04
-        # A fetch or a call may wait out a host by pinned.sh's rule, up to 15 minutes.
-        timeout-minutes: 30
+        # A fetch or a call may wait out a host by pinned.sh's rule, up to 25 minutes with its last attempt; two such waits
+        # fit, so an outage does not end the job between two uploads.
+        timeout-minutes: 60
         env:
             # Read by settings.xml's porelo-forge-snapshots server: a forge's registry answers no anonymous read.
             PORELO_PACKAGES_READ_TOKEN: ${{ secrets.PORELO_PACKAGES_READ_TOKEN }}
@@ -651,15 +652,13 @@ jobs:
                   [ -n "$MAVEN_SNAPSHOTS_URL" ] || { echo "::error::vars.MAVEN_SNAPSHOTS_URL is empty on $SERVER_URL"; exit 1; }
                   [ -n "$PORELO_PACKAGES_READ_TOKEN" ] || { echo "::error::secrets.PORELO_PACKAGES_READ_TOKEN is empty on $SERVER_URL"; exit 1; }
 
-            # For a release alone, which asks porelo-release what is left to upload: a snapshot waits for no tool.
             # The commit the packages were built from, without the job's token in .git/config: nothing here pushes.
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              if: env.CHANNEL == 'releases'
               with:
                   persist-credentials: false
                   ref: ${{ needs.gate.outputs.ref }}
 
-            # Fetched before any step holds the token.
+            # For a release alone, which asks porelo-release what is left to upload; fetched before any step holds the token.
             - uses: ./.github/actions/pinned-jdk
               if: env.CHANNEL == 'releases'
 
@@ -675,7 +674,7 @@ jobs:
 
             # No client is downloaded where the token is. `JF_URL` is the platform url, `/artifactory`
             # is added here, and either shape of it works. The token is checked here and given to curl
-            # by each step that sends it, on standard input: never a command line, never a file.
+            # by tool/artifactory.sh alone, on standard input: never a command line, never a file.
             - name: Give curl the address
               env:
                   JF_URL: ${{ vars.JF_URL }}
@@ -720,20 +719,17 @@ jobs:
             - name: Upload the Windows ZIP
               env:
                   JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
-              working-directory: build/publish
               run: |
                   set -eu
+                  . tool/artifactory.sh
+                  cd build/publish
                   mapfile -t left < "$RUNNER_TEMP/left"
                   for file in "${left[@]}"; do
-                    case $file in windows/*) ;; *) continue ;; esac
-                    printf 'header = "Authorization: Bearer %s"\n' "$JF_ACCESS_TOKEN" | curl -fsS -K - -o /dev/null \
-                      -H "X-Checksum-Sha1: $(sha1sum "$file" | cut -d' ' -f1)" \
-                      -H "X-Checksum-Sha256: $(sha256sum "$file" | cut -d' ' -f1)" \
-                      -T "$file" "$ART_BASE/${WINDOWS_TARGET}${file#windows/}"
+                    case $file in windows/*) art_put "$file" "${WINDOWS_TARGET}${file#windows/}" ;; esac
                   done
                   # Read back as a person would fetch it, with no token: each file the job made.
                   for file in windows/*; do
-                    curl -fsSI "$ART_BASE/${WINDOWS_TARGET}${file#windows/}" >/dev/null \
+                    art_there "${WINDOWS_TARGET}${file#windows/}" \
                       || { echo "::error::$WINDOWS_TARGET${file#windows/} cannot be fetched after the upload" >&2; exit 1; }
                   done
                   echo "$ART_BASE/${WINDOWS_TARGET}$(basename windows/*.zip)"
@@ -744,20 +740,17 @@ jobs:
             - name: Upload porelo-host on its own
               env:
                   JF_ACCESS_TOKEN: ${{ secrets.JF_ACCESS_TOKEN }}
-              working-directory: build/publish
               run: |
                   set -eu
+                  . tool/artifactory.sh
+                  cd build/publish
                   mapfile -t left < "$RUNNER_TEMP/left"
                   for file in "${left[@]}"; do
-                    case $file in host/*) ;; *) continue ;; esac
-                    printf 'header = "Authorization: Bearer %s"\n' "$JF_ACCESS_TOKEN" | curl -fsS -K - -o /dev/null \
-                      -H "X-Checksum-Sha1: $(sha1sum "$file" | cut -d' ' -f1)" \
-                      -H "X-Checksum-Sha256: $(sha256sum "$file" | cut -d' ' -f1)" \
-                      -T "$file" "$ART_BASE/${HOST_TARGET}${file#host/}"
+                    case $file in host/*) art_put "$file" "${HOST_TARGET}${file#host/}" ;; esac
                   done
                   # Read back as a person would fetch it, with no token: each file of the folder.
                   for file in host/*; do
-                    curl -fsSI "$ART_BASE/${HOST_TARGET}${file#host/}" >/dev/null \
+                    art_there "${HOST_TARGET}${file#host/}" \
                       || { echo "::error::$HOST_TARGET${file#host/} cannot be fetched after the upload" >&2; exit 1; }
                   done
                   echo "$ART_BASE/$HOST_TARGET"

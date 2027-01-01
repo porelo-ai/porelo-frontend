@@ -83,8 +83,8 @@ hosts:
     mechanism: none
     reason: GitHub's cache holds what a build resolved; no second source exists.
 
-  # The Publish job's uploads and reads, through tool/artifactory.sh. windows.yml, exempt below, asks and sends there
-  # with curl alone.
+  # The Publish jobs' uploads and reads, through tool/artifactory.sh. The gate of windows.yml, exempt below, asks there
+  # with curl alone whether a snapshot is published.
   - host: fuinorg.jfrog.io
     kind: api
     mechanism: pinned_retry
@@ -169,4 +169,4 @@ exempt:
   - file: .github/workflows/artifactory-probe.yml
     reason: A probe started by hand, which asks Artifactory once on purpose.
   - file: .github/workflows/windows.yml
-    reason: The Windows workflow is named here, not moved to the shared scripts; it blocks no Build.
+    reason: Its gate's curl asks one address whether a snapshot is published, and fetches nothing.
