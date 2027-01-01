@@ -40,8 +40,9 @@ typedef _Open = ({
 });
 
 /// One machine whose gate shows the push `migrate` of `checkout`, read whole and ready to be forwarded; its task
-/// carries [forgeBranch] where one is given, and [machine] makes the machine from its tasks where given.
-Future<_Open> _open({String? forgeBranch, FakeBackend Function(List<Task> tasks)? machine}) async {
+/// carries [forgeBranch] where one is given, and [machine] makes the machine from its tasks where given. Its owner is
+/// [added] where given, listed beside this computer, so it can be forgotten.
+Future<_Open> _open({String? forgeBranch, FakeBackend Function(List<Task> tasks)? machine, Machine? added}) async {
   final backend = (machine ?? FakeBackend.new)(<Task>[
     for (final task in World.work)
       if (forgeBranch != null && task.task == 'migrate')
@@ -53,7 +54,8 @@ Future<_Open> _open({String? forgeBranch, FakeBackend Function(List<Task> tasks)
   final settings = Settings(store);
   await settings.load();
   final machines = Machines(settings, reach: (_) => backend, tunnels: FakeTunnels());
-  final owner = machines.current;
+  if (added != null) await machines.add(added);
+  final owner = added ?? machines.current;
   final fleet = machines.of(owner);
   await fleet.untilAsked();
   await pumpEventQueue();
@@ -131,8 +133,8 @@ Future<String?> _approve(
   _Open o,
   List<String> log, {
   String? answer = 'porelo/migrate',
-  void Function()? whileReading,
-  void Function()? whileAsking,
+  FutureOr<void> Function()? whileReading,
+  FutureOr<void> Function()? whileAsking,
   bool Function()? stillOn,
 }) => o.approval.approve(
   o.owner,
@@ -140,12 +142,12 @@ Future<String?> _approve(
   stillOn: stillOn ?? () => true,
   branchesFor: (push) async {
     log.add('branches of ${push.name}');
-    whileReading?.call();
+    await whileReading?.call();
     return _offered;
   },
   askWhichBranch: (push, offered, first) async {
     log.add('ask ${push.name} among ${offered?.branches.join(',')}, first "${first.branch}" (${first.source})');
-    whileAsking?.call();
+    await whileAsking?.call();
     return answer;
   },
   say: (words) => log.add('say $words'),
@@ -459,6 +461,59 @@ void main() {
       expect(log, hasLength(2));
       expect(o.backend.approvals, isEmpty);
       expect(_kept(o), isNull);
+    });
+  });
+
+  group('nothing is forwarded once the machine is no longer listed', () {
+    const orchard = Machine(name: 'orchard', socketPath: '/tmp/orchard.sock');
+
+    // Harm: a push goes out from a machine the person took off the list while the window waited.
+    test('while the branches were read', () async {
+      final o = await _open(added: orchard);
+      final log = <String>[];
+
+      final said = await _approve(o, log, whileReading: () => o.machines.forget(o.owner));
+
+      expect(o.machines.all, isNot(contains(orchard)));
+      expect(said, isNull);
+      expect(log, <String>['branches of migrate'], reason: 'the branch is not even asked');
+      expect(o.backend.approvalsAsked, isEmpty);
+    });
+
+    test('while the branch was asked', () async {
+      final o = await _open(added: orchard);
+      final log = <String>[];
+
+      final said = await _approve(o, log, whileAsking: () => o.machines.forget(o.owner));
+
+      expect(o.machines.all, isNot(contains(orchard)));
+      expect(said, isNull);
+      expect(log, hasLength(2));
+      expect(o.backend.approvalsAsked, isEmpty);
+      expect(_kept(o), isNull);
+    });
+  });
+
+  // Harm: a branch is asked for, or something forwarded, where the gate shows nothing to judge.
+  group('nothing is read, asked or forwarded', () {
+    test('where the gate shows no push', () async {
+      final o = await _open();
+      o.gate.looking = null;
+      final log = <String>[];
+
+      expect(await _approve(o, log), isNull);
+      expect(log, isEmpty);
+      expect(o.backend.approvalsAsked, isEmpty);
+    });
+
+    test('where the gate shows no project', () async {
+      final o = await _open();
+      o.gate.project = null;
+      final log = <String>[];
+
+      expect(await _approve(o, log), isNull);
+      expect(log, isEmpty);
+      expect(o.backend.approvalsAsked, isEmpty);
     });
   });
 

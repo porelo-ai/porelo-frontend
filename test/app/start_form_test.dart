@@ -245,6 +245,32 @@ void main() {
     expect(window.backend.starts, isEmpty);
   });
 
+  // Harm: new work asked for on a machine being opened shows a form that can start nothing there, and no word why.
+  test('new work on an unwatched machine only says so', () async {
+    final window = await _open();
+    final machine = await window.add('fresh', const <Task>[]);
+    window.machines.unwatched = true;
+    await window.form.startNew(on: machine);
+    expect(window.steps, <String>['not watched fresh']);
+    expect(window.place, isNull);
+  });
+
+  // Harm: another project chosen in the form opens a start on a machine the person took off the list.
+  test('another project is not opened on a machine forgotten while the form is shown', () async {
+    final window = await _open();
+    final machine = await window.add('temporary', const <Task>[]);
+    window.whileShown = (place) async {
+      await place.chooseMachine(machine);
+      await window.machines.forget(machine);
+      await place.chooseProject('checkout');
+      expect(place.problem, contains('temporary is not watched from here now'));
+      expect(place.project, isNull);
+    };
+    await window.form.startNew();
+    expect(window.place, isNotNull);
+    expect(window.starting.openedProject, isNull);
+  });
+
   // Harm: starting in default bypasses the repository choice.
   test('default delegates to the repository-first start without opening this form', () async {
     final window = await _open();

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/src/app/host_runs.dart';
 import 'package:porelo_frontend/src/app/machine_ways.dart';
@@ -490,6 +491,23 @@ void main() {
         expect(rows(), isNot(anyElement(startsWith('orchard'))));
       });
     }
+
+    // Harm: an organization that never answers keeps the dialog waiting for good, or is given up while it still works.
+    test('a removal that never answers is waited for two minutes where no limit is given', () {
+      fakeAsync((clock) {
+        final lists = TakenOffLists(
+          machines: machines,
+          hostRuns: runs,
+          removeFromOrganization: (_) => Completer<String?>().future,
+        );
+        String? left;
+        unawaited(lists.whole(hostName: 'orchard').then((said) => left = said));
+        clock.elapse(const Duration(minutes: 2) - const Duration(seconds: 1));
+        expect(left, isNull);
+        clock.elapse(const Duration(seconds: 1));
+        expect(left, contains('did not answer in time'));
+      });
+    });
 
     // Harm: Porelo is off the only machine, and the window shows it for good.
     test('the only machine leaves the list too, and this computer stays on it', () async {

@@ -78,7 +78,12 @@ abstract interface class ForgetAsks {
 /// order and under their rules, and asks the window only through what it is given.
 class MachineActions {
   /// Constructor taking the list of machines and the operations shown.
-  MachineActions({required this.machines, required this.operations, required this.window});
+  MachineActions({
+    required this.machines,
+    required this.operations,
+    required this.window,
+    this.unlockCommand = unlockCommandFor,
+  });
 
   /// The machines watched, which a machine is forgotten from.
   final Machines machines;
@@ -88,6 +93,9 @@ class MachineActions {
 
   /// The window asked whether a machine is still shown, and where words are said.
   final MachineWindow window;
+
+  /// Makes the command [unlock] opens a machine's vault with, or null where it has none; stood in for in tests.
+  final List<String>? Function(Machine machine) unlockCommand;
 
   /// What this interface says forgetting a machine does, in every question about it.
   static const forgetting =
@@ -424,7 +432,7 @@ class MachineActions {
   }) async {
     final List<String>? command;
     try {
-      command = unlockCommandFor(machine);
+      command = unlockCommand(machine);
     } on FormatException catch (error) {
       fleet.say(error.message);
       return;

@@ -16,6 +16,7 @@ import 'package:porelo_frontend/src/app/start_agents.dart';
 import 'package:porelo_frontend/src/app/start_work.dart';
 import 'package:porelo_frontend/src/app/vault_unlock.dart';
 import 'package:porelo_frontend/src/app/device_key.dart';
+import 'package:porelo_host/porelo_host.dart' show HostFilesRefused;
 
 import '../features/support/world.dart';
 import '../support/said.dart';
@@ -982,6 +983,37 @@ void main() {
       expect(tools.vault.about, machine.name);
       expect(fleet.status, before, reason: 'a quiet read says nothing');
     });
+
+    // Harm: why the vault cannot be opened escapes as an unhandled error, and the person is told nothing.
+    for (final (what, refusal) in <(String, Exception)>[
+      ('that cannot be written', const FormatException('The address of the machine cannot be read.')),
+      ('whose files are refused', const HostFilesRefused('The folder of the keys belongs to another account.')),
+    ]) {
+      test('a command $what is said, opens no terminal and reads nothing', () async {
+        final (o, fleet, tools, log) = await openLogged();
+        final actions = MachineActions(
+          machines: o.machines,
+          operations: o.operations,
+          window: o.window,
+          unlockCommand: (_) => throw refusal,
+        );
+
+        await actions.unlock(
+          o.machines.current,
+          fleet: fleet,
+          tools: tools,
+          stillWatching: () => true,
+          unlockInATerminal: (command) async => log.add('terminal'),
+        );
+
+        expect(fleet.status, switch (refusal) {
+          FormatException(:final message) || HostFilesRefused(:final message) => message,
+          _ => fail('no words to look for'),
+        });
+        expect(log, isEmpty);
+        expect(tools.vault.state, isNull);
+      });
+    }
 
     // Harm: a step run on tools the person left.
     test('nothing is read once the tools were left during the terminal', () async {

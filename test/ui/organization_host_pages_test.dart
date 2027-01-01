@@ -2041,6 +2041,45 @@ void main() {
       expect(reads(connections), ['progress build']);
     });
 
+    // Harm: the machine is asked over connections the page no longer shows, and its answer stands by their word.
+    testWidgets('connections handed to the page while the token is given are the ones read after it', (tester) async {
+      const waiting = HostProgress(
+        projects: [HostProjectProgress(project: 'demo', state: 'waiting-for-token')],
+      );
+      final before = FixtureConnections(['build'])..hostProgress = waiting;
+      final given = Completer<String?>();
+      await page(tester, 'hana', connections: before, onGiveToken: (_, {atOnce = false}) => given.future);
+      final asked = [...before.asked];
+      await tester.ensureVisible(_action('giveToken'));
+      await tester.tap(_action('giveToken'));
+      await tester.pump();
+
+      final after = FixtureConnections(['build'])..refuseNext = const OrganizationRefused('status refused');
+      final shown = tester.widget<OrganizationHostPage>(find.byType(OrganizationHostPage));
+      // Not settled: the page shows a spinner until the token is given.
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: OrganizationHostPage(
+              organization: shown.organization,
+              connections: after,
+              host: shown.host,
+              onBack: shown.onBack,
+              onGiveToken: shown.onGiveToken,
+            ),
+          ),
+        ),
+      );
+      // The one handed away is down by then: judged by it, the answer would stand at the page's head as well.
+      before.hosts.clear();
+      given.complete(null);
+      await tester.pumpAndSettle();
+
+      expect(before.asked, asked, reason: 'the connections handed away are asked nothing more');
+      expect(after.asked, contains('progress build'));
+      expect(find.text('status refused'), findsOneWidget);
+    });
+
     // Harm: why a project's token was not given, asked from the project's row, is said nowhere.
     testWidgets("why a project's token was not given from its row is said", (tester) async {
       final connections = FixtureConnections(['build'])
