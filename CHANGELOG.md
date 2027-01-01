@@ -292,6 +292,9 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- *Start work* on the *Planning* board names an installed agent that cannot be used, such as one whose adapter is too old, with the reason, and starts the work with any other agent. One such agent kept the whole work from starting.
+- An analysis on the *Planning* board whose agents could not be started says why in one sentence, with the start's whole output below it, line by line.
+- On the *Planning* board, *One more round* on a reading's blocking findings has them reworked before the work is read again; the button was called *One more reading*.
 - On the *Planning* board and its pages, a move whose saved board reaches the window before the planner's answer no longer stays at *Saving…*.
 - A page's way to an assistant nobody has opened yet, such as *Open the terminal* on a story's card, and its tab under *Running* open its first terminal, also while its task is still starting. They said that no terminal was open in it.
 - A terminal you open while its task is still starting stays open and shows the agent once it is up. *Running* closed it again and said that no terminal was open in it.
