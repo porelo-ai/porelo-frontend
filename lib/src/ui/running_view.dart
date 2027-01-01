@@ -150,8 +150,9 @@ class _RunningViewState extends State<RunningView> {
         reported.where(
           (tile) =>
               (tile.task?.running ?? false) &&
-              // Its container may be up before the agent is: a terminal opened then would start another session in it.
-              !tile.fleet.isStarting(tile.task!) &&
+              // Its container may be up before the agent is, so no terminal is offered yet; one a person opened already
+              // waits for the start, and stays.
+              (!tile.fleet.isStarting(tile.task!) || _isSessionOf(widget.sessions.current, tile)) &&
               tile.task!.name.isNotEmpty &&
               !_view.startedTasks.containsKey((machine.name, tile.task!.name)),
         ),

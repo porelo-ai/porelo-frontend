@@ -290,6 +290,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A terminal you open while its task is still starting stays open and shows the agent once it is up. *Running* closed it again and said that no terminal was open in it.
 - An analysis started on a board opened from the menu's *Board* row shows its page, where the window said that the planner is no longer available. *Analyze* on a story without issues, and dropping one on *Start analysis*, make its analysis at once and open it.
 - Choosing an agent, in the starts of the *Planning* board and in *Start work*, *Ask again* makes each agent say whether the vault holds its sign-in now, also below its name, where it kept saying *not signed in here* although the start was free. No empty colored bar stays below the choice.
 - A start that ended without its task says its cause in a sentence for every cause the machine names, where 21 of them showed the machine's bare word, such as `starts_held` or `sources_refused`.

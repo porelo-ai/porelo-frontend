@@ -103,6 +103,33 @@ void main() {
     expect(terminalOf(name), findsOneWidget);
   });
 
+  // Harm: the terminal a person opened is closed under them, and the agent they started never begins.
+  testWidgets('a terminal opened while its task is still starting stays open, and is the only one', (tester) async {
+    const name = 'porelo-checkout-schema';
+    final up = World.aTask(name, 'checkout', mode: 'AGENT');
+    await window(tester, blocks: true);
+    await says(tester, [start(container: name)], tasks: [up]);
+
+    host.openTerminal(
+      BlockTask(machine: World.machines.current.name, project: 'checkout', name: name),
+      startedNow: true,
+    );
+    await World.settle(tester);
+    expect(World.terminals.single.closed, isFalse);
+
+    // The machine says its tasks again, before the start is over and after.
+    await says(
+      tester,
+      [start(container: name)],
+      tasks: [World.aTask(name, 'checkout', mode: 'AGENT')],
+    );
+    expect(World.terminals.single.closed, isFalse, reason: 'its attach waits for the start');
+    await says(tester, const [], tasks: [World.aTask(name, 'checkout', mode: 'AGENT')]);
+    expect(World.terminals.single.closed, isFalse);
+    expect(find.byKey(const Key('terminal')), findsOneWidget);
+    expect(find.text('No terminal is open in it'), findsNothing);
+  });
+
   // Harm: a person is sent into a task whose start failed or was stopped as if its agent were up.
   testWidgets('a start that was stopped or failed is never Ready', (tester) async {
     const name = 'porelo-checkout-schema';
