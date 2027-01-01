@@ -7,7 +7,7 @@ import 'package:integration_test/integration_test.dart';
 
 import './step/the_interface_is_running.dart';
 import './step/i_open_the_planning_of_the_walk_project.dart';
-import './step/the_planner_from_the_path_answers_for_the_project.dart';
+import './step/the_planner_of_the_run_answers_for_the_project.dart';
 import './step/i_discuss_an_idea_with_the_walk_agent_until_the_discussion_ends.dart';
 import './step/porelo_on_the_machine_says_the_discussion_ran_and_ended.dart';
 import './step/the_window_hands_the_idea_in.dart';
@@ -34,7 +34,7 @@ void main() {
     testWidgets('''an idea made in a discussion is taken to Finished''', (tester) async {
       await theInterfaceIsRunning(tester);
       await iOpenThePlanningOfTheWalkProject(tester);
-      await thePlannerFromThePathAnswersForTheProject(tester);
+      await thePlannerOfTheRunAnswersForTheProject(tester);
       await iDiscussAnIdeaWithTheWalkAgentUntilTheDiscussionEnds(tester);
       await poreloOnTheMachineSaysTheDiscussionRanAndEnded(tester);
       await theWindowHandsTheIdeaIn(tester);

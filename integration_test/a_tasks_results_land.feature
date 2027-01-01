@@ -8,7 +8,7 @@ Feature: A task's results land where the next step and others find them
     Scenario: a reading's findings stop it, are worked off by a rework, and an idea becomes an issue
         Given the interface is running
         When I open the planning of the walk project
-        Then the planner from the path answers for the project
+        Then the planner of the run answers for the project
         When I discuss an idea with the walk agent until the discussion ends
         Then porelo on the machine says the discussion ran and ended
         When the window hands the idea in

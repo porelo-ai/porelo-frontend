@@ -2,13 +2,13 @@
 # saying what this file tests. Run by tool/walk_idea.sh against a local VM, never in the Build.
 Feature: A real idea walks to Finished through the window
 
-    # The window runs in a VM against that VM's own porelo and the planner the driver put first on
-    # its path, as the test person. Each read step asks the planner's probe and porelo on the machine,
+    # The window runs in a VM against that VM's own porelo and the planner the driver started
+    # there for the run, as the test person. Each read step asks the planner's probe and porelo on the machine,
     # never the window, and the walk stops at the first step whose effect does not appear.
     Scenario: an idea made in a discussion is taken to Finished
         Given the interface is running
         When I open the planning of the walk project
-        Then the planner from the path answers for the project
+        Then the planner of the run answers for the project
         When I discuss an idea with the walk agent until the discussion ends
         Then porelo on the machine says the discussion ran and ended
         When the window hands the idea in

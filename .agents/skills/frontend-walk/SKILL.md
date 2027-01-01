@@ -20,6 +20,10 @@ description: porelo-frontend: the guided walk. Use when changing the guided walk
 - **A walk names every value the operator types, points at every control, and lists what it needs in its first
   step** (a second machine and how ssh reaches it, a file, a package); a step already done, or done ahead of the
   panel, says that Next in the panel moves on.
+- **`tool/walk_idea.sh` starts the run's planner itself and ends it on every ending**, a kept run's too, as the
+  transient user unit `walk-planner-<run>` on the VM: on Linux the window starts no planner and follows whichever one of
+  the account answers. So `check` refuses a VM where the account's `porelo-planner` service or any other planner runs,
+  and a planner that does not answer leaves its unit's journal in the report's `planner.log`.
 - **Before work that takes more than a few seconds during a guided walk, post a short progress
   answer in the guided-walk panel.** Do the work next and report its result there.
 - **Click instructions are live steps in the guided walk’s `walk.json`, with `at` keys and `"from":

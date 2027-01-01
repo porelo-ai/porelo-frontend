@@ -10,7 +10,7 @@ Feature: The planner moves work on from state to state by itself
     Scenario: work ends, is read and moves on by itself, and a stopped reading is reworked on a choice
         Given the interface is running
         When I open the planning of the walk project
-        Then the planner from the path answers for the project
+        Then the planner of the run answers for the project
         When I discuss an idea with the walk agent until the discussion ends
         Then porelo on the machine says the discussion ran and ended
         When the window hands the idea in

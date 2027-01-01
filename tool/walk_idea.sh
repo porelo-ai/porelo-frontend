@@ -34,8 +34,12 @@
 # is `--- <repository>/<file>` is applied to that file as it is at T0 instead of copying it, and the run stops before
 # any push where it does not apply. The porelo project's repository is signed anew as the person (`porelo project sign`)
 # on the pushed tip. The planner's project is the porelo project (--project defaults to the story's porelo project),
-# whose own repository is the one of that name. It copies this checkout's HEAD to the VM, puts the planner of DIR first
-# on the window's path and runs integration_test/walking_an_idea_test.dart there through tool/e2e.sh, and writes the
+# whose own repository is the one of that name. It copies this checkout's HEAD to the VM, starts the planner of DIR there
+# as the run's own, a transient user unit walk-planner-<run> set as the package's porelo-planner service is, and runs
+# integration_test/walking_an_idea_test.dart through tool/e2e.sh once that planner answers on its socket; every ending,
+# a kept run's too, ends the unit, and a resume starts it again. A planner that does not answer in time ends the run,
+# its unit's journal in the report's planner.log. `check` refuses a VM where another planner of the account runs, its
+# porelo-planner service or one started by hand, since the window would follow that one. The run writes the
 # report into DIR: one line per step (`OK` or `FAIL` with what was asked and got), a picture of the window where it
 # failed, the HTML and JUnit report, and the test's own output, and probe.log: every call of the planner's probe, its
 # arguments, exit code and whole output, OK or not, never a token.
@@ -74,8 +78,8 @@
 # DIR of --porelo, where given, holds porelo and porelod, a SHA256SUMS naming both and a COMMIT naming what they were
 # built from: for the run they stand in the person's ~/.local/bin on the VM, the ones there kept beside them as
 # *.walk-kept and put back on every ending, porelod restarted each time; the report names the commit. DIR of --planner
-# holds porelo-planner, planner-probe.sh, the planner-sign.sh a signing probe sources where it has one, and SHA256SUMS
-# naming each; nothing unchecked is copied. The test person's key
+# holds porelo-planner and a SHA256SUMS naming it, nothing unchecked is copied; the probe that asks it is this
+# checkout's tool/planner-probe.sh, at the commit the run walks. The test person's key
 # never enters the VM: SSH_AUTH_SOCK must name an agent holding it (a throwaway one, never the operator's), forwarded
 # for the run alone. WALK_FORGE_TOKEN names a program that prints the test identity's token for the forge, allowed to
 # make and delete ORG's repositories: it goes on standard input alone into a vault of the run's own on the VM, and to
@@ -204,7 +208,7 @@ elif [ -n "$vm_jump_known_hosts" ]; then
     usage
 fi
 shaped --org "$org" '[A-Za-z0-9][A-Za-z0-9-]{0,38}'
-# The planner and its probe take a project name in lower case alone.
+# The planner takes a project name in lower case alone.
 shaped --project "$project" '[a-z0-9][a-z0-9._-]{0,99}'
 shaped --porelo-project "$porelo_project" '[A-Za-z0-9][A-Za-z0-9._-]*'
 # The repositories the story's issues are worked in, each with its builder and reader; foo-1 alone where none is named.
@@ -255,29 +259,23 @@ in_the_login_shell() {
     printf 'exec bash -lc %q' "$*"
 }
 
-# What of the planner's folder goes to the VM: the planner, its probe and, where the folder holds it, the signing the
-# probe sources beside itself (a planner that signs every call ships it).
-planner_files() {
-    printf '%s\n' porelo-planner planner-probe.sh
-    [ ! -f "$planner/planner-sign.sh" ] || printf '%s\n' planner-sign.sh
-}
+# The digest line of the planner in the SHA256SUMS of the current folder, checked against it; the other files a planner's
+# build names there are not needed here.
+readonly PLANNER_DIGEST="grep -E '^[0-9a-f]{64} [ *]porelo-planner\$' SHA256SUMS | sha256sum --strict --quiet -c -"
 
-# The planner and its probe as given, each against the digest SHA256SUMS names, each named there.
+# The planner as given, against the digest SHA256SUMS names.
 planner_checked() {
     [ -n "$planner" ] || return 0
-    local file
-    for file in $(planner_files); do
-        [ -f "$planner/$file" ] || {
-            echo "walk: $planner holds no $file" >&2
-            return 1
-        }
-        grep -Eq "^[0-9a-f]{64} [ *]$file\$" "$planner/SHA256SUMS" 2>/dev/null || {
-            echo "walk: $planner/SHA256SUMS names no digest of $file" >&2
-            return 1
-        }
-    done
-    (cd "$planner" && sha256sum --strict --quiet -c SHA256SUMS) || {
-        echo "walk: what $planner holds is not what its SHA256SUMS names" >&2
+    [ -f "$planner/porelo-planner" ] || {
+        echo "walk: $planner holds no porelo-planner" >&2
+        return 1
+    }
+    grep -Eq '^[0-9a-f]{64} [ *]porelo-planner$' "$planner/SHA256SUMS" 2>/dev/null || {
+        echo "walk: $planner/SHA256SUMS names no digest of porelo-planner" >&2
+        return 1
+    }
+    (cd "$planner" && bash -c "$PLANNER_DIGEST") || {
+        echo "walk: the porelo-planner $planner holds is not what its SHA256SUMS names" >&2
         return 1
     }
 }
@@ -307,7 +305,7 @@ check() {
     planner_checked
     porelo_checked
     # shellcheck disable=SC2016 # expanded on the VM, not here
-    missing=$(on_vm 'for t in xvfb-run dbus-run-session clang cmake ninja pkg-config git curl jq xz python3 porelo; do
+    missing=$(on_vm "mode=$mode; "'for t in xvfb-run dbus-run-session clang cmake ninja pkg-config git curl jq xz python3 porelo; do
             command -v "$t" >/dev/null || echo "tool $t"
         done
         for p in libgtk-3-dev libsecret-1-dev; do dpkg -s "$p" >/dev/null 2>&1 || echo "package $p"; done
@@ -315,12 +313,33 @@ check() {
         [ -s "$c/identity/card" ] || echo "no porelo identity here: copy in the test person'"'"'s card"
         [ -s "$c/organization.yml" ] || echo "porelo follows no organization here: copy in its organization.yml"
         [ ! -x /usr/libexec/porelo/planner ] ||
-            echo "a packaged planner at /usr/libexec/porelo/planner, which the window starts before the one on its path"') || {
+            echo "a packaged planner at /usr/libexec/porelo/planner, which the account'"'"'s porelo-planner service starts beside the run'"'"'s"
+        # One planner runs per account, and the window follows it. Cleaning a kept run up needs none of this.
+        if [ "$mode" != clean ]; then
+            unit=porelo-planner.service
+            at=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/porelo-planner/planner.sock
+            state=$(systemctl --user is-active "$unit" 2>/dev/null) || true
+            case "$state" in
+            inactive | failed)
+                if curl -s -o /dev/null --max-time 10 --unix-socket "$at" http://localhost/health; then
+                    echo "another planner answers at $at already; end it first $(systemctl --user list-units --plain --no-legend "walk-planner-*" | sed "s/ .*//; s/^/(systemctl --user stop /; s/\$/)/" | tr "\n" " ")"
+                fi ;;
+            "") echo "whether the user unit $unit runs could not be asked" ;;
+            *) echo "the user unit $unit is $state, and the window would follow its planner: systemctl --user stop $unit" ;;
+            esac
+            # One started by hand may not answer yet.
+            for p in /proc/[0-9]*; do
+                exe=$(readlink "$p/exe" 2>/dev/null) || continue
+                case "${exe% (deleted)}" in
+                */porelo-planner | */porelo/planner) echo "a planner runs as process ${p#/proc/}, $exe; end it first" ;;
+                esac
+            done
+        fi') || {
         echo "walk: $vm cannot be reached with $vm_key" >&2
         return 1
     }
     if [ -n "$missing" ]; then
-        echo "walk: $vm lacks:" >&2
+        echo "walk: $vm is not as a run needs it:" >&2
         printf '%s\n' "$missing" | sed 's/^/  /' >&2
         local packages
         packages=$(printf '%s\n' "$missing" | sed -n 's/^package //p; s/^tool xvfb-run$/xvfb/p; s/^tool \(clang\|cmake\|git\|curl\|jq\)$/\1/p;
@@ -476,7 +495,8 @@ done
     echo "walk: WALK_FORGE_TOKEN names no program printing the forge's token" >&2
     exit 1
 }
-[ "$mode" != run ] || { [ -n "${WALK_PROVIDER_KEY_FILE:-}" ] && [ -r "$WALK_PROVIDER_KEY_FILE" ] && [ -s "$WALK_PROVIDER_KEY_FILE" ]; } || {
+# A resume too: the report is blanked of it.
+[ "$mode" = clean ] || { [ -n "${WALK_PROVIDER_KEY_FILE:-}" ] && [ -r "$WALK_PROVIDER_KEY_FILE" ] && [ -s "$WALK_PROVIDER_KEY_FILE" ]; } || {
     echo "walk: WALK_PROVIDER_KEY_FILE names no readable file holding the OpenRouter key" >&2
     exit 1
 }
@@ -534,7 +554,7 @@ run="walk/$name"
 mkdir -p "$report"
 # A report left from an earlier run would be read as this one's.
 rm -f "$report/results.json" "$report/run.log" "$report/report.html" "$report/results.xml" "$report/scenarios.txt" \
-    "$report/steps.txt" "$report/probe.log"
+    "$report/steps.txt" "$report/probe.log" "$report/planner.log"
 rm -rf "$report/pictures"
 
 # Read once and kept in this shell alone, for the vault and for the forge's API in the set-up and the clean-up.
@@ -601,9 +621,7 @@ EOF
 # The porelo project's own repository is followed from the story's copy in the organization, where the planner reads
 # its planning: porelo names a project's own upstream only from `central` under project.yml's `project:`, so a copy that
 # names none there is given its own. The walk's stories and issues are kept by the planner in a local directory on the
-# VM, never in Git: the copy names `tracker: {kind: local}` in place of any tracker its template names. The planner
-# reads a repository only with the prefixes of its issues, so each repository that names none is given its own, F and a
-# letter in the order they stand (FA, FB, ...).
+# VM, never in Git: the copy's planner.yml names the local tracker in place of any its template names.
 cat >"$work/central.py" <<'EOF'
 import re, sys
 central = sys.argv[1]
@@ -619,24 +637,8 @@ block = [line for line in lines[head + 1:end] if line.strip()]
 indent = re.match(r"[ \t]*", block[0])[0] if block else "    "
 if not any(re.match(re.escape(indent) + r"central\s*:", line) for line in block):
     lines.insert(head + 1, f'{indent}central: "{central}"')
-head, end = block_of("repositories")
-entries = [i for i in range(head + 1, end) if re.match(r"([ \t]+)[^ \t#][^:]*:\s*$", lines[i])]
-outer = min((len(re.match(r"[ \t]*", lines[i])[0]) for i in entries), default=0)
-entries = [i for i in entries if len(re.match(r"[ \t]*", lines[i])[0]) == outer]
-for n, at in reversed(list(enumerate(entries))):
-    stop = entries[n + 1] if n + 1 < len(entries) else end
-    inner = [line for line in lines[at + 1:stop] if line.strip()]
-    pad = re.match(r"[ \t]*", inner[0])[0] if inner else " " * (outer + 2)
-    if not any(re.match(re.escape(pad) + r"issues\s*:", line) for line in inner):
-        lines.insert(at + 1, f"{pad}issues: [F{chr(ord('A') + n)}]")
-at = next((i for i, line in enumerate(lines) if re.match(r"tracker\s*:", line)), None)
-if at is not None:
-    end = next((i for i in range(at + 1, len(lines)) if lines[i].strip() and not lines[i][:1].isspace()), len(lines))
-    del lines[at:end]
-while lines and not lines[-1].strip():
-    lines.pop()
-lines += ["tracker:", "  kind: local", ""]
 open("project.yml", "w", encoding="utf-8").write("\n".join(lines))
+open("planner.yml", "w", encoding="utf-8").write("tracker:\n  kind: local\n")
 EOF
 
 # One call of GitHub's API: the token reaches curl on its standard input as a config line. Prints the status; the
@@ -761,7 +763,102 @@ print(answer["default_branch"], "true" if answer["private"] else "false")' "$wor
     fi
 fi
 
-# Taken away on every ending, in this order: what still runs of the window's part and the planner it started, the
+# The run's planner as a unit of the account's user manager, named for the run.
+planner_unit() { printf 'walk-planner-%s.service\n' "${name#walk-}"; }
+
+# Starts the run's planner as the package's porelo-planner.service starts the packaged one: no argument and the same
+# settings, so that systemd starts it again where it ends itself for a changed limits line. Only its environment is the
+# run's: PORELO_EXECUTABLE and PATH name the account's own porelo, which lends git the login; PORELO_VAULT is the run's
+# vault, which holds it; GIT_CONFIG_GLOBAL is the run's git configuration, never the account's own.
+start_the_planner() {
+    on_vm "porelo=\$(readlink -f \"\$(command -v porelo)\") && exec systemd-run --user --quiet --collect --unit=$(planner_unit) \\
+        --description='The planner of the walk $name' --service-type=exec \\
+        --property=After=porelod.service --property=StartLimitIntervalSec=300 --property=StartLimitBurst=5 \\
+        --property=Restart=on-failure --property=RestartSec=5 --property=RestartPreventExitStatus='64 75 78' \\
+        --property=RestartForceExitStatus=3 --property=SuccessExitStatus=143 --property=TimeoutStopSec=90 \\
+        --setenv=PORELO_EXECUTABLE=\"\$porelo\" --setenv=PATH=\"\$PATH\" --setenv=XDG_RUNTIME_DIR=/run/user/\$(id -u) \\
+        --setenv=PORELO_VAULT=\"$vault\" --setenv=GIT_CONFIG_GLOBAL=\$HOME/$run/gitconfig \\
+        \$HOME/$run/bin/porelo-planner" </dev/null
+}
+
+# Waits until the process of the unit itself answers GET /health on the planner's socket, and goes on answering for 40
+# seconds: it looks every 30 seconds whether it has to start anew for the limits line porelod gave it, and a restart
+# then, 5 seconds later, would meet the window. Who answers is told by the socket's own word on its process, so neither
+# a socket left by an earlier planner nor another planner of the account passes for it.
+cat >"$work/planner-answers.py" <<'EOF'
+import os, socket, struct, subprocess, sys, time
+unit, bound, held = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+path = f"/run/user/{os.getuid()}/porelo-planner/planner.sock"
+def shown():
+    said = subprocess.run(["systemctl", "--user", "show", "--property=ActiveState,MainPID", unit],
+                          capture_output=True, text=True, timeout=30, check=True)
+    return dict(line.split("=", 1) for line in said.stdout.splitlines() if "=" in line)
+def asked():
+    with socket.socket(socket.AF_UNIX) as s:
+        s.settimeout(10)
+        s.connect(path)
+        pid = struct.unpack("3i", s.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[0]
+        s.sendall(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+        return str(pid), s.makefile("rb").readline().decode("latin-1").strip()
+started = time.monotonic()
+who = since = None
+last = "nothing answered"
+while time.monotonic() - started < bound:
+    state = shown()
+    if state["ActiveState"] in ("inactive", "failed"):
+        sys.exit(f"walk: the unit {unit} ended before its planner answered for {held} seconds; last: {last}")
+    try:
+        pid, status = asked()
+        if pid != state["MainPID"]:
+            who, last = None, f"process {pid} answers at {path}, the unit's is {state['MainPID']}"
+        elif status.split()[1:2] != ["200"]:
+            who, last = None, f"GET /health at {path} answered {status!r}"
+        elif who != pid:
+            who, since, last = pid, time.monotonic(), f"process {pid} answers"
+        elif time.monotonic() - since >= held:
+            print(f"walk: the run's planner answers, unit {unit}, process {pid}")
+            sys.exit(0)
+    except OSError as refused:
+        who, last = None, f"{path}: {refused}"
+    time.sleep(1)
+sys.exit(f"walk: the planner of the unit {unit} did not answer for {held} seconds within {bound} seconds; last: {last}")
+EOF
+
+# Ends the run's planner by its unit, and waits for it; false where the unit cannot be told to have ended.
+# shellcheck disable=SC2329 # run by cleanup, on the EXIT trap
+stop_the_planner() {
+    [ -n "$planner" ] || return 0
+    case $(on_vm "systemctl --user stop $(planner_unit) 2>/dev/null; systemctl --user is-active $(planner_unit) 2>/dev/null || true" </dev/null) in
+    inactive | failed) ;;
+    *) return 1 ;;
+    esac
+}
+
+# Blanks the run's forge token and the provider's key wherever the files named may show them: the token goes in on
+# standard input, the key is read from its file, neither reaches a command line.
+blank_secrets() {
+    printf '%s' "${token:-}" | python3 -I -c '
+import sys
+secrets = [sys.stdin.read().strip()]
+try:
+    secrets.append(open(sys.argv[1]).read().strip())
+except OSError:
+    pass
+secrets = [each for each in secrets if len(each) >= 8]
+for path in sys.argv[2:]:
+    try:
+        text = open(path, encoding="utf-8", errors="surrogateescape").read()
+    except OSError:
+        continue
+    blanked = text
+    for each in secrets:
+        blanked = blanked.replace(each, "<token>")
+    if blanked != text:
+        open(path, "w", encoding="utf-8", errors="surrogateescape").write(blanked)
+' "${WALK_PROVIDER_KEY_FILE:-/nonexistent}" "$@" || echo "walk: the report could not be blanked of the run's secrets" >&2
+}
+
+# Taken away on every ending, in this order: what still runs of the window's part and the run's planner, the
 # planner's own state of the project as it stood before the run, the run's tasks, the story's repositories the run
 # made, the forge's token and its declaration, porelod's agent put back, the run's copy.
 porelo_commit='' swapped='' pointed='' agent_before='' holder='' central_match='' vault='' declared='' taken='' planned=''
@@ -787,8 +884,9 @@ fi
 # shellcheck disable=SC2329
 cleanup() {
     if [ -n "$kept" ]; then
-        # Only the window's part goes; the state stays for a repair by hand and the next step.
+        # Only the window's part and the run's planner go; the state stays for a repair by hand and the next step.
         on_vm "if [ -f ~/$run/pid ]; then kill -TERM -- -\$(cat ~/$run/pid) 2>/dev/null || true; fi" </dev/null || true
+        stop_the_planner || echo "walk: the run's planner may still run on $vm: systemctl --user stop $(planner_unit)" >&2
         [ -z "$holder" ] || kill "$holder" 2>/dev/null || true
         token=''
         rm -rf "$work"
@@ -796,8 +894,10 @@ cleanup() {
         echo "walk: or take it away with: tool/walk_idea.sh clean ${reached[*]} --report $report" >&2
         return
     fi
-    on_vm "if [ -f ~/$run/pid ]; then kill -TERM -- -\$(cat ~/$run/pid) 2>/dev/null || true; fi
-        for p in /proc/[0-9]*; do
+    on_vm "if [ -f ~/$run/pid ]; then kill -TERM -- -\$(cat ~/$run/pid) 2>/dev/null || true; fi" </dev/null || true
+    stop_the_planner || left+=("the run's planner on $vm (systemctl --user stop $(planner_unit) there)")
+    # The last resort, for one its unit did not end.
+    on_vm "for p in /proc/[0-9]*; do
             [ \"\$(readlink \$p/exe 2>/dev/null)\" != \$HOME/$run/bin/porelo-planner ] || kill -TERM \${p#/proc/} 2>/dev/null || true
         done" </dev/null || true
     if [ -n "$planned" ]; then
@@ -905,10 +1005,10 @@ cleanup() {
             left+=("the planner's state, cache and items of $project on $vm"
                 "(~/.local/state/porelo-planner/$project, ~/.cache/porelo-planner/$project, ~/.local/share/porelo-planner/items/$project)")
     fi
-    if [ -n "$declared" ]; then
-        as_the_person_on_vm "porelo credentials forget '$central_match'" </dev/null >/dev/null 2>&1 ||
-            left+=("the declaration of $central_match on $vm (porelo credentials forget there)")
-    fi
+    for each in $declared; do
+        on_vm "${in_vault:-}porelo credentials forget '$each'" </dev/null >/dev/null 2>&1 ||
+            left+=("the credential $each on $vm (porelo credentials forget $each there)")
+    done
     if [ -n "$vault" ]; then
         # Also where it was kept beside the run.
         on_vm "v=$vault; [ -f \$v ] || v=\$HOME/$run.vault/vault.bin; PORELO_VAULT=\$v porelo vault lock" \
@@ -1145,29 +1245,21 @@ tip_of() {
     shaped "the tip of $1" "$tip" '[0-9a-f]{40,64}'
     printf '%s\n' "$tip"
 }
+# One call of porelod's contract with the JSON object it takes; prints the JSON object it answers, a refusal's too.
 porelod_call() {
-    on_vm "python3 -I -c 'import json, os, socket, sys
-s = socket.socket(socket.AF_UNIX)
-s.connect(\"/run/user/%d/porelo/porelod.sock\" % os.getuid())
-s.sendall(json.dumps({\"method\": \"org.fuin.porelo.Tasks1.\" + sys.argv[1], \"parameters\": json.loads(sys.argv[2])}).encode() + bytes(1))
-b = b\"\"
-while not b.endswith(bytes(1)):
-    got = s.recv(65536)
-    if not got:
-        break
-    b += got
-print(b.rstrip(bytes(1)).decode())' $1 '$2'" </dev/null
+    on_vm "curl -sS --fail-with-body --max-time 120 --unix-socket /run/user/\$(id -u)/porelo/porelod.sock \\
+        -H 'Content-Type: application/json' -H 'Accept: application/json' -d '$2' http://localhost/TaskControl/$1" </dev/null
 }
 # The containers and task names of the porelo project's tasks porelod lists, one a line; none where it cannot be asked.
 project_tasks() {
     porelod_call List '{}' 2>/dev/null | python3 -I -c 'import json, sys
-for task in json.load(sys.stdin)["parameters"]["tasks"]:
+for task in json.load(sys.stdin)["tasks"]:
     if task.get("project") == sys.argv[1]:
         print(task.get("container") or task.get("name") or "", task.get("task") or "")' "$porelo_project" 2>/dev/null |
         tr ' ' '\n' | grep -Ex '[A-Za-z0-9][A-Za-z0-9._-]{2,}' || true
 }
 placed() { porelod_call Projects '{}' | python3 -I -c 'import json, sys
-print(any(p.get("name") == sys.argv[1] for p in json.load(sys.stdin)["parameters"]["projects"]))' "$porelo_project"; }
+print(any(p.get("name") == sys.argv[1] for p in json.load(sys.stdin)["projects"]))' "$porelo_project"; }
 # A run whose copy on the VM is gone was taken away already, by its own ending or an earlier clean: nothing of the
 # forge or the VM is touched again, as what a second clean would judge is no longer the run's.
 if [ "$mode" = clean ] && [ "$(on_vm "if [ -d ~/$run ]; then echo kept; else echo gone; fi" </dev/null || true)" = gone ]; then
@@ -1185,10 +1277,9 @@ trap cleanup EXIT
 echo "walk: $commit to $vm:~/$run as $name"
 git -C "$here" archive --format=tar HEAD | on_vm "mkdir -p ~/$run/bin && tar -x -C ~/$run"
 if [ "$mode" = run ] && [ -n "$planner" ]; then
-    # shellcheck disable=SC2046 # the names are fixed words without spaces
-    tar -C "$planner" -c $(planner_files) SHA256SUMS | on_vm "tar -x -C ~/$run/bin"
+    tar -C "$planner" -c porelo-planner SHA256SUMS | on_vm "tar -x -C ~/$run/bin"
     # Checked again where it runs: what arrived is what was checked here.
-    on_vm "cd ~/$run/bin && sha256sum --strict --quiet -c SHA256SUMS && chmod 755 $(planner_files | tr '\n' ' ')" </dev/null || {
+    on_vm "cd ~/$run/bin && $PLANNER_DIGEST && chmod 755 porelo-planner" </dev/null || {
         echo "walk: the planner copied to $vm is not what SHA256SUMS names" >&2
         exit 1
     }
@@ -1207,7 +1298,8 @@ if [ "$mode" = run ]; then
         swapped=yes
         # Checked again where it runs; the person's own ones are kept beside, never overwritten by a second run's.
         on_vm "set -e; cd ~/$run/porelo; sha256sum --strict --quiet -c SHA256SUMS; chmod 755 porelo porelod
-        cd ~/.local/bin; for f in porelo porelod; do [ -f \$f.walk-kept ] || mv \$f \$f.walk-kept; cp ~/$run/porelo/\$f \$f; done
+        cd ~/.local/bin; for f in porelo porelod; do
+            [ -f \$f.walk-kept ] || mv \$f \$f.walk-kept; cp ~/$run/porelo/\$f \$f.walk-new; mv -f \$f.walk-new \$f; done
         systemctl --user restart porelod
         for _ in \$(seq 50); do [ -S /run/user/\$(id -u)/porelo/porelod.sock ] && break; sleep 0.2; done
         systemctl --user is-active --quiet porelod" </dev/null || {
@@ -1256,8 +1348,8 @@ if [ "$mode" = run ]; then
         exit 1
     }
 
-    # The forge's token in a vault of the run's own, declared for the organization's forge, as tool/rehearse_window.sh
-    # does it with REHEARSAL_CENTRAL_TOKEN: the account's vault is never opened, read or changed.
+    # The forge's token in a vault of the run's own, declared for the organization's forge: the account's vault is never
+    # opened, read or changed.
     central_match=$(as_the_person_on_vm "porelo org --json --refresh" </dev/null 2>/dev/null | python3 -I -c 'import json, re, sys
 a = json.load(sys.stdin)
 m = re.search(re.escape(a["forge"]) + r"[:/]+([A-Za-z0-9_.-]+)/", a["address"])
@@ -1280,25 +1372,21 @@ print("https://" + a["forge"] + "/" + m[1] + "/" if m else "")') || true
         echo "walk: a vault of the run's own could not be made on $vm" >&2
         exit 1
     }
-    printf '%s\n' "$token" | on_vm "${in_vault}porelo vault put --json central-forge" >/dev/null || {
-        echo "walk: the forge token could not be put into the run's vault on $vm" >&2
+    # Each a record of the person's under the run's own id, its secret in the run's vault; the clean-up forgets it. One
+    # of the person's own for the same instance collides, and porelo's words say which.
+    printf '%s' "$token" | on_vm "${in_vault}porelo credentials declare --id walk-forge --instance 'github@$central_match' \\
+        --holder PERSON --account '$login' --kind token" >/dev/null || {
+        echo "walk: the forge's token could not be declared on $vm" >&2
         exit 1
     }
-    # The tasks' agent pi signs in at OpenRouter with the key stored under the provider's name in porelod's vault.
-    on_vm "${in_vault}porelo vault put --json openrouter" <"$WALK_PROVIDER_KEY_FILE" >/dev/null || {
-        echo "walk: the OpenRouter key could not be put into the run's vault on $vm" >&2
+    declared=walk-forge
+    # The tasks' agent pi signs in at OpenRouter with it.
+    tr -d '\r\n' <"$WALK_PROVIDER_KEY_FILE" | on_vm "${in_vault}porelo credentials declare --id walk-openrouter --instance openrouter@https://openrouter.ai/ \\
+        --holder PERSON --kind api-key" >/dev/null || {
+        echo "walk: the OpenRouter key could not be declared on $vm" >&2
         exit 1
     }
-    if as_the_person_on_vm "porelo credentials list" </dev/null | awk '{print $1}' | grep -qxF "$central_match"; then
-        echo "walk: the person on $vm declares $central_match already; that declaration is used"
-    else
-        declared=yes
-        as_the_person_on_vm "porelo credentials declare '$central_match' --kind token --vault central-forge" \
-            </dev/null >/dev/null || {
-            echo "walk: $central_match could not be declared on $vm" >&2
-            exit 1
-        }
-    fi
+    declared+=' walk-openrouter'
     # porelod reads the organization's https addresses with the vault it was started with: for the run, the run's own.
     on_vm "set -e; systemctl --user set-environment PORELO_VAULT=$vault; systemctl --user restart porelod
     for _ in \$(seq 50); do [ -S /run/user/\$(id -u)/porelo/porelod.sock ] && break; sleep 0.2; done
@@ -1408,6 +1496,16 @@ on_vm "set -e; umask 077; printf '[credential \"https://github.com/%s\"]\\n\\the
     echo "walk: git on $vm cannot read https://github.com/$org/$porelo_project through the run's vault" >&2
     exit 1
 }
+if [ -n "$planner" ]; then
+    echo "walk: the run's planner starts as $(planner_unit)"
+    if ! start_the_planner || ! on_vm "python3 -I - $(planner_unit) 180 40" <"$work/planner-answers.py"; then
+        on_vm "journalctl --user --no-pager --unit=$(planner_unit)" </dev/null >"$report/planner.log" 2>&1 || true
+        blank_secrets "$report/planner.log"
+        tail -n 20 "$report/planner.log" >&2
+        echo "walk: the run's planner does not answer on $vm; the journal of its unit $(planner_unit) is in $report/planner.log" >&2
+        exit 1
+    fi
+fi
 # The steps an earlier attempt of this run noted; this attempt is judged on the ones after them.
 steps_before=$(on_vm "cat ~/$run/steps.txt 2>/dev/null | wc -l" </dev/null) && [[ $steps_before =~ ^[0-9]+$ ]] || steps_before=0
 # In a session of its own whose number is kept, so an ending here takes the whole of it down there too. In a scope of
@@ -1427,13 +1525,13 @@ forwarding=''
     "
 as_the_person_on_vm \
     "$forwarding cd ~/$run && exec systemd-run --user --scope --quiet setsid sh -c 'echo \$\$ >pid; exec \"\$@\"' walk env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS \
-        PATH=\$HOME/$run/bin:\$HOME/$flutter_dir/bin:\$PATH \
+        PATH=\$HOME/$flutter_dir/bin:\$PATH \
         PORELO_E2E_HOST=localhost PORELO_E2E_REMOTE_SOCKET=/run/user/\$(id -u)/porelo/porelod.sock \
         PORELO_E2E_ACCOUNT_RUNTIME=1 XDG_RUNTIME_DIR=/run/user/\$(id -u) \
         PORELO_E2E_OWN_SETTINGS=1 $in_vault \
         GIT_CONFIG_GLOBAL=\$HOME/$run/gitconfig \
         PORELO_WALK_PROJECT='$project' PORELO_WALK_PORELO_PROJECT='$porelo_project' PORELO_WALK_AGENT='$agent' PORELO_WALK_MODEL='$task_model' \
-        PORELO_WALK_PROBE=\$HOME/$run/bin/planner-probe.sh PORELO_WALK_PLANNER=\$HOME/$run/bin/porelo-planner \
+        PORELO_WALK_PROBE=\$HOME/$run/tool/planner-probe.sh PORELO_WALK_PLANNER=\$HOME/$run/bin/porelo-planner \
         PORELO_WALK_OWN_URL='https://github.com/$org/$project' PORELO_WALK_ISSUE_REPOS='${issue_repos[*]}' \
         PORELO_WALK_ISSUE_HEADS='$issue_heads' PORELO_WALK_SINCE='$since' PORELO_WALK_TASK_MINUTES='$task_minutes' \
         PORELO_WALK_AGENT_QUIT='$agent_quit' \
@@ -1447,28 +1545,7 @@ as_the_person_on_vm \
 # The steps and pictures, before the run's copy is taken away; a run taken up again adds its steps to the earlier ones.
 on_vm "cat ~/$run/steps.txt 2>/dev/null" </dev/null >"$report/steps.txt" || true
 on_vm "cat ~/$run/probe.log 2>/dev/null" </dev/null >"$report/probe.log" || true
-# What came back is blanked of the run's forge token and the provider's key wherever it may show: the token goes in on
-# standard input, the key is read from its file, neither reaches a command line.
-printf '%s' "${token:-}" | python3 -I -c '
-import sys
-secrets = [sys.stdin.read().strip()]
-try:
-    secrets.append(open(sys.argv[1]).read().strip())
-except OSError:
-    pass
-secrets = [each for each in secrets if len(each) >= 8]
-for path in sys.argv[2:]:
-    try:
-        text = open(path, encoding="utf-8", errors="surrogateescape").read()
-    except OSError:
-        continue
-    blanked = text
-    for each in secrets:
-        blanked = blanked.replace(each, "<token>")
-    if blanked != text:
-        open(path, "w", encoding="utf-8", errors="surrogateescape").write(blanked)
-' "${WALK_PROVIDER_KEY_FILE:-/nonexistent}" "$report/steps.txt" "$report/probe.log" "$report/run.log" "$report/results.json" ||
-    echo "walk: the report could not be blanked of the run's secrets" >&2
+blank_secrets "$report/steps.txt" "$report/probe.log" "$report/run.log" "$report/results.json"
 tail -n +"$((steps_before + 1))" "$report/steps.txt" >"$work/these-steps"
 if on_vm "[ -d ~/$run/pictures ]" </dev/null; then on_vm "tar -C ~/$run -c pictures" </dev/null | tar -x -C "$report" || true; fi
 [ "$status" -ne 124 ] || echo "walk: the window's part ran out its $budget minutes and was stopped" | tee -a "$report/run.log" >&2

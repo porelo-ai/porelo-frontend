@@ -10,7 +10,7 @@ import 'package:xterm/xterm.dart';
 import 'e2e.dart';
 import 'rehearsal.dart';
 
-/// A real idea's walk, as `tool/walk_idea.sh` names it: the project, the planner it put on the path, the planner's
+/// A real idea's walk, as `tool/walk_idea.sh` names it: the project, the planner it started, the planner's
 /// probe and the forge the project's repositories are on.
 abstract final class Walk {
   /// The project the window and the probe name.
@@ -28,7 +28,7 @@ abstract final class Walk {
   /// The planner's read-only probe.
   static String get probe => _required('PORELO_WALK_PROBE');
 
-  /// The planner the driver put first on the path.
+  /// The planner the driver started for the run.
   static String get planner => _required('PORELO_WALK_PLANNER');
 
   /// The project repository's clone URL.
@@ -247,14 +247,13 @@ Future<void> untilEveryTaskBound(WidgetTester tester, List<String> containers, S
 Future<bool> probeHolds(List<String> check) async => (await _probe(check)).exitCode == 0;
 
 Future<ProcessResult> _probe(List<String> check) async {
-  // The window's planner writes its address under the window's runtime directory; porelo answers under the account's.
+  // The run's planner and porelo both answer under the account's runtime directory.
   final ran = await Process.run(
     Walk.probe,
     check,
     environment: {
       'PLANNER_PROJECT': Walk.project,
       'PORELO_PROJECT': Walk.poreloProject,
-      'PLANNER_ADDRESS_FILE': plannerAddressFile(),
       'XDG_RUNTIME_DIR': await theAccountsRuntime(),
     },
   );
@@ -270,8 +269,7 @@ Future<ProcessResult> _probe(List<String> check) async {
   return blanked;
 }
 
-/// [text] with every secret the walk may come by blanked to `<token>`: the planner's bearer token, a forge token of the
-/// window's environment and the provider's key where its file can be read here. The driver blanks its own forge token
+/// [text] with every secret the walk may come by blanked to `<token>`: a forge token of the window's environment and the provider's key where its file can be read here. The driver blanks its own forge token
 /// and the provider key once more in every file it brings back.
 String withoutSecrets(String text) {
   for (final secret in _secrets()) {
@@ -281,8 +279,7 @@ String withoutSecrets(String text) {
 }
 
 /// Writes one call of the probe into the run's probe log, `PORELO_WALK_PROBE_LOG`: when, what was asked, its exit code
-/// and all it printed, held or not. A token it might print is never written: the planner's, read from its address
-/// file, and a forge's from the environment are blanked.
+/// and all it printed, held or not; its caller has blanked the secrets in it.
 void _logProbe(List<String> check, ProcessResult ran) {
   final into = Platform.environment['PORELO_WALK_PROBE_LOG'] ?? '';
   if (into.isEmpty) return;
@@ -302,11 +299,11 @@ void _logProbe(List<String> check, ProcessResult ran) {
   );
 }
 
-/// The secrets a probe's output could carry: the planner's bearer token, a forge token of the environment, and the
-/// provider's key, read from its file where the walk names one this window can read.
+/// The secrets a probe's output could carry: a forge token of the environment, and the provider's key, read from its
+/// file where the walk names one this window can read.
 List<String> _secrets() {
   final tokens = <String>[
-    for (final name in ['PLANNER_TOKEN', 'PORELO_FORGE_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'])
+    for (final name in ['PORELO_FORGE_TOKEN', 'GH_TOKEN', 'GITHUB_TOKEN'])
       if ((Platform.environment[name] ?? '').length >= 8) Platform.environment[name]!,
   ];
   for (final name in ['WALK_PROVIDER_KEY_FILE', 'PORELO_WALK_PROVIDER_KEY_FILE']) {
@@ -318,12 +315,6 @@ List<String> _secrets() {
     } on FileSystemException {
       // Not readable here: the driver blanks it in what it brings back.
     }
-  }
-  try {
-    final address = jsonDecode(File(plannerAddressFile()).readAsStringSync());
-    if (address case {'token': final String token} when token.length >= 8) tokens.add(token);
-  } on Object {
-    // No address file yet, or none readable: no planner token to blank.
   }
   return tokens;
 }
@@ -556,8 +547,8 @@ Future<Map<String, dynamic>> untilItEnds(
   }
 }
 
-/// Whether a process of this account runs the planner the driver put on the path.
-bool thePathsPlannerRuns() => plannerRunsFrom(Walk.planner);
+/// Whether a process of this account runs the planner the driver started for the run.
+bool theRunsPlannerRuns() => plannerRunsFrom(Walk.planner);
 
 /// Where this computer's planner writes its address, as the window reads it: under `%LOCALAPPDATA%` on Windows, under
 /// the window's runtime directory elsewhere.
