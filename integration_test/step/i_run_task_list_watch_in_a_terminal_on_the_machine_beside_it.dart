@@ -16,6 +16,7 @@ Future<void> iRunTaskListWatchInATerminalOnTheMachineBesideIt(WidgetTester teste
       within: const Duration(seconds: 20),
       asked: () => 'asked for a prompt in the terminal on the machine; it showed nothing',
     );
+    beside.recorded = true;
     beside.say('porelo task list --watch');
     await until(
       tester,
@@ -37,7 +38,9 @@ Future<void> iRunTaskListWatchInATerminalOnTheMachineBesideIt(WidgetTester teste
   goesOn: true,
 );
 
-/// Whether a `porelo task list --watch` runs on the machine; the bracket keeps pgrep from finding itself.
+/// Whether this account runs a `porelo task list --watch` on the machine; the bracket keeps pgrep from finding itself.
 Future<bool> theWatchRuns() async =>
-    (await inThePlayedAccount("pgrep -f -- '[t]ask list --watch' >/dev/null && echo runs || echo ended")).trim() ==
+    (await inThePlayedAccount(
+      "pgrep -u \"\$(id -u)\" -f -- '[t]ask list --watch' >/dev/null && echo runs || echo ended",
+    )).trim() ==
     'runs';

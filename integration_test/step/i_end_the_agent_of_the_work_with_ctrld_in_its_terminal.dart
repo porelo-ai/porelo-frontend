@@ -18,6 +18,7 @@ Future<void> iEndTheAgentOfTheWorkWithCtrldInItsTerminal(WidgetTester tester) =>
     try {
       await intoTheTerminalOfTheWork(tester);
       await pressWithCtrl(tester, LogicalKeyboardKey.keyD);
+      noteTheEnding('Ctrl-D was sent');
       var running = '';
       await until(
         tester,
@@ -33,6 +34,7 @@ Future<void> iEndTheAgentOfTheWorkWithCtrldInItsTerminal(WidgetTester tester) =>
         within: const Duration(seconds: 60),
         asked: () => 'asked for the stub in $container to end on Ctrl-D; it still runs',
       );
+      noteTheEnding('the stub no longer ran in the container');
     } finally {
       await _endedOrStopped(tester, container);
     }
@@ -45,9 +47,13 @@ Future<void> _endedOrStopped(WidgetTester tester, String container) async {
   final by = DateTime.now().add(const Duration(seconds: 30));
   while (DateTime.now().isBefore(by)) {
     final work = await theWork();
-    if (work == null || hasEnded(work) || work['activity'] == 'ENDED' || work['activity'] == 'DONE') return;
+    if (work == null || hasEnded(work) || work['activity'] == 'ENDED' || work['activity'] == 'DONE') {
+      noteTheEnding('porelo listed ${work == null ? 'no such work' : '${work['state']} ${work['activity']}'}');
+      return;
+    }
     await pumpFor(tester, const Duration(seconds: 2));
   }
   debugPrint('porelo still lists $container running after its agent was ended; it is stopped');
+  noteTheEnding('porelo still listed it running; it was stopped');
   await inThePlayedAccount('porelo task stop $container >/dev/null');
 }

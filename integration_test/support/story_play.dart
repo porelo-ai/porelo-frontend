@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,6 +35,9 @@ abstract final class Played {
 
   /// The terminal on the machine beside the window, once it is opened.
   static TerminalOnTheMachine? beside;
+
+  /// How the agent of the work was ended, each part with its time, for a step that fails on what came of it.
+  static final List<String> ending = [];
 
   /// The reach of the work for a host nobody declared, while it runs.
   static Process? reach;
@@ -97,9 +101,11 @@ void _note(String line) {
 }
 
 /// What the terminal on the machine showed when a step failed, beside the window's picture: it is not in the window.
+/// What it last received, and when it was read, is printed, so a change that never arrived is told from one not shown.
 void _keepTheTerminalBeside(String number) {
   final into = Platform.environment['PORELO_REHEARSAL_SHOTS'] ?? '';
   final beside = Played.beside;
+  if (beside != null) debugPrint('step $number, the terminal on the machine:\n${beside.record}');
   if (into.isEmpty || beside == null) return;
   try {
     Directory(into).createSync(recursive: true);
@@ -122,7 +128,10 @@ class TerminalOnTheMachine {
         : Pty.start('ssh', ['-tt', ...E2e.ssh, E2e.host], columns: columns, rows: rows);
     final opened = TerminalOnTheMachine._(channel, terminal);
     terminal.onOutput = channel.send;
-    opened._reading = channel.output.transform(const Utf8Decoder(allowMalformed: true)).listen(terminal.write);
+    opened._reading = channel.output.transform(const Utf8Decoder(allowMalformed: true)).listen((words) {
+      opened._note('received ${jsonEncode(words)}');
+      terminal.write(words);
+    });
     return opened;
   }
 
@@ -133,11 +142,32 @@ class TerminalOnTheMachine {
 
   StreamSubscription<String>? _reading;
 
+  final List<String> _record = [];
+
+  /// Whether it is recorded: only while the watch runs, since a build's log is public and what a login prints is not
+  /// the story's to know.
+  bool recorded = false;
+
+  /// The last of what it received, escapes written out, and of its readings, in order, each with its time.
+  String get record => _record.join('\n');
+
+  void _note(String what) {
+    if (!recorded) return;
+    _record.add('${DateTime.now().toUtc().toIso8601String()} $what');
+    if (_record.length > 400) _record.removeAt(0);
+  }
+
   /// Everything it shows, its scrollback with it, each line without its trailing blanks.
   String get text => lines.join('\n');
 
   /// The lines it shows, its scrollback with them.
-  List<String> get lines => terminal.buffer.getText().split('\n').map((each) => each.trimRight()).toList();
+  List<String> get lines => read();
+
+  /// Those lines; [asked] is what they are held against, for the record.
+  List<String> read([String asked = '']) {
+    _note('read $asked'.trimRight());
+    return terminal.buffer.getText().split('\n').map((each) => each.trimRight()).toList();
+  }
 
   /// Types [words] and presses Enter.
   void say(String words) {
@@ -238,7 +268,7 @@ Future<({String name, String state, String activity})> untilTheWatchShowsTheRow(
   final by = DateTime.now().add(within);
   while (true) {
     row = await theListedRow();
-    shown = beside.lines;
+    shown = beside.read(row == null ? 'while none was listed' : 'while listed ${row.state} ${row.activity}');
     if (row != null && (wanted == null || wanted(row))) {
       final listed = row;
       final seen = shown.any(
@@ -273,6 +303,50 @@ Future<void> pressWithCtrl(WidgetTester tester, LogicalKeyboardKey key, {bool sh
   }
   await pumpFor(tester);
 }
+
+/// Notes [what] of how the agent of the work was ended, with its time.
+void noteTheEnding(String what) => Played.ending.add('${DateTime.now().toUtc().toIso8601String()} $what');
+
+/// Prints what became of the work's agent: how it was ended, what the work's terminal in the window shows, porelo's row
+/// of the work, the programs in its container by their names alone, and the last lines of porelod's log that name it.
+/// Each part is asked on its own, so one that cannot be read keeps none of the others back.
+Future<void> printWhatBecameOfTheAgent() async {
+  final container = Played.container ?? '';
+  Future<void> part(String what, FutureOr<String> Function() ask) async {
+    String said;
+    try {
+      said = await Future.sync(ask).timeout(const Duration(seconds: 20));
+    } catch (missed) {
+      said = 'not read: $missed';
+    }
+    debugPrint('${DateTime.now().toUtc().toIso8601String()} $what:\n${withoutSecrets(said)}');
+  }
+
+  await part('how the agent was ended', () => Played.ending.join('\n'));
+  await part("the work's terminal in the window", () {
+    final lines = (Played.ofTheWork?.buffer.getText() ?? 'none').split('\n').map((each) => each.trimRight());
+    final said = lines.where((each) => each.isNotEmpty).toList();
+    return said.skip(max(0, said.length - 20)).join('\n');
+  });
+  await part('porelo task list --json', () async => jsonEncode(await theWork()));
+  // Names alone: a command line may hold what a log must not.
+  await part('the programs in the container', () => inTheWork('cat /proc/[0-9]*/comm 2>/dev/null | sort | uniq -c'));
+  // A machine rented for a run starts porelod with its output in a file, an installed one in the journal, whose own
+  // podman lines say nothing of the work.
+  await part(
+    "porelod's log of the work",
+    () => inThePlayedAccount(
+      '{ cat ~/porelod.log 2>/dev/null; journalctl --user -t porelod --no-pager -o cat; } '
+      '2>/dev/null | grep -F -- ${_quoted(container)} | tail -n 50; '
+      'journalctl --user -t porelo-steps --no-pager -o cat 2>/dev/null | grep -F -- ${_quoted(container)} | tail -n 50',
+    ),
+  );
+}
+
+/// [text] without what may be a secret: a token by its known beginning, and every long run of letters and digits.
+String withoutSecrets(String text) => text
+    .replaceAll(RegExp(r'\b(sk|gh[a-z]|github_pat|glpat|xox[a-z])[-_][\w-]+'), '<left out>')
+    .replaceAll(RegExp(r'[A-Za-z0-9+/=]{32,}'), '<left out>');
 
 /// Gives the work's terminal in the window the keyboard, as a person clicks into it.
 Future<Terminal> intoTheTerminalOfTheWork(WidgetTester tester) async {

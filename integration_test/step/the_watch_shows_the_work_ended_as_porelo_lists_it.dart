@@ -8,10 +8,15 @@ Future<void> theWatchShowsTheWorkEndedAsPoreloListsIt(WidgetTester tester) => pl
   '15 the watch shows the work ended, as porelo task list prints it',
   () async {
     // Its agent ended while the work still stands, or the work was stopped.
-    await untilTheWatchShowsTheRow(
-      tester,
-      wanted: (row) => const {'ended', 'done'}.contains(row.activity) || !row.state.startsWith('Up'),
-    );
+    try {
+      await untilTheWatchShowsTheRow(
+        tester,
+        wanted: (row) => const {'ended', 'done'}.contains(row.activity) || !row.state.startsWith('Up'),
+      );
+    } catch (_) {
+      await printWhatBecameOfTheAgent();
+      rethrow;
+    }
   },
   leansOn: 'watch',
   goesOn: true,

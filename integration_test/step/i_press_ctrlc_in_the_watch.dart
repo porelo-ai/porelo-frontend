@@ -17,6 +17,7 @@ Future<void> iPressCtrlcInTheWatch(WidgetTester tester) => played(
       within: const Duration(seconds: 10),
       asked: () => 'asked for the watch to end on Ctrl-C; it still runs',
     );
+    beside.recorded = false;
   },
   leansOn: 'watch',
   goesOn: true,
