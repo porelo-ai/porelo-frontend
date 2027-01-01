@@ -167,10 +167,18 @@ class WindowPlanningSource extends MockPlanningSource {
     String words, {
     String? agent,
     String? model,
+    AssistantStory? story,
     String? requestKey,
   }) async {
     assistantsAsked.add((agent: agent, model: model));
-    final assistant = await super.startAssistant(project, words, agent: agent, model: model, requestKey: requestKey);
+    final assistant = await super.startAssistant(
+      project,
+      words,
+      agent: agent,
+      model: model,
+      story: story,
+      requestKey: requestKey,
+    );
     final offer = assistant.start.offer;
     final start = switch ((assistantRefusal, assistantWaits)) {
       (final (String, String) refusal?, _) => StartedTask(
