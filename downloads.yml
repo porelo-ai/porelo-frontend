@@ -166,6 +166,8 @@ exempt:
     reason: Run by hand against a machine, never in the Build.
   - file: tool/walk_idea.sh
     reason: Run by hand against a machine, never in the Build.
+  - file: tool/planner-probe.sh
+    reason: Its curl asks the planner on this machine's own socket alone, and fetches nothing.
   - file: .github/workflows/artifactory-probe.yml
     reason: A probe started by hand, which asks Artifactory once on purpose.
   - file: .github/workflows/windows.yml
