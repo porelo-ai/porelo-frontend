@@ -14,11 +14,36 @@ void main() {
   late List<CarriedRole> roles;
   late List<_Child> children;
   late List<LoopbackCarrier> carriers;
+  // The listeners of a chosen port, until a carrier takes them over.
+  late Map<(InternetAddress, int), RawServerSocket> kept;
 
+  /// Chooses a port nobody holds on either family and keeps both of its listeners for [bindKept], so no other program
+  /// takes it before the carrier does.
+  Future<int> keptPort() async {
+    for (var tries = 1; ; tries++) {
+      final v4 = await LoopbackCarrier.bindExclusive(InternetAddress.loopbackIPv4, 0);
+      try {
+        final v6 = await LoopbackCarrier.bindExclusive(InternetAddress.loopbackIPv6, v4.port);
+        kept[(InternetAddress.loopbackIPv4, v4.port)] = v4;
+        kept[(InternetAddress.loopbackIPv6, v4.port)] = v6;
+        return v4.port;
+      } on SocketException {
+        await v4.close();
+        if (tries == 20) rethrow;
+      }
+    }
+  }
+
+  /// Hands over the listener [keptPort] keeps, or binds as the window does where it keeps none.
+  Future<RawServerSocket> bindKept(InternetAddress address, int port) async =>
+      kept.remove((address, port)) ?? await LoopbackCarrier.bindExclusive(address, port);
+
+  /// A port free on both families a moment ago, for a case that binds it itself: another program may take it.
   Future<int> freePort() async {
-    final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    final port = socket.port;
-    await socket.close();
+    final port = await keptPort();
+    for (final family in families) {
+      await kept.remove((family, port))!.close();
+    }
     return port;
   }
 
@@ -35,7 +60,7 @@ void main() {
     BindLoopback? bind,
     Future<Process> Function(CarriedRole, Future<void>)? through,
   }) {
-    final made = LoopbackCarrier(ports, carry: through ?? carry, budget: budget, bind: bind);
+    final made = LoopbackCarrier(ports, carry: through ?? carry, budget: budget, bind: bind ?? bindKept);
     carriers.add(made);
     return made;
   }
@@ -48,6 +73,48 @@ void main() {
       return true;
     } on SocketException {
       return false;
+    }
+  }
+
+  /// Whether [port] on [address] is let go. Another program may take it right after and give it back, so it is asked
+  /// for a while; one the carrier still holds stays refused.
+  Future<bool> letGo(InternetAddress address, int port) async {
+    for (var turn = 0; turn < 200; turn++) {
+      if (await bindable(address, port)) return true;
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    return false;
+  }
+
+  /// Why a carrier that binds by itself, as the window's does, refuses [taken] beside a free port, and that port:
+  /// another is tried where another program took the free one meanwhile.
+  Future<(String, int)> refusedByTheWindow(int taken) async {
+    for (var tries = 1; ; tries++) {
+      final other = await freePort();
+      final held = LoopbackCarrier({other: CarriedRole.forgeWeb, taken: CarriedRole.forgeGit}, carry: carry);
+      carriers.add(held);
+      try {
+        await held.hold();
+        return ('nothing was refused', other);
+      } on CarrierRefused catch (refused) {
+        if (refused.message.contains('$taken') || tries == 20) return (refused.message, other);
+      }
+    }
+  }
+
+  /// A carrier that holds a port by the window's own binding, and that port: another is tried where another program
+  /// took the first meanwhile.
+  Future<(LoopbackCarrier, int)> heldByTheWindow() async {
+    for (var tries = 1; ; tries++) {
+      final port = await freePort();
+      final held = LoopbackCarrier({port: CarriedRole.forgeWeb}, carry: carry);
+      try {
+        await held.hold();
+        carriers.add(held);
+        return (held, port);
+      } on CarrierRefused {
+        if (tries == 20) rethrow;
+      }
     }
   }
 
@@ -74,39 +141,52 @@ void main() {
     roles = [];
     children = [];
     carriers = [];
+    kept = {};
     addTearDown(() async {
       for (final each in carriers) {
         await each.release();
       }
+      for (final each in kept.values) {
+        await each.close();
+      }
     });
+  });
+
+  // Harm: a run beside others fails, or proves nothing, because another program took its port before the carrier did.
+  test('a chosen port cannot be taken before its carrier holds it', () async {
+    final port = await keptPort();
+    ServerSocket? other;
+    try {
+      other = await ServerSocket.bind(InternetAddress.loopbackIPv6, port, v6Only: true);
+      addTearDown(other.close);
+    } on SocketException {
+      // Refused, as it has to be.
+    }
+
+    await carrier({port: CarriedRole.forgeWeb}).hold();
+
+    expect(other, isNull);
   });
 
   // Harm: another program that took a card's port first is left on it, and the person's sign-ins sent there go to it.
   for (final family in families) {
     test('a port another socket holds on ${family.address} refuses the hold, naming it, and binds nothing', () async {
-      final port = await freePort();
-      final other = await freePort();
-      final squatter = await ServerSocket.bind(family, port, v6Only: family.type == InternetAddressType.IPv6);
+      final squatter = await ServerSocket.bind(family, 0, v6Only: family.type == InternetAddressType.IPv6);
       addTearDown(squatter.close);
-      final held = carrier({other: CarriedRole.forgeWeb, port: CarriedRole.forgeGit});
+      final port = squatter.port;
 
-      await expectLater(
-        held.hold(),
-        throwsA(isA<CarrierRefused>().having((refused) => refused.message, 'message', contains('$port'))),
-      );
+      final (why, other) = await refusedByTheWindow(port);
 
+      expect(why, contains('$port'));
       for (final each in families) {
-        expect(await bindable(each, other), isTrue, reason: 'what was bound before the refusal is released');
+        expect(await letGo(each, other), isTrue, reason: 'what was bound before the refusal is released');
       }
     });
   }
 
   // Harm: another program binds or shares a held port and receives connections meant for the card.
   test('while held, no other socket binds its port on either family', () async {
-    final port = await freePort();
-    final held = carrier({port: CarriedRole.forgeWeb});
-
-    await held.hold();
+    final (_, port) = await heldByTheWindow();
 
     for (final family in families) {
       expect(await bindable(family, port), isFalse, reason: '${family.address} is held');
@@ -115,8 +195,8 @@ void main() {
 
   // Harm: a port's connection reaches another service's socket, or its bytes are lost on the way.
   test('each port reaches its own role, and the bytes arrive both ways', () async {
-    final web = await freePort();
-    final matrix = await freePort();
+    final web = await keptPort();
+    final matrix = await keptPort();
     final held = carrier({web: CarriedRole.forgeWeb, matrix: CarriedRole.homeserver})..carrying = true;
     await held.hold();
 
@@ -141,7 +221,7 @@ void main() {
 
   // Harm: a connection's ssh is left running with the person's key after either side let go.
   test('the client closing ends its process, and the process ending closes the client', () async {
-    final port = await freePort();
+    final port = await keptPort();
     final held = carrier({port: CarriedRole.forgeWeb})..carrying = true;
     await held.hold();
 
@@ -162,7 +242,7 @@ void main() {
 
   // Harm: a disconnected card keeps its ports, or a connection's ssh, after the person let it go.
   test('release closes the listeners and every connection', () async {
-    final port = await freePort();
+    final port = await keptPort();
     final held = carrier({port: CarriedRole.forgeGit})..carrying = true;
     await held.hold();
     final client = await Socket.connect(InternetAddress.loopbackIPv4, port);
@@ -174,14 +254,14 @@ void main() {
     expect(children.single.killed, isTrue);
     expect(await closedByTheCarrier(client), isTrue);
     for (final family in families) {
-      expect(await bindable(family, port), isTrue);
+      expect(await letGo(family, port), isTrue);
     }
   });
 
   // Harm: while the card is not up, a connection meant for it waits on a port the window holds or reaches a host not
   // yet proven.
   test('while not carrying, a connection is closed at once and nothing is started', () async {
-    final port = await freePort();
+    final port = await keptPort();
     final held = carrier({port: CarriedRole.forgeWeb});
     await held.hold();
 
@@ -195,8 +275,8 @@ void main() {
   // Harm: a flood of local connections uses the person's key without bound, or takes the card's ports down.
   test('a flood against stalled children stays within the caps of each card and of all, and keeps the ports', () async {
     final budget = CarrierBudget(perCard: 3, inAll: 4, startsPerSecond: 1000, now: () => DateTime.utc(2026));
-    final one = await freePort();
-    final two = await freePort();
+    final one = await keptPort();
+    final two = await keptPort();
     final first = carrier({one: CarriedRole.forgeWeb}, budget: budget)..carrying = true;
     final second = carrier({two: CarriedRole.forgeWeb}, budget: budget)..carrying = true;
     await first.hold();
@@ -224,7 +304,7 @@ void main() {
   // Harm: a burst of connections starts the person's key faster than the budget allows.
   test('a burst within one second starts no more children than the rate', () async {
     final budget = CarrierBudget(startsPerSecond: 2, now: () => DateTime.utc(2026));
-    final port = await freePort();
+    final port = await keptPort();
     final held = carrier({port: CarriedRole.forgeWeb}, budget: budget)..carrying = true;
     await held.hold();
 
@@ -242,7 +322,7 @@ void main() {
   // Harm: an ssh that never answers holds a connection, the person's key and a place under the caps for ever.
   test('a child silent past the handshake deadline is ended with its connection', () async {
     final budget = CarrierBudget(handshake: const Duration(milliseconds: 100));
-    final port = await freePort();
+    final port = await keptPort();
     final held = carrier({port: CarriedRole.forgeWeb}, budget: budget)..carrying = true;
     await held.hold();
 
@@ -257,7 +337,7 @@ void main() {
   // Harm: a child that stops reading makes the window hold everything the client sends, without bound.
   test('a child that stops reading holds no more than the buffer bound', () async {
     final budget = CarrierBudget(bufferedBytes: 4096);
-    final port = await freePort();
+    final port = await keptPort();
     final held = carrier({port: CarriedRole.forgeGit}, budget: budget)..carrying = true;
     await held.hold();
     final client = await Socket.connect(InternetAddress.loopbackIPv4, port);
@@ -277,7 +357,7 @@ void main() {
   // the caps for as long as the card is connected, since the client's end is not read while its bytes wait.
   test('a child that stops reading after its first answer is ended once it stalled too long', () async {
     final budget = CarrierBudget(bufferedBytes: 4096, stalled: const Duration(milliseconds: 300));
-    final port = await freePort();
+    final port = await keptPort();
     final held = carrier({port: CarriedRole.forgeGit}, budget: budget)..carrying = true;
     await held.hold();
     final client = await Socket.connect(InternetAddress.loopbackIPv4, port);
@@ -296,7 +376,7 @@ void main() {
 
   // Harm: an ssh started for a connection already gone runs on with the person's key.
   test('a child that starts after its connection was cancelled is ended', () async {
-    final port = await freePort();
+    final port = await keptPort();
     final starting = Completer<Process>();
     final held = carrier({port: CarriedRole.forgeWeb}, through: (_, _) => starting.future)..carrying = true;
     await held.hold();
@@ -330,7 +410,7 @@ void main() {
     await holding;
 
     for (final family in families) {
-      expect(await bindable(family, port), isTrue);
+      expect(await letGo(family, port), isTrue);
     }
   });
 
@@ -341,14 +421,14 @@ void main() {
     ('its end', (listener) => unawaited(listener.close())),
   ]) {
     test('a listener lost to $how stops carrying, lets every port go and says which', () async {
-      final port = await freePort();
+      final port = await keptPort();
       final failing = <StreamController<RawSocket>>[];
       final lost = <(int, InternetAddress)>[];
       final held = LoopbackCarrier(
         {port: CarriedRole.forgeWeb},
         carry: carry,
         bind: (address, port) async {
-          final listener = _Failing(await LoopbackCarrier.bindExclusive(address, port));
+          final listener = _Failing(await bindKept(address, port));
           failing.add(listener.events);
           return listener;
         },
@@ -364,7 +444,7 @@ void main() {
       expect(held.carrying, isFalse);
       await until(() => failing.every((each) => each.isClosed));
       for (final family in families) {
-        expect(await bindable(family, port), isTrue, reason: 'nothing of the card is held on ${family.address}');
+        expect(await letGo(family, port), isTrue, reason: 'nothing of the card is held on ${family.address}');
       }
     });
   }
@@ -376,11 +456,12 @@ void main() {
     ('a release', (held) => held.release()),
   ]) {
     test('a connection cut by $how does not report how its relay ended', () async {
-      final port = await freePort();
+      final port = await keptPort();
       final exits = <int>[];
       final held = LoopbackCarrier(
         {port: CarriedRole.forgeGit},
         carry: carry,
+        bind: bindKept,
         onExit: (CarriedRole role, int code) => exits.add(code),
       )..carrying = true;
       carriers.add(held);
@@ -403,8 +484,8 @@ void main() {
   // under the caps go to new children meanwhile.
   test('release waits for its children to exit, and a place is free only once its child exited', () async {
     final budget = CarrierBudget(inAll: 1);
-    final one = await freePort();
-    final two = await freePort();
+    final one = await keptPort();
+    final two = await keptPort();
     final first = carrier({one: CarriedRole.forgeWeb}, budget: budget)..carrying = true;
     final second = carrier({two: CarriedRole.forgeWeb}, budget: budget)..carrying = true;
     await first.hold();
@@ -436,7 +517,7 @@ void main() {
   // Harm: a child that says faster than the client reads makes the window hold its output without bound.
   test('a fast child and a client that does not read hold the child back', () async {
     final budget = CarrierBudget(bufferedBytes: 64 * 1024);
-    final port = await freePort();
+    final port = await keptPort();
     final held = carrier({port: CarriedRole.forgeWeb}, budget: budget)..carrying = true;
     await held.hold();
     final client = await Socket.connect(InternetAddress.loopbackIPv4, port);
@@ -458,9 +539,8 @@ void main() {
     // connections.
     for (final family in families) {
       test('it cannot bind a held port on ${family.address}, and a connection reaches the window', () async {
-        final port = await freePort();
-        final held = carrier({port: CarriedRole.forgeWeb})..carrying = true;
-        await held.hold();
+        final (held, port) = await heldByTheWindow();
+        held.carrying = true;
 
         final contender = _Winsock.listenReusing(family, port);
         addTearDown(() => _Winsock.close(contender));
@@ -478,7 +558,9 @@ void main() {
         addTearDown(() => _Winsock.close(contender));
         expect(contender.bound, isTrue, reason: 'Winsock said ${contender.error}');
 
-        await expectLater(carrier({port: CarriedRole.forgeWeb}).hold(), throwsA(isA<CarrierRefused>()));
+        final (why, _) = await refusedByTheWindow(port);
+
+        expect(why, contains('$port'));
       }, skip: skip);
     }
   });
