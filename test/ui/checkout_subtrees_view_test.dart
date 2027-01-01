@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porelo_contracts_daemon/common.dart' as contract;
@@ -80,6 +82,16 @@ void main() {
 
   setUp(() => machine = FakeBackend(const <Task>[]));
 
+  /// Opens a start from a repository worked on before, and goes to the task, whose card names its checkout.
+  Future<void> openOnTheTask(WidgetTester tester, {double width = 1280}) async {
+    await open(tester, fromACheckout: false, width: width);
+    await World.toStartStep(tester, StartPage.task);
+  }
+
+  final movedLine = find.byWidgetPredicate(
+    (each) => each.key is ValueKey<String> && (each.key! as ValueKey<String>).value.startsWith('subtree-moved '),
+  );
+
   testWidgets('a start from a checkout here that holds subtrees shows them first', (tester) async {
     machine.sources.hold('shop', lib('lib'));
     await open(tester);
@@ -127,5 +139,62 @@ void main() {
     expect(starting.subtreesProblem, isNull);
     starting.dropTheAnswer();
     expect(tester.takeException(), isNull);
+  });
+
+  group('the task of a start from one worked on before', () {
+    // Harm: work starts on an old copy although its source has newer commits.
+    testWidgets('names a directory whose source moved on and brings it current there, once', (tester) async {
+      machine.sources
+        ..hold('shop', lib('lib', from: 'kept'))
+        ..hold('shop', lib('tools', from: 'kept', moved: false))
+        ..held['PullSubtrees'] = Completer<void>();
+      await openOnTheTask(tester);
+      expect(movedLine, findsOneWidget);
+      expect(find.text('lib/'), findsOneWidget);
+      final press = find.byKey(const ValueKey<String>('subtree-pull lib'));
+      await tester.ensureVisible(press);
+      await tester.tap(press);
+      await World.settle(tester);
+      expect(tester.widget<OutlinedButton>(press).onPressed, isNull);
+      await tester.tap(press, warnIfMissed: false);
+      machine.sources.held['PullSubtrees']!.complete();
+      await World.settle(tester);
+      expect(machine.sources.asked.where((each) => each.startsWith('PullSubtrees')), <String>['PullSubtrees shop lib']);
+      expect(movedLine, findsNothing);
+    });
+
+    testWidgets('says nothing of a directory that is current or could not be checked', (tester) async {
+      machine.sources
+        ..hold('shop', lib('lib', from: 'kept', moved: false))
+        ..hold('shop', lib('tools', from: 'kept', moved: null));
+      await openOnTheTask(tester);
+      expect(find.byKey(const Key('start-chosen')), findsOneWidget);
+      expect(movedLine, findsNothing);
+    });
+
+    // Harm: a pull that broke off takes its line away and reads as done.
+    testWidgets('keeps the line of a pull that broke off, though its source cannot be asked after it', (tester) async {
+      machine.sources.hold('shop', lib('lib', from: 'kept'));
+      await openOnTheTask(tester);
+      machine.sources
+        ..failing['PullSubtrees'] = const Disconnected('the line broke')
+        ..move('shop', 'lib', moved: null, why: 'no answer');
+      final press = find.byKey(const ValueKey<String>('subtree-pull lib'));
+      await tester.ensureVisible(press);
+      await tester.tap(press);
+      await World.settle(tester);
+      expect(movedLine, findsOneWidget);
+      expect(find.textContaining('The pull broke off'), findsOneWidget);
+    });
+
+    // Harm: two deep directories cannot be told apart.
+    testWidgets('names a deep directory whole in a narrow window', (tester) async {
+      final deep = '${'a-directory-with-a-long-name/' * 12}lib';
+      machine.sources.hold('shop', lib(deep, from: 'kept'));
+      await openOnTheTask(tester, width: 390);
+      expect(tester.takeException(), isNull);
+      expect(find.text('$deep/'), findsOneWidget);
+      expect(find.byKey(ValueKey<String>('subtree-pull $deep')), findsOneWidget);
+    });
   });
 }

@@ -283,6 +283,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - A start that ended without its task says its cause in a sentence for every cause the machine names, where 21 of them showed the machine's bare word, such as `starts_held` or `sources_refused`.
+- *The task* in *Start work* names, under the card of the chosen checkout, each directory whose source has newer commits, with *Bring it current*, as its row on *Repositories* does.
 - *Recreate* removes no task that the window cannot name for the new start, and says why instead.
 - *Cancel* in *Import from this computer…* stops the carry: no further step starts, and the host is given nothing. Once the host was given the key the dialog stays, says that it is too late to cancel, and then what became of it.
 - On Windows, *Add a machine…* no longer advises making an account and naming it in `/etc/wsl.conf` where *Use another account…* is offered and the WSL distribution, which starts with `root`, has another account to choose. The Windows guide names the steps for an account in which Porelo was never set up.

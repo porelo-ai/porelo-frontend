@@ -773,7 +773,8 @@ asked first who the account is; one that is neither root nor in a group that may
 - A start in one repository on this computer, or in a WSL distribution on it, shows the subtrees of its checkout under
   it (`CheckoutSubtrees`), a row for each directory, and a row that holds the start says why. They are read by the
   checkout's path as soon as it is chosen, before the machine has anything of it. Without any, nothing
-  of them is said.
+  of them is said. *The task* repeats under its card only those whose source moved on, with the same press
+  (`MovedSubtreesView`), and one whose pull did not end well.
 - **Only the person makes a start from a checkout online**: guarded is chosen under the checkout, on *Repositories*,
   and for one worked on before that is a checkout. Online says the address the machine names before anything is made,
   and cannot be chosen where it names none. Another checkout, way, project or machine puts it back to guarded; a start

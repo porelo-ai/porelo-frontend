@@ -5,6 +5,7 @@ import 'package:porelo_frontend/client.dart';
 
 import '../app/checkout_subtrees.dart';
 import '../app/shown_address.dart';
+import '../app/shown_text.dart' show lineWhole;
 import '../app/start_sources.dart';
 import 'missing_credentials_view.dart';
 import 'reading.dart';
@@ -90,6 +91,57 @@ class CheckoutSubtreesView extends StatelessWidget {
     );
   }
 }
+
+/// The subtrees of the checkout that may be brought up to their source, a line each with the press for it; nothing
+/// where there is none.
+class MovedSubtreesView extends StatelessWidget {
+  /// Constructor taking what was read of the checkout.
+  const MovedSubtreesView({required this.subtrees, super.key});
+
+  /// What was read of the checkout, and what can be done to it.
+  final CheckoutSubtrees subtrees;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final wrong = text.bodySmall?.copyWith(color: Theme.of(context).colorScheme.error);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        for (final subtree in subtrees.behind)
+          Padding(
+            key: ValueKey<String>('subtree-moved ${subtree.directory}'),
+            padding: const EdgeInsets.only(top: Space.small),
+            child: WithItsButton(
+              button: _bringCurrent(subtrees, subtree),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: Space.tight,
+                children: <Widget>[
+                  Text('${lineWhole(subtree.directory)}/', style: text.bodyLarge),
+                  if (_moved(subtree) case final words?) Text(words, style: text.bodySmall),
+                  if (subtrees.saidOf(subtree.directory) case final said?)
+                    if (subtrees.acting == subtree.directory)
+                      Reading(words: said.words)
+                    else
+                      Text(said.words, style: said.wrong ? wrong : text.bodySmall),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// The press that brings [subtree] up to its source's branch, where it may be.
+Widget _bringCurrent(CheckoutSubtrees subtrees, Subtree subtree) => subtrees.mayBringCurrent(subtree)
+    ? OutlinedButton(
+        key: ValueKey<String>('subtree-pull ${subtree.directory}'),
+        onPressed: subtrees.busy ? null : () => subtrees.bringCurrent(subtree),
+        child: const Text('Bring it current'),
+      )
+    : const SizedBox.shrink();
 
 /// One directory on a line with its sign: where it comes from, what holds it, and what can be done about that.
 class _SubtreeRow extends StatefulWidget {
@@ -227,12 +279,7 @@ class _SubtreeRowState extends State<_SubtreeRow> {
           onPressed: busy ? null : () => setState(() => _another = true),
         ),
       ],
-      if (widget.subtrees.mayBringCurrent(subtree))
-        OutlinedButton(
-          key: ValueKey<String>('subtree-pull $directory'),
-          onPressed: busy ? null : () => widget.subtrees.bringCurrent(subtree),
-          child: const Text('Bring it current'),
-        ),
+      if (widget.subtrees.mayBringCurrent(subtree)) _bringCurrent(widget.subtrees, subtree),
       if (subtree.addressFrom == 'kept' && !holds)
         IconButton(
           key: ValueKey<String>('subtree-forget $directory'),

@@ -763,10 +763,17 @@ class _StartWorkDialogState extends State<StartWorkDialog> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         if (!starting.withoutAGate) ...<Widget>[
-          _ChosenRepositories(
-            starting: starting,
-            sources: _sources,
-            machine: widget.machine.isEmpty ? 'the machine' : widget.machine,
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              _ChosenRepositories(
+                starting: starting,
+                sources: _sources,
+                machine: widget.machine.isEmpty ? 'the machine' : widget.machine,
+              ),
+              MovedSubtreesView(subtrees: _subtrees),
+            ],
           ),
         ],
         // Required, and filled in from the repository.

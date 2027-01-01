@@ -276,6 +276,7 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
   Future<void> _change(_OneCheckout now, String directory, Future<void> Function() call) async {
     now
       ..acting = directory
+      ..notPulled.remove(directory)
       ..said.remove(directory);
     notifyListeners();
     var changed = true;
@@ -302,6 +303,14 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
   /// and it is squashed as the pull would be.
   bool mayBringCurrent(Subtree subtree) => subtree.moved == true && subtree.addressConfirmed && subtree.squashed;
 
+  /// The subtrees whose source moved on and that may be brought up to it, with those whose pull did not end well: gone
+  /// without a word, such a one would read as current.
+  List<Subtree> get behind => <Subtree>[
+    for (final row in rows)
+      if (row.subtree case final subtree?)
+        if (mayBringCurrent(subtree) || (_now?.notPulled.contains(subtree.directory) ?? false)) subtree,
+  ];
+
   /// Brings [subtree]'s directory up to its source's branch, where that moved on and its address is confirmed.
   void bringCurrent(Subtree subtree) {
     final now = _now;
@@ -316,10 +325,12 @@ class CheckoutSubtrees extends ChangeNotifier with QuietAfterDispose {
         ..pull = null
         ..acting = null
         ..said[directory] = said;
+      if (said.wrong) now.notPulled.add(directory);
       if (!_gone) unawaited(_renew(now));
     }
 
     now
+      ..notPulled.remove(directory)
       ..said[directory] = (words: pullWords(null), wrong: false)
       ..pull = _pulling(now.at, directory).listen(
         (said) {
@@ -433,6 +444,9 @@ class _OneCheckout {
   StreamSubscription<SubtreePull>? pull;
   final typed = <String, String>{};
   final said = <String, SaidOfASubtree>{};
+
+  /// The directories whose last pull did not end well.
+  final notPulled = <String>{};
 
   /// Drops what was read: it is asked anew once this checkout is chosen again.
   void leave() {

@@ -1559,6 +1559,7 @@ abstract final class PressWords {
     'subtree-another',
     'subtree-forget',
     'subtree-keep',
+    'subtree-moved',
     'subtree-pull',
     'subtrees-again',
     'subtrees-problem',
