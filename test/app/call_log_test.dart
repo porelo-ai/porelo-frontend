@@ -32,7 +32,8 @@ void main() {
     await daemon.start();
     scratch = Directory.systemTemp.createTempSync('call-log-');
     level = ValueNotifier<LogLevel>(LogLevel.debug);
-    windowLog = WindowLog(scratch.path, level: level, keepPrivate: (_) async {});
+    windowLog = WindowLog(scratch.path, level: level, keepPrivate: (_, {directory = false}) async {});
+    await windowLog.ready();
     logCalls();
   });
 

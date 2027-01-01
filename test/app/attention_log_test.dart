@@ -22,7 +22,7 @@ void main() {
   setUp(() {
     scratch = Directory.systemTemp.createTempSync('attention-log-');
     before = windowLog;
-    windowLog = WindowLog('${scratch.path}/logs', keepPrivate: (_) async {});
+    windowLog = WindowLog('${scratch.path}/logs', keepPrivate: (_, {directory = false}) async {});
   });
   tearDown(() {
     windowLog = before;

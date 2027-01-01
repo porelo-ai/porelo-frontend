@@ -114,7 +114,7 @@ void main() {
     setUp(() {
       scratch = Directory.systemTemp.createTempSync('wsl-warning-');
       before = windowLog;
-      windowLog = WindowLog('${scratch.path}/logs', keepPrivate: (_) async {});
+      windowLog = WindowLog('${scratch.path}/logs', keepPrivate: (_, {directory = false}) async {});
     });
     tearDown(() {
       windowLog = before;
@@ -130,6 +130,7 @@ void main() {
         await machines.of(each).untilAsked();
       }
       machines.dispose();
+      await windowLog.ready();
       final file = File('${scratch.path}/logs/${WindowLog.fileName}');
       return file.existsSync() ? noPoreloHere.allMatches(file.readAsStringSync()).length : 0;
     }

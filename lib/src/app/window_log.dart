@@ -6,6 +6,7 @@ import 'package:porelo_block/trace.dart';
 
 import '../telemetry/cleaned_words.dart';
 import '../telemetry/telemetry.dart' show SentLevel, SentLine;
+import '../wire/limit_factors.dart';
 import 'desk.dart';
 
 /// How much a log entry matters, least first. The log keeps an entry at the level in force or above.
@@ -44,6 +45,8 @@ enum LogLevel {
 /// **Bounded**: past [maxBytes] the file becomes `frontend.log.1`, the older ones move up one, and only [kept] of
 /// them stay.
 ///
+/// **Its owner's alone**: no line stands in a file before that file is closed to others, whatever the umask.
+///
 /// **Never in the way**: a folder that cannot be written is said once, on standard error, and the window goes on
 /// without its log.
 class WindowLog {
@@ -56,11 +59,11 @@ class WindowLog {
     this.maxBytes = 10 * 1024 * 1024,
     this.kept = 3,
     void Function(String words)? complain,
-    Future<void> Function(String directory)? keepPrivate,
+    Future<void> Function(String path, {bool directory})? keepPrivate,
   }) : level = level ?? ValueNotifier<LogLevel>(LogLevel.info),
        _clock = clock ?? DateTime.now,
        _complain = complain ?? stderr.writeln,
-       _keepPrivate = keepPrivate ?? ((path) => desk.keepPrivate(path, directory: true));
+       _keepPrivate = keepPrivate ?? _byTheDesk;
 
   /// A log that writes nothing: what the window uses until it named its folder, and what a test sees unless it sets
   /// one, so no test writes into a person's state folder.
@@ -96,14 +99,31 @@ class WindowLog {
 
   final DateTime Function() _clock;
   final void Function(String words) _complain;
-  final Future<void> Function(String directory) _keepPrivate;
+  final Future<void> Function(String path, {bool directory}) _keepPrivate;
 
   bool _ready = false;
   bool _complained = false;
+  bool _saidNotClosed = false;
   int _size = 0;
 
-  /// The lines written while the folder this log made is closed to others, kept for when it is.
+  /// The lines written while the file, and the folder where this log made it, is closed to others, kept for when it is.
   List<String>? _held;
+  Future<void> _closing = Future<void>.value();
+
+  /// Closes the files there already to others, and completes once every line written so far stands in the file: asked
+  /// for at the window's start, and before it exits. A closing that never ends is not waited for longer than its limit.
+  Future<void> ready() async {
+    final folder = directory;
+    if (folder == null) return;
+    try {
+      _prepare(folder);
+    } on FileSystemException catch (failure) {
+      _failed(folder, failure);
+    }
+    while (_held != null) {
+      await _closing;
+    }
+  }
 
   /// What the window asked and was answered.
   void debug(String words, {String? machine, String? sent, Object? error}) =>
@@ -143,11 +163,7 @@ class WindowLog {
     );
     try {
       _prepare(folder);
-      if (_held case final held?) {
-        held.add(line);
-        return;
-      }
-      _append(folder, line);
+      _take(folder, line);
     } on FileSystemException catch (failure) {
       _failed(folder, failure);
     }
@@ -161,6 +177,14 @@ class WindowLog {
     return (span..end()).context;
   }
 
+  void _take(String folder, String line) {
+    if (_held case final held?) {
+      held.add(line);
+    } else {
+      _append(folder, line);
+    }
+  }
+
   void _append(String folder, String line) {
     final bytes = utf8.encode(line).length;
     final file = File('$folder/$fileName');
@@ -168,6 +192,10 @@ class WindowLog {
       // Another window may have written to it, or started it anew: its own length decides, not this count.
       _size = file.existsSync() ? file.lengthSync() : 0;
       if (_size > 0 && _size + bytes > maxBytes) _rotate(folder);
+    }
+    if (!file.existsSync()) {
+      _hold(folder, <String>[fileName], first: line);
+      return;
     }
     file.writeAsStringSync(line, mode: FileMode.append);
     _size += bytes;
@@ -181,28 +209,73 @@ class WindowLog {
   }
 
   void _prepare(String folder) {
-    if (_ready) return;
+    if (_ready || _held != null) return;
     final logs = Directory(folder);
-    if (!logs.existsSync()) {
-      logs.createSync(recursive: true);
-      // Shared with other Porelo programs' logs: no line is written before the folder this log made is closed to others, and
-      // what was said meanwhile follows once it is, closed or not.
-      final held = _held = <String>[];
-      Future.sync(() => _keepPrivate(folder)).then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
-        if (!identical(_held, held)) return;
-        _held = null;
-        try {
-          for (final line in held) {
-            _append(folder, line);
-          }
-        } on FileSystemException catch (failure) {
-          _failed(folder, failure);
-        }
-      });
-    }
+    final made = !logs.existsSync();
+    if (made) logs.createSync(recursive: true);
     final file = File('$folder/$fileName');
     _size = file.existsSync() ? file.lengthSync() : 0;
     _ready = true;
+    _hold(folder, <String>[fileName, for (var index = 1; index <= kept; index++) '$fileName.$index'], made: made);
+  }
+
+  /// Holds every line back, [first] the first of them, until the files [names] are closed to others, and the folder
+  /// where this log [made] it: it is shared with other Porelo programs' logs, and the umask may let others read both.
+  /// The lines follow then, closed or not, and at the latest after [_closesWithin].
+  void _hold(String folder, List<String> names, {String? first, bool made = false}) {
+    final held = _held = <String>[?first];
+    _closing = _close(folder, names, made: made)
+        .timeout(
+          machineWait(_closesWithin),
+          onTimeout: () {
+            _createMissing(folder);
+            _sayNotClosed(folder, 'the program that closes it did not end');
+          },
+        )
+        .then<void>((_) {
+          _held = null;
+          for (final line in held) {
+            _take(folder, line);
+          }
+        })
+        .catchError((Object failure) {
+          if (identical(_held, held)) _held = null;
+          _failed(folder, failure as FileSystemException);
+        }, test: (failure) => failure is FileSystemException);
+  }
+
+  static const Duration _closesWithin = Duration(seconds: 5);
+
+  void _sayNotClosed(String path, Object why) {
+    if (_saidNotClosed) return;
+    _saidNotClosed = true;
+    _complain('Porelo could not keep its log $path to its owner, and writes it all the same: $why');
+  }
+
+  void _createMissing(String folder) {
+    final file = File('$folder/$fileName');
+    if (!file.existsSync()) file.createSync();
+  }
+
+  Future<void> _close(String folder, List<String> names, {required bool made}) async {
+    if (made) {
+      try {
+        await _keepPrivate(folder, directory: true);
+      } on Object {
+        // Its files are closed by themselves.
+      }
+    }
+    _createMissing(folder);
+    for (final name in names) {
+      // As the program that closes it reads a path, which may take "/" for an option.
+      final path = '$folder${Platform.pathSeparator}$name';
+      if (!File(path).existsSync()) continue;
+      try {
+        await _keepPrivate(path);
+      } on Object catch (failure) {
+        _sayNotClosed(path, failure);
+      }
+    }
   }
 
   void _rotate(String folder) {
@@ -220,7 +293,9 @@ class WindowLog {
 
   static void _quiet(String _) {}
 
-  static Future<void> _none(String _) async {}
+  static Future<void> _none(String _, {bool directory = false}) async {}
+
+  static Future<void> _byTheDesk(String path, {bool directory = false}) => desk.keepPrivate(path, directory: directory);
 }
 
 /// The folder the window's log is written into: `logs` under the window's state folder on [desk].

@@ -45,7 +45,7 @@ void main() {
       missing: (_) {},
     );
     addTearDown(telemetry.dispose);
-    final log = WindowLog(folder.path, keepPrivate: (_) async {})..onward = telemetry.line;
+    final log = WindowLog(folder.path, keepPrivate: (_, {directory = false}) async {})..onward = telemetry.line;
     Future<void> until(bool Function() done) async {
       final waited = Stopwatch()..start();
       while (!done()) {

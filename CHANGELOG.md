@@ -9,6 +9,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- The window's log `frontend.log` and its older files can be read by their owner alone, whatever the umask, before the first line stands in them. Files already there are set right when the window starts, and one that cannot be is said on standard error.
 - The line after an approval, a refusal or a drop writes out control and direction characters in the push's subject and name, the branch, the pull request's address and the machine's words, and cuts each where it is too long.
 - The machine's words on a refused start write out control and direction characters, also where it refuses a name, a host's key or a repository's settings. They keep their lines and are not cut short, so a command among them is whole.
 - The lines a person copies to set Porelo up in a WSL distribution compare the package repository's key with the fingerprint the window carries, and stop on another one, naming the fingerprint that came, as the lines for a Lima VM and the window's own run do.

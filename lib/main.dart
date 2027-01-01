@@ -117,6 +117,7 @@ Future<PoreloApp> _compose() async {
   final settings = Settings(settingsStore);
   // At the level the person chose, from the first entry after the settings are read and from each change on.
   windowLog = WindowLog(windowLogFolder(desk), level: settings.logLevel);
+  unawaited(windowLog.ready());
   await settings.load();
 
   final shell = ShellModel();
@@ -133,6 +134,7 @@ Future<PoreloApp> _compose() async {
         'not be told.';
     windowLog.warn(words, sent: 'Whether another window is open could not be told.');
     stderr.writeln(words);
+    await windowLog.ready();
     exit(1);
   }
   if (!only.inCharge) {
@@ -142,6 +144,7 @@ Future<PoreloApp> _compose() async {
     windowLog.info(words, sent: 'Another window was open and came to the front.');
     // Said on the terminal too: a launch from one that simply ended would read as one that crashed.
     stderr.writeln(words);
+    await windowLog.ready();
     exit(0);
   }
   final missingCollectors = MissingCollectors(settings.traces);

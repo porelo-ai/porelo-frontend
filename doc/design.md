@@ -1252,7 +1252,8 @@ still show that of a machine forgotten since.
 - **`frontend.log` in `logs` under the window's state folder**, `$XDG_STATE_HOME/porelo/logs` on Linux and
   `%LOCALAPPDATA%\porelo\logs` on Windows, the folder other Porelo programs write their logs into too. One line per entry: its time
   in UTC, its level, the machine where there is one, and its words, never a credential's value. Past 10 MB a new file
-  is started and three older ones are kept. A folder that cannot be written is said once on standard error, and the
+  is started and three older ones are kept. Each file is closed to all but its owner before a line stands in it
+  (`WindowLog.ready` at the window's start, for those already there), and lines written meanwhile follow in order. A folder that cannot be written is said once on standard error, and the
   window goes on without its log.
 - **Every command for an organization, a project or its repositories leaves one INFO line**, for reads and changes:
   the fixed command words and option names, when it began in UTC, milliseconds elapsed and whether it was done,

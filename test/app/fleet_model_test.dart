@@ -1240,7 +1240,8 @@ void main() {
   test('Go on losing contact returns the plain refusal and keeps the diagnostic only in the log', () async {
     final scratch = Directory.systemTemp.createTempSync('fleet-go-on-');
     final before = windowLog;
-    windowLog = WindowLog(scratch.path);
+    windowLog = WindowLog(scratch.path, keepPrivate: (_, {directory = false}) async {});
+    await windowLog.ready();
     addTearDown(() {
       windowLog = before;
       scratch.deleteSync(recursive: true);
@@ -1321,7 +1322,8 @@ void main() {
       test('${lost ? 'a lost contact' : 'an unreachable machine'} says $words and logs the detail', () async {
         final scratch = Directory.systemTemp.createTempSync('fleet-disconnection-');
         final before = windowLog;
-        windowLog = WindowLog(scratch.path);
+        windowLog = WindowLog(scratch.path, keepPrivate: (_, {directory = false}) async {});
+        await windowLog.ready();
         addTearDown(() {
           windowLog = before;
           scratch.deleteSync(recursive: true);
@@ -1355,7 +1357,8 @@ void main() {
       test('${lost ? 'a lost contact' : 'a connection refusal'} keeps and logs the setup words once: $words', () async {
         final scratch = Directory.systemTemp.createTempSync('fleet-setup-refusal-');
         final before = windowLog;
-        windowLog = WindowLog(scratch.path);
+        windowLog = WindowLog(scratch.path, keepPrivate: (_, {directory = false}) async {});
+        await windowLog.ready();
         addTearDown(() {
           windowLog = before;
           scratch.deleteSync(recursive: true);

@@ -75,7 +75,12 @@ void main() {
       final logs = Directory('${Directory.systemTemp.path}/porelo-agents-logs-${DateTime.now().microsecondsSinceEpoch}')
         ..createSync();
       final before = windowLog;
-      windowLog = WindowLog(logs.path, level: ValueNotifier(LogLevel.debug), keepPrivate: (_) async {});
+      windowLog = WindowLog(
+        logs.path,
+        level: ValueNotifier(LogLevel.debug),
+        keepPrivate: (_, {directory = false}) async {},
+      );
+      await windowLog.ready();
       addTearDown(() {
         windowLog = before;
         logs.deleteSync(recursive: true);

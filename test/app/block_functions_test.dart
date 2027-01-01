@@ -382,7 +382,12 @@ void main() {
   test('a block\'s words are written into the window\'s log under its id and the machine\'s name', () async {
     final folder = Directory.systemTemp.createTempSync('block-log-');
     final before = windowLog;
-    windowLog = WindowLog(folder.path, level: ValueNotifier(LogLevel.warn), keepPrivate: (_) async {});
+    windowLog = WindowLog(
+      folder.path,
+      level: ValueNotifier(LogLevel.warn),
+      keepPrivate: (_, {directory = false}) async {},
+    );
+    await windowLog.ready();
     addTearDown(() {
       windowLog = before;
       folder.deleteSync(recursive: true);
