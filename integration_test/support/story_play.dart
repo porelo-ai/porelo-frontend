@@ -38,7 +38,8 @@ abstract final class Played {
   /// The reach of the work for a host nobody declared, while it runs.
   static Process? reach;
 
-  /// The steps that failed and were gone past.
+  /// The steps that failed and were gone past, each with what was asked and got: a run without a steps file has the
+  /// test's own failure alone to say it.
   static final List<String> failed = [];
 }
 
@@ -70,10 +71,12 @@ Future<void> played(
     if (!goesOn) rethrow;
     if (Played.failed.isEmpty) {
       addTearDown(() {
-        if (Played.failed.isNotEmpty) throw TestFailure('steps failed and were gone past: ${Played.failed.join(', ')}');
+        if (Played.failed.isNotEmpty) {
+          throw TestFailure('steps failed and were gone past:\n${Played.failed.join('\n')}');
+        }
       });
     }
-    Played.failed.add(step.split(' ').first);
+    Played.failed.add('$words: $failure');
     return;
   }
   _note('OK $words');
