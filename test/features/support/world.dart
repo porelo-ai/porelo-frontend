@@ -5372,7 +5372,8 @@ class World {
   ];
 
   /// A task as the machine lists it, for a step to put on the machine.
-  static Task aTask(String name, String project, {String mode = ''}) => _task(name, project, mode: mode);
+  static Task aTask(String name, String project, {String mode = '', String since = ''}) =>
+      _task(name, project, mode: mode, since: since);
 
   /// A store nothing can read until its passphrase is given.
   static const lockedStore = VaultState(
@@ -5411,10 +5412,12 @@ class World {
     String clearance = 'prompt',
     String mode = '',
     String prompt = '',
+    String since = '',
     String agent = 'an-agent',
     int waiting = 0,
   }) => Task.from(
     said(contract.Task.fromJson, <String, dynamic>{
+      if (since.isNotEmpty) 'since': since,
       'name': name,
       // The stand-in's own naming rule; the interface never derives this.
       'task': name.replaceFirst('porelo-$project-', ''),

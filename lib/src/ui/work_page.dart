@@ -365,6 +365,8 @@ class _WorkPageState extends State<WorkPage> {
         for (final tile in widget.attention.tilesOn(machine)) {
           final task = tile.task;
           if (task == null || !task.running || task.mode == Mode.unattended) continue;
+          // None yet is not one that ended.
+          if (tile.fleet.awaitsFirstTerminal(task)) continue;
           if (!mounted) return;
           try {
             final asked = _view.newTerminalsAsked;

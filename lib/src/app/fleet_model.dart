@@ -1229,6 +1229,9 @@ class FleetModel extends ChangeNotifier {
   /// Whether [task] came up while this window watched and nobody opened its terminal here since.
   bool isReady(Task task) => _ready.contains((task.name, task.since)) && !isStarting(task);
 
+  /// Whether [task] has no session yet, as far as this window knows: it starts, or came up and nobody opened it here.
+  bool awaitsFirstTerminal(Task task) => isStarting(task) || isReady(task);
+
   /// Takes that the terminal of [task] was opened: it is no longer new to the person.
   void terminalOpened(Task task) {
     if (_ready.remove((task.name, task.since))) _notify();

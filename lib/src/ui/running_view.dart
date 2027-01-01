@@ -150,9 +150,11 @@ class _RunningViewState extends State<RunningView> {
         reported.where(
           (tile) =>
               (tile.task?.running ?? false) &&
-              // Its container may be up before the agent is, so no terminal is offered yet; one a person opened already
-              // waits for the start, and stays.
-              (!tile.fleet.isStarting(tile.task!) || _isSessionOf(widget.sessions.current, tile)) &&
+              // Its container may be up before the agent is, so no terminal is offered yet; one a person went to waits
+              // for the start, and stays.
+              (!tile.fleet.isStarting(tile.task!) ||
+                  _view.wasPressed(_idOf(tile)) ||
+                  _isSessionOf(widget.sessions.current, tile)) &&
               tile.task!.name.isNotEmpty &&
               !_view.startedTasks.containsKey((machine.name, tile.task!.name)),
         ),
@@ -237,6 +239,8 @@ class _RunningViewState extends State<RunningView> {
       }
       return;
     }
+    // What was said of its end answers the press: another start under its name is not gone to yet.
+    if (_keepsWhatWasSaid(tile) || _view.terminalEnded(tile.machine.name, task)) _view.pressAnswered();
     if (_keepsWhatWasSaid(tile)) return;
     if (_waitsForAPress(tile) ||
         _view.terminalEnded(tile.machine.name, task) ||
@@ -274,8 +278,9 @@ class _RunningViewState extends State<RunningView> {
     final task = tile.task!;
     try {
       // A person who asked for a new one has it, whatever the machine says of the last; so has one
-      // working by hand, in an agent that need not have a terminal yet.
-      if (!_view.takeNewTerminal(id) && !_view.isByHand(id)) {
+      // working by hand, in an agent that need not have a terminal yet; and whoever went to one that nobody opened,
+      // since its first terminal begins its agent.
+      if (!_view.takeNewTerminal(id) && !_view.isByHand(id) && !tile.fleet.awaitsFirstTerminal(task)) {
         try {
           final screen = await tile.fleet.backend.screen(task.name, last: 1);
           if (!mounted || !identical(_look, look) || _chosenRun != run) return;

@@ -130,6 +130,64 @@ void main() {
     expect(find.text('No terminal is open in it'), findsNothing);
   });
 
+  // Harm: a page leads to an agent nobody opened yet, and the person reads that it has no terminal.
+  for (final over in [true, false]) {
+    final when = over ? 'that came up' : 'that still starts';
+    testWidgets('a page opens the terminal of a task $when, though no session is there yet', (tester) async {
+      const name = 'porelo-checkout-schema';
+      await window(tester, blocks: true);
+      // The first terminal is what begins the agent.
+      World.backend.screens[name] = const Screen(of: '', lines: [], live: false);
+      final tasks = [World.aTask(name, 'checkout', mode: 'AGENT')];
+      await says(tester, [start(container: name)], tasks: tasks);
+      if (over) await says(tester, const []);
+
+      host.openTerminal(BlockTask(machine: World.machines.current.name, project: 'checkout', name: name));
+      await World.settle(tester);
+      await says(tester, const [], tasks: [World.aTask(name, 'checkout', mode: 'AGENT')]);
+      expect(World.terminals.where((each) => !each.closed), hasLength(1));
+      expect(World.terminals, hasLength(1), reason: 'the one opened first stays');
+      expect(find.byKey(const Key('terminal')), findsOneWidget);
+    });
+  }
+
+  // Harm: as above, by the tab; and work started again under the name of an ended one opens by itself.
+  for (final code in [0, 1]) {
+    testWidgets('the tab of a task never opened opens it, and its next start after $code waits for a press', (
+      tester,
+    ) async {
+      const name = 'porelo-checkout-schema';
+      Task up(String since) => World.aTask(name, 'checkout', mode: 'AGENT', since: since);
+      await window(tester);
+      World.backend.screens[name] = const Screen(of: '', lines: [], live: false);
+      await says(tester, [start(container: name)], tasks: [up('2026-01-01T10:00:00Z')]);
+      await says(tester, const []);
+      await tester.tap(find.byKey(const Key('work-view-running')));
+      await World.settle(tester);
+      expect(World.terminals, isEmpty);
+
+      Future<void> press() async {
+        await tester.tap(find.byKey(ValueKey<String>('running-tab ${World.machines.current.name}/$name')));
+        await World.settle(tester);
+      }
+
+      await press();
+      expect(World.terminals.single.closed, isFalse);
+
+      World.terminals.single.endsWith(code);
+      await World.settle(tester);
+      await press();
+      expect(World.terminals, hasLength(1));
+      await says(
+        tester,
+        [start(id: 's-2', container: name)],
+        tasks: [up('2026-01-01T11:00:00Z')],
+      );
+      await says(tester, const []);
+      expect(World.terminals, hasLength(1), reason: 'nothing opens by itself');
+    });
+  }
+
   // Harm: a person is sent into a task whose start failed or was stopped as if its agent were up.
   testWidgets('a start that was stopped or failed is never Ready', (tester) async {
     const name = 'porelo-checkout-schema';
