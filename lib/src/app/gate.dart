@@ -11,8 +11,8 @@ import 'fleet_backend.dart';
 import 'hand_in.dart' show HandingIn;
 import 'lost_contact.dart';
 import 'push_trial.dart' show PushTrial, isFullCommit;
-import 'shown_address.dart' show saidShown;
-import 'shown_text.dart' show endUnkeptSaid;
+import 'shown_address.dart' show commandWithoutSecrets, saidShown, withoutAddressSecrets;
+import 'shown_text.dart' show endUnkeptSaid, lineWhole, reportShown;
 import 'sources_said.dart';
 import 'target_words.dart';
 
@@ -991,13 +991,13 @@ class Gate extends ChangeNotifier {
           '${saidShown(push.subject)} was approved. ${SourcesSaid.lines(sources)}.',
         _ when noneToName && wentNowhereItself =>
           '${saidShown(push.subject)} was approved. In an offline project no repository gets it.',
-        _ when answer.branch.isEmpty => '${push.subject} was forwarded.',
-        _ => '${push.subject} was forwarded to ${answer.branch}.',
+        _ when answer.branch.isEmpty => '${saidShown(push.subject)} was forwarded.',
+        _ => '${saidShown(push.subject)} was forwarded to ${saidShown(answer.branch)}.',
       };
       if (several && !wentNowhereItself && sources != null) said = '$said ${SourcesSaid.lines(sources)}.';
       said = '$said$outside';
       final pullRequest = answer.pullRequest;
-      if (pullRequest != null && pullRequest.isNotEmpty) said = '$said Pull request: $pullRequest.';
+      if (pullRequest != null && pullRequest.isNotEmpty) said = '$said Pull request: ${saidShown(pullRequest)}.';
       said = '$said${endUnkeptSaid(answer.endUnkept)}';
       _decidedHere.add(push.id);
       looking = null;
@@ -1183,7 +1183,8 @@ class Gate extends ChangeNotifier {
         null => '',
       };
       _sourcesHeld = null;
-      said = '${push.subject} was dropped. The work is still in the mirror.$told${endUnkeptSaid(done.endUnkept)}';
+      said =
+          '${saidShown(push.subject)} was dropped. The work is still in the mirror.$told${endUnkeptSaid(done.endUnkept)}';
       _decidedHere.add(push.id);
       looking = null;
       _forgetTheRefusal();
@@ -1370,7 +1371,8 @@ class Gate extends ChangeNotifier {
     try {
       return (repository, await backend.gateOf(file, repository: repository), null);
     } on DaemonRefusal catch (refusal) {
-      return (repository, null, _wordsFor(refusal));
+      // With their lines: several repositories are told by one reason, which is read from the words line by line.
+      return (repository, null, _wordsFor(refusal, inLines: true));
     } on UnreadableAnswer catch (ex) {
       return (repository, null, 'the machine answered what this window cannot read: ${ex.message}');
     } on Disconnected catch (ex) {
@@ -1410,33 +1412,34 @@ class Gate extends ChangeNotifier {
 
   static String _short(Object? commit) {
     final said = '${commit ?? ''}';
-    return said.isEmpty ? 'another commit' : (said.length > 7 ? said.substring(0, 7) : said);
+    return said.isEmpty ? 'another commit' : saidShown(said.length > 7 ? said.substring(0, 7) : said);
   }
 
-  static String _wordsFor(DaemonRefusal refusal) => switch (refusal.name) {
+  /// What the person reads of [refusal], on one line, or the machine's own words with their lines where [inLines].
+  static String _wordsFor(DaemonRefusal refusal, {bool inLines = false}) => switch (refusal.name) {
     'BranchRequired' => 'A branch has to be named. Nothing is forwarded onto a guess.',
     'ProjectRequired' => 'No project file was given, and every gate call takes one.',
     // The push moved after it was read: nothing went upstream, and what it holds now is unread.
     'MovedSinceReview' =>
-      '${refusal.parameters['name'] ?? 'It'} moved since you reviewed it: you read '
+      '${saidShown('${refusal.parameters['name'] ?? 'It'}')} moved since you reviewed it: you read '
           '${_short(refusal.parameters['reviewed'])}, and it holds ${_short(refusal.parameters['now'])} now. '
           'Nothing was forwarded. Open it again and review what it holds now.',
     // The push was replaced after it was read: nothing was dropped, and what waits now is read again.
     'NewerPushWaits' => switch (refusal.parameters['now']) {
       final String now when now.isNotEmpty =>
-        '${refusal.parameters['name'] ?? 'It'} changed since you reviewed it: you read '
+        '${saidShown('${refusal.parameters['name'] ?? 'It'}')} changed since you reviewed it: you read '
             '${_short(refusal.parameters['reviewed'])}, and it holds ${_short(now)} now. '
             'Nothing was dropped. Open it again and review what it holds now.',
       _ =>
-        '${refusal.parameters['name'] ?? 'It'} changed since you reviewed it, and nothing waits under its name any '
+        '${saidShown('${refusal.parameters['name'] ?? 'It'}')} changed since you reviewed it, and nothing waits under its name any '
             'more. Nothing was dropped.',
     },
     // The branch holds a commit the reviewed work did not grow from: nothing was pushed, and the
     // machine never overwrites it. The next free name is the machine's own suggestion.
     'BranchExists' =>
-      '${refusal.parameters['branch']} already holds '
+      '${saidShown('${refusal.parameters['branch']}')} already holds '
           '${_short(refusal.parameters['at'])}, from earlier work. Nothing went onto it. Name '
-          'another branch, such as ${_nextFree('${refusal.parameters['branch']}')}.',
+          'another branch, such as ${saidShown(_nextFree('${refusal.parameters['branch']}'))}.',
     // Git keeps a checked-out branch from being moved under the person working on it.
     'BranchCheckedOut' =>
       '${saidShown('${refusal.parameters['branch'] ?? 'The branch'}')} is checked out in '
@@ -1452,17 +1455,20 @@ class Gate extends ChangeNotifier {
       'The project takes no branch named ${saidShown('${refusal.parameters['branch'] ?? ''}')}: it must match '
           '${saidShown('${refusal.parameters['pattern'] ?? 'a pattern the machine did not say'}')}. '
           'Nothing was forwarded.',
-    'Failed' => '${refusal.parameters['message'] ?? 'It did not work.'}',
+    'Failed' when inLines && refusal.parameters['message'] != null => reportShown(
+      withoutAddressSecrets('${refusal.parameters['message']}'),
+    ),
+    'Failed' => saidShown('${refusal.parameters['message'] ?? 'It did not work.'}'),
     // The numbers are the machine's: what the answer would take, and what one answer may.
     'ReviewTooLarge' =>
-      'The review of ${refusal.parameters['name'] ?? 'this push'} does not fit one answer: it would take '
+      'The review of ${saidShown('${refusal.parameters['name'] ?? 'this push'}')} does not fit one answer: it would take '
           '${_bytes(refusal.parameters['bytes'])}, and one answer takes at most ${_bytes(refusal.parameters['limit'])}. '
           '${_command(refusal.parameters['command'])}',
     'InvalidParameter' =>
       'The machine refused what it was asked'
-          '${refusal.parameters['parameter'] is String ? ', naming ${refusal.parameters['parameter']}' : ''}. '
+          '${refusal.parameters['parameter'] is String ? ', naming ${saidShown('${refusal.parameters['parameter']}')}' : ''}. '
           'It is not asked again for this review.',
-    _ => 'Refused: ${refusal.name}.',
+    _ => 'Refused: ${saidShown(refusal.name)}.',
   };
 
   static String _nextFree(String branch) => '$branch-2';
@@ -1470,7 +1476,8 @@ class Gate extends ChangeNotifier {
   static String _bytes(Object? bytes) => bytes is int ? HandingIn.inWords(bytes) : 'a size it did not say';
 
   static String _command(Object? command) => command is List && command.isNotEmpty && command.every((e) => e is String)
-      ? 'On the machine, ${command.cast<String>().map(quoteForAShell).join(' ')} prints the whole review.'
+      // Whole: cut, it would be another command.
+      ? 'On the machine, ${lineWhole(command.cast<String>().map((each) => quoteForAShell(commandWithoutSecrets(each))).join(' '))} prints the whole review.'
       : 'The machine named no command that prints it.';
 }
 

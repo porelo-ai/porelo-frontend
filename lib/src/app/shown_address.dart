@@ -1,5 +1,5 @@
 /// Addresses a machine sent, alone or inside a sentence such as git's, as a person is shown them: never with the user
-/// information, query or fragment, which is where a token travels.
+/// information, query or fragment, which is where a token travels. Only a command keeps the user of an ssh address.
 library;
 
 import 'shown_text.dart';
@@ -48,6 +48,12 @@ bool carriesASecret(String address) {
 /// [text] with every address in it cleaned as [addressShown] does, one it cannot read replaced by [addressNotShown].
 String withoutAddressSecrets(String text) => text.replaceAllMapped(_word, (match) => _wordShown(match[0]!));
 
+/// [text], which holds a command, cleaned as [withoutAddressSecrets] does, but with the user of every ssh address, as
+/// in `git@host:path`: without it the command would be another one. What follows that user's colon is left out, and so
+/// is the user of any other address, which may be a token.
+String commandWithoutSecrets(String text) =>
+    text.replaceAllMapped(_word, (match) => _wordShown(match[0]!, keepsUser: true));
+
 /// A machine's word or sentence as one shown line: its addresses cleaned, then written out and cut.
 String saidShown(String text) => lineShownWithin(withoutAddressSecrets(text), mostSaidCharacters);
 
@@ -63,7 +69,7 @@ final _host = RegExp(r'^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(:[0-9]*)?$');
 final _scpHost = RegExp(r'^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+):');
 final _dropped = RegExp('[?#]');
 
-String _wordShown(String word) {
+String _wordShown(String word, {bool keepsUser = false}) {
   final at = word.indexOf('://');
   if (at < 0) {
     if (!word.contains('@')) return word;
@@ -75,7 +81,8 @@ String _wordShown(String word) {
     final rest = inner.substring(sign + 1);
     // A name before `host:path`, or anything with a password in it, whatever follows.
     if (!user.contains(':') && !_scpHost.hasMatch(rest)) return word;
-    return '$open${rest.split(_dropped).first}';
+    final kept = keepsUser && _scpHost.hasMatch(rest) ? _userOf(user) : '';
+    return '$open$kept${rest.split(_dropped).first}';
   }
   // Two addresses in one word cannot be told from one whose password holds the other.
   if (word.indexOf('://', at + 3) >= 0) return addressNotShown;
@@ -84,11 +91,18 @@ String _wordShown(String word) {
   final close = _closing.firstMatch(word)?[0] ?? '';
   final end = word.length - close.length;
   if (before.contains('@') || end < at + 3) return addressNotShown;
-  return '$before${_withScheme(word.substring(at - scheme.length, end)) ?? addressNotShown}$close';
+  return '$before${_withScheme(word.substring(at - scheme.length, end), keepsUser: keepsUser) ?? addressNotShown}$close';
+}
+
+/// The name in [information], what stands before an address's `@`, with that sign; empty where it holds more than a name
+/// and a password.
+String _userOf(String information) {
+  final user = information.split(':').first;
+  return user.isEmpty || information.contains('@') ? '' : '$user@';
 }
 
 /// `scheme://user:pass@host/path?query#fragment` as `scheme://host/path`; null where it is not of that form.
-String? _withScheme(String address) {
+String? _withScheme(String address, {bool keepsUser = false}) {
   final at = address.indexOf('://');
   final scheme = address.substring(0, at);
   if (_scheme.matchAsPrefix(scheme) == null || address.indexOf('://', at + 3) >= 0) return null;
@@ -99,9 +113,13 @@ String? _withScheme(String address) {
   final path = after.split(_dropped).first;
   // An unescaped `?` or `#` in a password ends the authority early: its rest then stands before a later `@`.
   if (!authority.contains('@') && after.substring(path.length).contains('@')) return null;
-  final host = authority.substring(authority.lastIndexOf('@') + 1);
+  final sign = authority.lastIndexOf('@');
+  final host = authority.substring(sign + 1);
   if (host.isEmpty ? scheme.toLowerCase() != 'file' : !_host.hasMatch(host)) return null;
-  return '$scheme://$host$path';
+  final user = keepsUser && sign > 0 && scheme.toLowerCase().endsWith('ssh')
+      ? _userOf(authority.substring(0, sign))
+      : '';
+  return '$scheme://$user$host$path';
 }
 
 /// `user@host:path` as `host:path`; null where it is not of that form.

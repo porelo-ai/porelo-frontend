@@ -76,6 +76,121 @@ void main() {
     );
   });
 
+  group('words from outside', () {
+    // A direction character, drawn as nothing, that turns what follows it around; then more than any line holds.
+    final turned = String.fromCharCode(0x202e);
+    final hostile = 'fix$turned${'x' * 5000}';
+
+    Future<(Gate, _SaysAnything)> looking(_SaysAnything backend) async {
+      final gate = Gate();
+      await gate.lookAt(
+        backend,
+        Project.from(said(contract.Project.fromJson, const <String, dynamic>{'name': 'checkout', 'file': '/p.yml'})),
+      );
+      await gate.look(backend, gate.waiting.single);
+      return (gate, backend);
+    }
+
+    void expectClean(String words, {required int times}) {
+      expect(words, isNot(contains(turned)));
+      expect(r'fix\u{202e}xxx'.allMatches(words), hasLength(times));
+      expect(words.length, lessThan(400 * times + 400));
+    }
+
+    // Harm: a push's subject or branch forges or hides what the person reads was done with their approval.
+    test('are written out and cut after a forward and after a drop', () async {
+      final (gate, backend) = await looking(_SaysAnything(subject: hostile, branch: hostile, pullRequest: hostile));
+      expectClean((await gate.approve(backend, 'main', machine: 'saturn')).said, times: 3);
+      final (nowhere, silent) = await looking(_SaysAnything(subject: hostile, branch: ''));
+      expectClean((await nowhere.approve(silent, '', machine: 'saturn')).said, times: 1);
+      final (dropping, dropped) = await looking(_SaysAnything(subject: hostile, branch: ''));
+      expectClean(await dropping.reject(dropped), times: 1);
+    });
+
+    for (final (name, parameters, times) in <(String, Map<String, dynamic>, int)>[
+      ('MovedSinceReview', {'name': hostile, 'reviewed': '$turned${'1' * 39}', 'now': '$turned${'2' * 39}'}, 1),
+      ('NewerPushWaits', {'name': hostile, 'reviewed': '$turned${'1' * 39}', 'now': '$turned${'2' * 39}'}, 1),
+      ('NewerPushWaits', {'name': hostile}, 1),
+      ('BranchExists', {'branch': hostile, 'at': '$turned${'1' * 39}'}, 2),
+      ('ReviewTooLarge', {'name': hostile}, 1),
+      ('InvalidParameter', {'parameter': hostile}, 1),
+      ('Failed', {'message': hostile}, 1),
+      (hostile, const {}, 1),
+    ]) {
+      final which = name == hostile ? 'this window does not know' : '$name naming ${parameters.keys.join(', ')}';
+      test('are written out and cut in the refusal $which', () async {
+        final (gate, backend) = await looking(_SaysAnything(subject: 'Round', branch: 'main'));
+        backend.refusal = DaemonRefusal(name, parameters);
+        expectClean((await gate.approve(backend, 'main', machine: 'saturn')).said, times: times);
+      });
+    }
+
+    // Cut, the command a person copies would be another one.
+    test('are written out and never cut in the command that prints a review too large', () async {
+      final (gate, backend) = await looking(_SaysAnything(subject: 'Round', branch: 'main'));
+      final long = 'a' * 400;
+      backend.refusal = DaemonRefusal('ReviewTooLarge', {
+        'name': 'fix',
+        'command': <String>['porelo', 'gate', 'show', '$turned$long'],
+      });
+      final said = (await gate.approve(backend, 'main', machine: 'saturn')).said;
+      expect(said, isNot(contains(turned)));
+      expect(said, contains('$long\' prints the whole review.'));
+    });
+
+    // Harm: a password or a token in an address stands on the screen, or the command lost the user it needs.
+    test('lose the secrets of an address in that command, and keep its user', () async {
+      final (gate, backend) = await looking(_SaysAnything(subject: 'Round', branch: 'main'));
+      backend.refusal = DaemonRefusal('ReviewTooLarge', {
+        'name': 'fix',
+        'command': <String>[
+          'porelo',
+          'ssh://git:s3cret@forge.example.org/a',
+          'git@forge.example.org:acme/core.git',
+          'https://forge.example.org/a?token=s3cret',
+        ],
+      });
+      expect(
+        (await gate.approve(backend, 'main', machine: 'saturn')).said,
+        allOf(
+          isNot(contains('s3cret')),
+          contains('ssh://git@forge.example.org/a'),
+          contains('git@forge.example.org:acme/core.git'),
+          contains('https://forge.example.org/a'),
+        ),
+      );
+    });
+
+    // Harm: a clone that failed is told without its last lines, which say why, or with the token in its address.
+    test('on a gate that could not be read keep their lines, whole', () async {
+      final gate = Gate();
+      await gate.lookAt(
+        _CannotClone('git clone https://tok:s3cret@forge.example.org/a failed:\n${'x' * 400}\n${turned}Host key'),
+        Project.from(
+          said(contract.Project.fromJson, const <String, dynamic>{
+            'name': 'checkout',
+            'file': '/p.yml',
+            'repositories': <Map<String, dynamic>>[
+              <String, dynamic>{'name': 'ledger'},
+              <String, dynamic>{'name': 'shop'},
+            ],
+          }),
+        ),
+      );
+      expect(gate.unread.first.words, 'git clone https://forge.example.org/a failed:\n${'x' * 400}\n\\u{202e}Host key');
+    });
+
+    test('that are plain read as they are', () async {
+      final (gate, backend) = await looking(
+        _SaysAnything(subject: 'Round', branch: 'porelo/fix', pullRequest: 'https://git.example.org/acme/shop/pulls/7'),
+      );
+      expect(
+        (await gate.approve(backend, 'porelo/fix', machine: 'saturn')).said,
+        'Round was forwarded to porelo/fix. Pull request: https://git.example.org/acme/shop/pulls/7.',
+      );
+    });
+  });
+
   // Harm: a summary read before the gate was read again answers last and shows counts of a read no longer shown.
   test("an older read of the waiting pushes' summaries never overwrites a newer one", () async {
     final backend = _HeldSummaries();
@@ -754,6 +869,67 @@ class _OneOfTwoGatesReadable implements FleetBackend {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// A gate that cannot be read, for [why].
+class _CannotClone extends _OneOfTwoGatesReadable {
+  _CannotClone(this.why);
+
+  final String why;
+
+  @override
+  Future<GateState> gateOf(String projectFile, {String? repository}) async =>
+      throw DaemonRefusal('Failed', <String, dynamic>{'message': why});
+}
+
+/// A gate whose one push, whose answers and whose [refusal] hold whatever a test puts into them.
+class _SaysAnything extends _OneOfTwoGatesReadable {
+  _SaysAnything({required this.subject, required this.branch, this.pullRequest});
+
+  final String subject;
+  final String branch;
+  final String? pullRequest;
+  DaemonRefusal? refusal;
+
+  @override
+  Future<GateState> gateOf(String projectFile, {String? repository}) async => GateState.from(
+    said(contract.PendingAnswer.fromJson, <String, dynamic>{
+      'mode': 'gatekeeping',
+      'pending': <Map<String, dynamic>>[
+        <String, dynamic>{'name': 'migrate', 'commit': '9' * 40, 'subject': subject, 'waiting': '1 minute'},
+      ],
+    }),
+  );
+
+  @override
+  Future<PushReview> reviewOf(
+    String projectFile,
+    String name, {
+    String? against,
+    String? repository,
+    bool? ignoreLineEndings,
+  }) async => PushReview(commit: '9' * 40);
+
+  @override
+  Future<ForwardedPush> approve(
+    String projectFile,
+    String name,
+    String? branch, {
+    String? repository,
+    String? commit,
+  }) async {
+    if (refusal case final refusal?) throw refusal;
+    return ForwardedPush(forwarded: name, branch: this.branch, pullRequest: pullRequest);
+  }
+
+  @override
+  Future<({bool? told, String? endUnkept})> reject(
+    String projectFile,
+    String name, {
+    required String reviewed,
+    String? repository,
+    String? reason,
+  }) async => (told: null, endUnkept: null);
 }
 
 ReviewSummary _summary({required int threads}) => ReviewSummary(

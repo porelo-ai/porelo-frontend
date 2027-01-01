@@ -52,6 +52,23 @@ void main() {
     });
   }
 
+  for (final (command, shown) in <(String, String)>[
+    ('git push git@forge.example.org:acme/core.git', 'git push git@forge.example.org:acme/core.git'),
+    ('--from=git@forge.example.org:a?x=s3cret', '--from=git@forge.example.org:a'),
+    ('ssh://git@forge.example.org:22/a', 'ssh://git@forge.example.org:22/a'),
+    ("'ssh://git:s3cret@forge.example.org/a?x=s3cret'", "'ssh://git@forge.example.org/a'"),
+    ('git:s3cret@forge.example.org:a', 'git@forge.example.org:a'),
+    ('git:s3@cret@forge.example.org:a', 'forge.example.org:a'),
+    ('ssh://git:s3@cret@forge.example.org/a', 'ssh://forge.example.org/a'),
+    // Over https the user alone may be a token.
+    ('https://s3cret@forge.example.org/a', 'https://forge.example.org/a'),
+    ('https://tok:s3cret@forge.example.org/a', 'https://forge.example.org/a'),
+  ]) {
+    test('the command "$command" keeps an ssh user and no secret', () {
+      expect(commandWithoutSecrets(command), shown);
+    });
+  }
+
   test('the cut is counted after the cleaning, so it never ends inside a secret', () {
     final secret = 's3cret' * 100;
     expect(saidShown('a https://$secret@forge.example.org/x end'), 'a https://forge.example.org/x end');
