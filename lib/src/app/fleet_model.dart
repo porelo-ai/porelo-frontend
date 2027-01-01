@@ -370,6 +370,9 @@ class FleetModel extends ChangeNotifier {
   /// Whether the task list is arriving by itself. False against a backend without `Watch`.
   bool get liveUpdates => _live;
 
+  /// Whether the list stopped arriving by itself and the window opens the watch again by itself.
+  bool get watchesAgain => _watchOver && retryAfter != Duration.zero;
+
   /// What the backend said it is, once connected.
   ServiceInfo? get info => _info;
 
@@ -510,6 +513,7 @@ class FleetModel extends ChangeNotifier {
     _reachability = Reachability.connecting;
     _listRead = false;
     _protectionsAgain?.cancel();
+    _followAgain?.cancel();
     _opening = true;
     _say('Connecting to ${backend.label}.', log: (LogLevel.debug, 'Connecting to a machine.'), onItsOwn: onItsOwn);
     try {
@@ -671,6 +675,10 @@ class FleetModel extends ChangeNotifier {
     }
     mailboxes.askAgain();
     pullRequests.askAgain();
+    if (!quietly && _watchOver && _watching == null && !_opening && _reachability == Reachability.connected) {
+      _watchFailures = 0;
+      _follow();
+    }
     if (quietly) {
       await _readOnce();
       return;
@@ -1055,11 +1063,11 @@ class FleetModel extends ChangeNotifier {
   void _follow() {
     _followAgain?.cancel();
     _watching?.cancel();
-    // Only a watch the machine ended with a final reply is opened again: one that failed would be asked for in a loop
-    // where the machine cannot serve it or refuses it, and a lost connection reconnects on its own and watches anew.
-    var failed = false;
     _watching = backend.watch().listenApart(
       (tasks) {
+        final afterFailures = _watchFailures > 0;
+        _watchOver = false;
+        _watchFailures = 0;
         _live = true;
         _heard++;
         _adopt(tasks);
@@ -1068,53 +1076,88 @@ class FleetModel extends ChangeNotifier {
         // that work moved, so it is also the signal that those counts are stale. Without this the
         // work pane updated and the row above it did not.
         unawaited(_readProjectsAgain());
+        // What failed may have been the machine's Porelo being exchanged.
+        if (afterFailures) unawaited(readCapabilities());
       },
       onError: (Object error) {
-        failed = true;
+        // Over at its error, whenever its end follows: nothing of this watch is heard after it. Not by `cancelOnError`,
+        // which tells of the error only once the cancelling is done, and that may wait for a machine that is gone.
+        _watching?.cancel();
+        _watching = null;
         if (error is FeatureNotSupported) {
           // Per feature, not per connection: this backend is older, so the list stops arriving
-          // by itself and everything else carries on.
+          // by itself and everything else carries on; it is not asked for a watch again on this connection.
           _live = false;
+          _watchOver = false;
           _say(
             'This machine\'s Porelo cannot push changes; refresh to see them.',
             log: (LogLevel.info, 'A machine cannot push changes.'),
           );
           return;
         }
-        if (error is UnreadableAnswer) {
-          _say(
-            'Watching failed: ${lostContact(error, backend.label)}.',
-            log: (LogLevel.warn, 'Watching a machine failed.'),
-            error: error,
-          );
-          return;
-        }
-        if (error is Disconnected) {
+        if (error is Disconnected && error is! UnreadableAnswer) {
           _lostContact(error);
           return;
         }
-        _say('Watching failed: $error', log: (LogLevel.warn, 'Watching a machine failed.'), error: error);
+        _watchFailures++;
+        _followLater(_pauseAfterFailures, failed: true);
+        final words = error is UnreadableAnswer ? '${lostContact(error, backend.label)}.' : '$error';
+        if (_watchFailures == 1) {
+          _say('Watching failed: $words', log: (LogLevel.warn, 'Watching a machine failed.'), error: error);
+        } else {
+          // Said once for a row of failures; the log has every one.
+          windowLog.warn('Watching failed: $words', machine: machine, sent: 'Watching a machine failed.', error: error);
+        }
       },
       onDone: () {
-        // A watch the daemon ended with a final reply pushes nothing more, and the project list it has read again
-        // would stay as it was, a token wait the machine has ended since included. It is opened again and the projects
-        // read anew; after a pause, so a daemon that ends every watch at once is not asked in a loop.
-        _live = false;
-        _followAgain?.cancel();
-        if (failed || _disposed || retryAfter == Duration.zero) return;
-        _followAgain = Timer(
-          retryWait(retryAfter, machine: machine),
-          apart('follow', () {
-            if (_disposed || _reachability != Reachability.connected) return;
-            _follow();
-            // A daemon may send nothing on a watch until the work changes: what changed while none was open is read now.
-            unawaited(_readProjectsAgain());
-            // What ended the watch may have been the machine's Porelo being exchanged.
-            unawaited(readCapabilities());
-          }),
-        );
+        _watching = null;
+        _followLater(retryAfter, failed: false);
       },
     );
+  }
+
+  /// Opens the watch again after [pause], and reads the projects anew.
+  ///
+  /// A watch the daemon ended with a final reply, or that [failed], pushes nothing more, and the project list would
+  /// stay as it was, a token wait the machine has ended since included. The pause keeps a daemon that ends every watch
+  /// at once from being asked in a loop.
+  void _followLater(Duration pause, {required bool failed}) {
+    _live = false;
+    _followAgain?.cancel();
+    // A connection that is being made, or made anew, watches by itself.
+    if (_disposed || _opening || _reachability != Reachability.connected) return;
+    _watchOver = true;
+    _notify();
+    if (retryAfter == Duration.zero) return;
+    _followAgain = Timer(
+      retryWait(pause, machine: machine),
+      apart('follow', () {
+        if (_disposed || _reachability != Reachability.connected) return;
+        _follow();
+        // A daemon may send nothing on a watch until the work changes: what changed while none was open is read now.
+        unawaited(_readProjectsAgain());
+        // What ended the watch may have been the machine's Porelo being exchanged; after a failure that is asked
+        // once a list arrives, since asking may connect anew and so watch again without the pause.
+        if (!failed) unawaited(readCapabilities());
+      }),
+    );
+  }
+
+  /// Whether the last watch ended or failed and no list arrived since.
+  bool _watchOver = false;
+
+  /// How many watches failed in a row, without a list between them.
+  int _watchFailures = 0;
+
+  static const Duration _longestPause = Duration(minutes: 1);
+
+  /// The wait after the last of [_watchFailures]: [retryAfter] after the first, doubled by each further one.
+  Duration get _pauseAfterFailures {
+    var pause = retryAfter;
+    for (var each = 1; each < _watchFailures && pause < _longestPause; each++) {
+      pause *= 2;
+    }
+    return pause < _longestPause ? pause : _longestPause;
   }
 
   Timer? _followAgain;
@@ -1300,6 +1343,12 @@ class FleetModel extends ChangeNotifier {
     _away = true;
     _holds = null;
     _live = false;
+    // The reconnect watches anew, so nothing else does.
+    _followAgain?.cancel();
+    _watching?.cancel();
+    _watching = null;
+    _watchOver = false;
+    _watchFailures = 0;
     pullRequests.lostContact();
     final why = ex.reasonWords;
     _say(

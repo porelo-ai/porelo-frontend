@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_contracts_daemon/egress.dart' as contract;
 import 'package:porelo_contracts_daemon/gate.dart' as contract;
@@ -15,6 +16,7 @@ import 'package:porelo_frontend/src/app/start_refusals.dart';
 import 'package:porelo_frontend/src/app/window_log.dart';
 import 'package:porelo_frontend/src/wire/limit_factors.dart';
 
+import '../features/support/recorded_log.dart';
 import '../support/capabilities.dart';
 import '../support/said.dart';
 
@@ -1225,7 +1227,7 @@ void main() {
     expect(fleet.reachability, Reachability.connected);
     expect(fleet.status, contains('cut short'));
     expect(backend.opened, 1);
-    expect(backend.watches, 1);
+    expect(backend.watches, greaterThan(1), reason: 'it is watched again on the same connection');
 
     backend.listFails = true;
     await fleet.refresh();
@@ -1665,14 +1667,181 @@ void main() {
     expect(backend.watches, greaterThan(1));
     fleet.dispose();
   });
-  // Harm: a watch the machine refused with an error is asked for again every few seconds, the refusal said each time.
-  test('a watch that failed with an error and then ended is not asked for again', () async {
-    final backend = _WatchFails(const DaemonRefusal('Refused'));
-    final fleet = FleetModel(backend, retryAfter: const Duration(milliseconds: 5));
-    await fleet.connect();
-    await Future<void>.delayed(const Duration(milliseconds: 60));
-    expect(backend.watches, 1);
-    fleet.dispose();
+
+  group('a watch that failed', () {
+    // As porelod answers once the podman ps it reads with was ended from outside.
+    const ended = DaemonRefusal('Failed', <String, dynamic>{'message': 'podman ps ended with exit code 143'});
+
+    void onFakeTime(
+      _WatchScript backend,
+      void Function(FakeAsync time, FleetModel fleet, List<int> Function() pauses) body,
+    ) => fakeAsync((time) {
+      backend.now = () => time.elapsed;
+      final fleet = FleetModel(backend);
+      unawaited(fleet.connect());
+      time.flushMicrotasks();
+      body(time, fleet, () {
+        final at = backend.watchedAt;
+        return <int>[for (var each = 1; each < at.length; each++) (at[each] - at[each - 1]).inSeconds];
+      });
+      fleet.dispose();
+      time.elapse(const Duration(hours: 1));
+      expect(time.pendingTimers, isEmpty);
+    });
+
+    // Harm: the window shows old tasks until it is restarted, or a machine that refuses is asked in a tight loop.
+    for (final error in const <Object>[ended, UnreadableAnswer('cut short')]) {
+      test('is opened again after a pause that doubles up to a minute: $error', () {
+        final before = windowLog;
+        final log = windowLog = RecordedLog();
+        addTearDown(() => windowLog = before);
+        onFakeTime(_WatchScript((_) => Stream<List<Task>>.error(error)), (time, fleet, pauses) {
+          var said = 0;
+          var last = '';
+          fleet.addListener(() {
+            if (fleet.status != last && fleet.status.startsWith('Watching failed')) said++;
+            last = fleet.status;
+          });
+          expect(fleet.status, startsWith('Watching failed'));
+          fleet.say('something else');
+          time.elapse(const Duration(minutes: 5));
+          expect(pauses(), <int>[2, 4, 8, 16, 32, 60, 60, 60]);
+          expect(said, 0, reason: 'a row of failures is said once');
+          expect(log.lines.where((each) => each.contains('Watching failed')), hasLength(9));
+          expect(fleet.liveUpdates, isFalse);
+          expect(fleet.watchesAgain, isTrue);
+          expect(fleet.reachability, Reachability.connected);
+        });
+      });
+    }
+
+    // Harm: one failure long ago keeps every later one unwatched for a minute, or the tasks wait for a Refresh.
+    test('shows the tasks of the next one, whose list sets the pause back', () {
+      final open = StreamController<List<Task>>();
+      onFakeTime(_WatchScript((count) => count == 4 ? open.stream : Stream<List<Task>>.error(ended)), (
+        time,
+        fleet,
+        pauses,
+      ) {
+        time.elapse(const Duration(seconds: 14));
+        expect(pauses(), <int>[2, 4, 8]);
+        open.add(<Task>[
+          Task.from(said(contract.Task.fromJson, const <String, dynamic>{'name': 'porelo-new', 'project': 'busy'})),
+        ]);
+        time.flushMicrotasks();
+        expect(fleet.tasks.map((each) => each.name), <String>['porelo-new']);
+        expect(fleet.liveUpdates, isTrue);
+        expect(fleet.watchesAgain, isFalse);
+        open.addError(ended);
+        unawaited(open.close());
+        time.elapse(const Duration(seconds: 6));
+        expect(pauses(), <int>[2, 4, 8, 2, 4]);
+      });
+    });
+
+    // Harm: a person who presses Refresh still waits up to a minute for the machine to be watched.
+    test('is opened at once by Refresh, which sets the pause back, and not by a quiet one', () {
+      var fails = true;
+      final open = StreamController<List<Task>>();
+      final backend = _WatchScript((_) => fails ? Stream<List<Task>>.error(ended) : open.stream);
+      onFakeTime(backend, (time, fleet, pauses) {
+        time.elapse(const Duration(seconds: 70));
+        final before = backend.watches;
+        unawaited(fleet.refresh(quietly: true));
+        time.flushMicrotasks();
+        expect(backend.watches, before);
+        unawaited(fleet.refresh());
+        time.flushMicrotasks();
+        expect(backend.watches, before + 1);
+        time.elapse(const Duration(seconds: 2));
+        expect(backend.watches, before + 2, reason: 'the first pause again');
+        fails = false;
+        unawaited(fleet.refresh());
+        time.flushMicrotasks();
+        open.add(const <Task>[]);
+        time.flushMicrotasks();
+        expect(fleet.liveUpdates, isTrue);
+        final live = backend.watches;
+        unawaited(fleet.refresh());
+        time.elapse(const Duration(minutes: 5));
+        expect(backend.watches, live, reason: 'the one that is live stays');
+      });
+    });
+
+    // Harm: between a watch's error and its end the tasks read as live, and where the end never comes nobody watches.
+    test('counts as over at its error, though its end never comes', () {
+      final first = StreamController<List<Task>>();
+      final backend = _WatchScript((count) => count == 1 ? first.stream : StreamController<List<Task>>().stream);
+      onFakeTime(backend, (time, fleet, pauses) {
+        first.add(const <Task>[]);
+        time.flushMicrotasks();
+        expect(fleet.liveUpdates, isTrue);
+        first.addError(ended);
+        time.flushMicrotasks();
+        expect(fleet.liveUpdates, isFalse);
+        expect(fleet.watchesAgain, isTrue);
+        time.elapse(const Duration(minutes: 5));
+        expect(pauses(), <int>[2]);
+      });
+    });
+
+    // Harm: each press of Refresh breaks off the watch that is being opened, so the machine is never watched.
+    test('is opened once by Refresh, however often it is pressed before a list arrives', () {
+      final backend = _WatchScript(
+        (count) => count == 1 ? Stream<List<Task>>.error(ended) : StreamController<List<Task>>().stream,
+      );
+      onFakeTime(backend, (time, fleet, pauses) {
+        for (var press = 0; press < 3; press++) {
+          unawaited(fleet.refresh());
+          time.flushMicrotasks();
+        }
+        time.elapse(const Duration(minutes: 5));
+        expect(backend.watches, 2);
+      });
+    });
+
+    // Harm: a machine is watched twice while the window connects to it again.
+    test('leaves no timer behind that watches beside the reconnect', () {
+      for (final error in const <Object?>[null, ended]) {
+        final first = StreamController<List<Task>>();
+        final backend = _WatchScript((count) => count == 1 ? first.stream : StreamController<List<Task>>().stream);
+        onFakeTime(backend, (time, fleet, pauses) {
+          final reads = backend.reads = Completer<void>();
+          unawaited(fleet.refresh());
+          time.flushMicrotasks();
+          reads.completeError(const Disconnected('gone'));
+          time.flushMicrotasks();
+          expect(fleet.reachability, Reachability.unreachable);
+          final slow = backend.reads = Completer<void>();
+          time.elapse(const Duration(seconds: 1));
+          if (error != null) first.addError(error);
+          unawaited(first.close());
+          time.elapse(const Duration(seconds: 30));
+          expect(fleet.reachability, Reachability.connected);
+          expect(backend.watches, 1, reason: 'the reconnect still reads what is there');
+          slow.complete();
+          time.elapse(const Duration(minutes: 5));
+          expect(backend.watches, 2);
+        });
+      }
+    });
+
+    // Harm: every lost connection is answered by two tries, and the machine is watched twice.
+    test('by a lost connection is left to the reconnect', () {
+      final backend = _WatchScript((_) => Stream<List<Task>>.error(const Disconnected('gone')));
+      onFakeTime(backend, (time, fleet, pauses) {
+        time.elapse(const Duration(seconds: 10));
+        expect(backend.opened, 6);
+        expect(backend.watches, 6);
+      });
+    });
+
+    // Harm: a window closed while a watch waited to be opened again keeps asking its machine for one.
+    test('is not opened again once the machine is let go', () {
+      final backend = _WatchScript((_) => Stream<List<Task>>.error(ended));
+      onFakeTime(backend, (time, fleet, pauses) => time.elapse(const Duration(seconds: 3)));
+      expect(backend.watches, 2);
+    });
   });
 
   // Harm: a window closed while a watch waited to be opened again keeps asking its machine for one.
@@ -1771,6 +1940,38 @@ class _WatchFails extends _Machine {
   Stream<List<Task>> watch() {
     watches++;
     return Stream<List<Task>>.error(error);
+  }
+}
+
+/// A machine whose each watch is what [script] makes of its number, and the time each was asked at.
+class _WatchScript extends _Machine {
+  _WatchScript(this.script);
+
+  final Stream<List<Task>> Function(int count) script;
+  Duration Function() now = () => Duration.zero;
+  final watchedAt = <Duration>[];
+  int opened = 0;
+
+  /// What the reading of the tasks waits for, where set.
+  Completer<void>? reads;
+
+  @override
+  Future<List<Task>> tasks() async {
+    await reads?.future;
+    return super.tasks();
+  }
+
+  @override
+  Future<ServiceInfo> open() {
+    opened++;
+    return super.open();
+  }
+
+  @override
+  Stream<List<Task>> watch() {
+    watches++;
+    watchedAt.add(now());
+    return script(watches);
   }
 }
 

@@ -20,6 +20,16 @@ class _Unreachable extends FakeBackend {
   );
 }
 
+/// A machine whose every watch ends with [error].
+class _WatchEnds extends FakeBackend {
+  _WatchEnds(this.error) : super(const []);
+
+  final Exception error;
+
+  @override
+  Stream<List<Task>> watch() => Stream<List<Task>>.error(error);
+}
+
 void main() {
   // Harm: an unreachable computer is not named, or its reason contains raw socket details.
   testWidgets('an unreachable computer is named with a plain reason in the status line', (tester) async {
@@ -76,4 +86,30 @@ void main() {
       findsOneWidget,
     );
   });
+
+  // Harm: a list that stands still because its watch failed reads as one this machine can never keep up to date.
+  for (final (error, words) in const <(Exception, String)>[
+    (DaemonRefusal('Failed'), 'not live, trying again'),
+    (FeatureNotSupported('Watch'), 'not live'),
+  ]) {
+    testWidgets('a machine whose watch ended with $error reads "$words"', (tester) async {
+      final backend = _WatchEnds(error);
+      addTearDown(backend.stop);
+      final fleet = FleetModel(backend);
+      final operations = Operations();
+      addTearDown(operations.dispose);
+      await fleet.connect();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StatusLine(fleet: fleet, operations: operations, machine: backend.label, onShowOperations: () {}),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text(words), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      fleet.dispose();
+    });
+  }
 }

@@ -113,7 +113,10 @@ class StatusLine extends StatelessWidget {
               if (fleet != null && fleet.reachability == Reachability.connected && !fleet.liveUpdates)
                 Padding(
                   padding: const EdgeInsets.only(left: Space.small),
-                  child: Text('not live', style: theme.textTheme.bodySmall),
+                  child: Text(
+                    fleet.watchesAgain ? 'not live, trying again' : 'not live',
+                    style: theme.textTheme.bodySmall,
+                  ),
                 ),
               if (fleet != null && info != null)
                 Flexible(

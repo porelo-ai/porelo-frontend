@@ -283,6 +283,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - A start that ended without its task says its cause in a sentence for every cause the machine names, where 21 of them showed the machine's bare word, such as `starts_held` or `sources_refused`.
+- A machine whose watch of its tasks failed is watched again by itself, after 2 seconds and then after a pause that doubles up to a minute, and at once with *Refresh*; before, its tasks changed only by *Refresh* until the window was started again. The status line says *not live, trying again* meanwhile; *not live* alone stays for a machine that cannot tell its tasks by itself.
 - *The task* in *Start work* names, under the card of the chosen checkout, each directory whose source has newer commits, with *Bring it current*, as its row on *Repositories* does.
 - *Recreate* removes no task that the window cannot name for the new start, and says why instead.
 - *Cancel* in *Import from this computer…* stops the carry: no further step starts, and the host is given nothing. Once the host was given the key the dialog stays, says that it is too late to cancel, and then what became of it.
