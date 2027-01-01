@@ -316,6 +316,11 @@ String? certificateEnding(Task task, {DateTime? now}) {
 String? whyNoCertifyAgain(Task task) {
   if (!task.certified) return 'its commits are not signed by a certified key';
   if (!task.running) return 'it is not running';
+  return _whyNotNamed(task);
+}
+
+/// Why the command cannot be given [task]'s names, or null.
+String? _whyNotNamed(Task task) {
   if (!RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.-]*$').hasMatch(task.task)) return 'the machine does not name it plainly';
   if (task.project.isNotEmpty && !RegExp(r'^[a-z0-9][a-z0-9-]{0,62}$').hasMatch(task.project)) {
     return 'the machine does not name its project plainly';
@@ -333,6 +338,30 @@ RunHere certifyAgainRunner = (program, arguments, {inDirectory, environment = co
       environment: environment,
       input: input,
     );
+
+/// Has this computer's agent certify [task], one of this computer's own, anew until [until], which may run or stand
+/// still; throws a [CertifyRefused] with why where it was not.
+Future<void> certifyStanding(Task task, DateTime until) async {
+  if (_whyNotNamed(task) case final why?) throw CertifyRefused('${task.shown} was not certified: $why.');
+  final Ran ran;
+  try {
+    ran = await certifyAgainRunner('porelo', [
+      ...certifyAgainArguments(task, project: task.project),
+      '--until',
+      '${until.toUtc().toIso8601String().split('.').first}Z',
+    ]);
+  } on ProcessException {
+    throw CertifyRefused("Porelo's command line could not be started here, so ${task.shown} was not certified.");
+  } on WorkspaceRefused catch (refused) {
+    throw CertifyRefused('${task.shown} was not certified: ${printableForAPerson(refused.words)}');
+  }
+  if (ran.code == 0) return;
+  final said = (ran.err.trim().isEmpty ? ran.out : ran.err).trim();
+  final why = said.startsWith('porelo: ') ? said.substring('porelo: '.length) : said;
+  throw CertifyRefused(
+    '${task.shown} was not certified: ${why.isEmpty ? 'porelo ended with ${ran.code}' : printableForAPerson(why)}',
+  );
+}
 
 /// The command line that certifies [task] anew, by this computer's agent: on [host] when it runs
 /// on another machine. Only the command line asks the agent for this, and it asks here.

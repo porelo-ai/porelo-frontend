@@ -1175,6 +1175,14 @@ interfaces, plain types and stand-ins;
   and closing it returns to the page. F6 moves the keyboard between the page and the panel and never reaches the agent;
   closing the panel returns the keyboard where it was. A console that cannot open is said on every page and nothing is
   thrown; `closeConsole` closes the panel only while it shows that task. `canShowConsole` is true in the window.
+- **Certifying a standing task** (`certifyTask`): before work goes on in a task, a block has the window certify it anew
+  until the end the person chose. One whose certificate has not ended is left as it is, and nobody is asked; one whose
+  end the machine does not say is certified anew, since its push would be the first to tell. The window runs `porelo
+  task certify <task> --project <project> --until <time>` on this computer and takes exit code 0 alone as certified;
+  anything else is a refusal with the words the command line said. An end later than `latestReleaseEnd` is refused
+  before anyone is asked, never shortened, and a task on another machine whose certificate has ended is not offered.
+  Calls run one after the other, so the person is never asked for two signatures at once, and the machine's tasks are
+  read again after every answer.
 - **Starts under way** (`BlockStart`): `starts` gives a machine's starts, whoever began them, null while the machine has
   not said, `stopStart` ends one by its id alone, and `startStepWords` and `startTimeLeftWords` say them in one
   wording for every page. `holdStarts` hands the window the starts a block holds back or had refused, which no machine

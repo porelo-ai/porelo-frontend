@@ -221,6 +221,20 @@ class FakeBlockHost extends ChangeNotifier implements BlockHost {
     return certify(machine, project, purpose, count, until, release);
   }
 
+  /// Answers a certify of a standing task, throwing where the window refuses it; null where this window does not offer
+  /// it.
+  Future<void> Function(BlockTask task, DateTime until)? certifyingTask;
+
+  /// The standing tasks asked to be certified, each with the end asked for.
+  final certifiedTasks = <(BlockTask task, DateTime until)>[];
+
+  @override
+  Future<void> certifyTask(BlockTask task, DateTime until) async {
+    final certify = _offered(certifyingTask, 'certifyTask');
+    certifiedTasks.add((task, until));
+    return certify(task, until);
+  }
+
   /// What [latestReleaseEnd] answers, set by the test; null by default, as for settings not known.
   DateTime? latestEnd;
 

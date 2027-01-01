@@ -152,6 +152,14 @@ abstract interface class BlockHost implements Listenable {
     required BlockRelease release,
   });
 
+  /// Has the person certify [task], which stands already, anew until [until], so that what goes on in it may push. Done
+  /// means that its certificate holds: one that has not ended is left as it is, whatever its end and its machine, and
+  /// so is a task without one; nobody is asked then. Refused with a [BlockRefusal] whose words say why where its
+  /// certificate has ended and it was not certified: as `TooLong` before anyone is asked where [until] is later than
+  /// [latestReleaseEnd], which is never shortened, and with [BlockRefusal.notOffered] for a task on another machine than
+  /// this computer.
+  Future<void> certifyTask(BlockTask task, DateTime until);
+
   /// The latest end a release may have: now plus the certificate days of this account on this computer, or null while
   /// those are not known. Asks nobody and changes nothing.
   DateTime? latestReleaseEnd();

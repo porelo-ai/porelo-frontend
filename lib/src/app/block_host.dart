@@ -13,6 +13,7 @@ import 'package:porelo_frontend/client.dart'
         RunningStart,
         StockCertificateRefused,
         StockKey,
+        Task,
         StockRelease,
         StockVaultLocked,
         defaultProject;
@@ -32,7 +33,7 @@ import 'loopback_carrier.dart' show CarrierBudget;
 import 'machines.dart';
 import 'run_here.dart';
 import 'service_forward.dart';
-import 'task_certifying.dart' show CertifyRefused, certifyStockKey, noCardToCertify, whyNotStock;
+import 'task_certifying.dart' show CertifyRefused, certifyStanding, certifyStockKey, noCardToCertify, whyNotStock;
 import 'tunnel.dart' show TunnelState, Tunnels;
 import 'run_here.dart' as here;
 import 'settings.dart';
@@ -837,6 +838,71 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
     _ => _notOffered('certifying keys for $purpose on ${machine.name}'),
   };
 
+  // One at a time, so the person is never asked for two signatures at once, and a second call for one task finds it
+  // certified by the first.
+  Future<void> _certifying = Future.value();
+
+  @override
+  Future<void> certifyTask(BlockTask task, DateTime until) {
+    final done = _certifying.then((_) => _certifyTask(task, until));
+    _certifying = done.then<void>((_) {}, onError: (Object _) {});
+    return done;
+  }
+
+  Future<void> _certifyTask(BlockTask task, DateTime until) async {
+    if (_ended) throw _windowEndedTask;
+    final named = _machine(task.machine);
+    final fleet = _machines.watching(named);
+    Task? listed() => fleet?.tasks.where((each) => each.project == task.project && each.name == task.name).firstOrNull;
+    // A task just started stands before the list is pushed.
+    if (fleet != null && listed() == null) await _readQuietly(fleet);
+    if (_ended) throw _windowEndedTask;
+    final standing = listed();
+    if (standing == null) {
+      throw BlockRefusal('NoTask', whyNotOpen(task) ?? 'This window does not know that task on ${named.name}.');
+    }
+    // One whose end the machine does not say may have ended, and a push would be the first to tell.
+    final ends = standing.certifiedUntil;
+    if (!standing.certified || ends != null && ends.isAfter(DateTime.now())) return;
+    _here(task.machine, 'Certifying ${standing.shown}');
+    final days = machineSettings.of(null)?.certificateDays;
+    final now = DateTime.now().toUtc();
+    if (days == null) {
+      throw BlockRefusal(
+        'NotCertified',
+        "This computer's Porelo did not give the person's account settings, so how long a certificate may live is not "
+            'known and ${standing.shown} was not certified.',
+      );
+    }
+    if (until.isAfter(now.add(Duration(days: days)))) {
+      throw BlockRefusal(
+        'TooLong',
+        'The end asked for is later than the $days days a certificate of this account may live, so ${standing.shown} '
+            'was not certified.',
+      );
+    }
+    if (!until.isAfter(now)) {
+      throw BlockRefusal('NotCertified', 'The end asked for has passed, so ${standing.shown} was not certified.');
+    }
+    try {
+      await certifyStanding(standing, until);
+    } on CertifyRefused catch (refused) {
+      throw BlockRefusal('NotCertified', refused.words);
+    } finally {
+      // So its row, and the next call, know its new end.
+      if (!_ended && fleet != null) await _readQuietly(fleet);
+    }
+  }
+
+  /// Reads [fleet] again and says nothing where it cannot be read: its next reading says what it says then.
+  static Future<void> _readQuietly(FleetModel fleet) async {
+    try {
+      await fleet.refresh(quietly: true);
+    } on Exception catch (_) {
+      return;
+    }
+  }
+
   @override
   DateTime? latestReleaseEnd() {
     final days = machineSettings.of(null)?.certificateDays;
@@ -881,6 +947,7 @@ class WindowBlockHost extends ChangeNotifier implements BlockHost {
   final _orders = <_CertifyOrder>{};
   var _ended = false;
 
+  static const _windowEndedTask = BlockRefusal('NotConnected', 'The window was closed, so no task was certified.');
   static const _windowEnded = BlockRefusal('NotConnected', 'The window was closed, so no keys were certified.');
 
   /// Has this computer's agent certify one key of a stock, carrying the release's value; stood in for in tests.
