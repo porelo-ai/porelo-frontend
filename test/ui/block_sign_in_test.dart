@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:porelo_frontend/client.dart';
 import 'package:porelo_frontend/src/app/agent_sign_in.dart';
+import 'package:porelo_frontend/src/app/machines.dart';
+import 'package:porelo_frontend/src/ui/block_shell.dart';
 import 'package:porelo_frontend/src/ui/block_sign_in.dart';
 
 import '../features/support/world.dart';
@@ -56,8 +58,121 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(it.holds, isNull);
+    final listed = Agent(
+      name: agent,
+      label: '',
+      binary: '',
+      version: '',
+      from: '',
+      allowedDomains: const [],
+      found: 'NOT_SIGNED_IN',
+    );
+    expect(SignInsSaid.by(backend).of(listed, since: 1).signedInThroughTheVault, isTrue, reason: 'its choice says so');
     it.dispose();
     expect(left, isEmpty);
+  });
+
+  // Harm: with the key in the vault the page still says the agent is not signed in, so the person signs in again or
+  // gives up, and a box without a word stays below the choice.
+  testWidgets('asked again, every choice says what the vault holds now and no empty box stays', (tester) async {
+    Agent listed(String name, String found, {String? via}) => Agent(
+      name: name,
+      label: name,
+      binary: name,
+      version: '',
+      from: '',
+      allowedDomains: const [],
+      found: found,
+      foundVia: via,
+    );
+    backend.theAgentsItHas = [
+      listed('a', 'NOT_SIGNED_IN'),
+      listed('other', 'NOT_SIGNED_IN'),
+      listed('vaulted', 'SIGNED_IN', via: 'vault'),
+      listed('own', 'SIGNED_IN'),
+    ];
+    for (final each in ['a', 'other']) {
+      says(each, 'NOT_SIGNED_IN');
+    }
+    final offered = (await blockAgentsOn(backend, const Machine(name: 'box', socketPath: '/unused'))).agents;
+    final it = signIn()..follow('a');
+    await tester.pump();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: Column(children: [for (final each in offered) each.choice, it.panel()])),
+      ),
+    );
+    String words(String name) => tester
+        .widgetList<Text>(
+          find.descendant(of: find.byKey(ValueKey('start-agent-choice $name')), matching: find.byType(Text)),
+        )
+        .map((each) => each.data)
+        .join(' ');
+    expect(words('a'), contains('not signed in here'));
+    expect(offered[1].unready, contains('not signed in'));
+
+    Future<void> askAgain() async {
+      it.follow(null);
+      it.follow('a');
+      await tester.pump();
+      await tester.pump();
+    }
+
+    says('a', 'SIGNED_IN');
+    says('other', 'SIGNED_IN');
+    for (final each in ['vaulted', 'own']) {
+      says(each, 'NOT_SIGNED_IN');
+    }
+    await tester.tap(find.byKey(const Key('block-sign-in-ask-again')));
+    await tester.pump();
+    await tester.pump();
+    expect(words('a'), contains('signed in through the Porelo-Vault'));
+    expect(words('other'), contains('signed in through the Porelo-Vault'));
+    expect(offered[1].unready, isNull, reason: 'the reason below the choice says the same');
+    expect(words('vaulted'), contains('not signed in here'));
+    expect(words('own'), 'own signed in here', reason: 'its own files are not the vault');
+    expect(find.byKey(const Key('sign-in-panel block')), findsNothing);
+    expect(it.holds, isNull);
+
+    says('a', 'VAULT_LOCKED');
+    await askAgain();
+    expect(words('a'), contains('signed in through the Porelo-Vault'), reason: 'a shut vault says nothing of it');
+    says('a', 'NOT_SIGNED_IN');
+    await askAgain();
+    expect(words('a'), contains('not signed in here'));
+    expect(it.holds, 'Sign in to a first.');
+
+    backend.theAgentsItHas = [listed('a', 'SIGNED_IN', via: 'vault')];
+    final anew = (await blockAgentsOn(backend, const Machine(name: 'box', socketPath: '/unused'))).agents;
+    expect(anew.single.unready, isNull, reason: 'a list read later is not overruled by an answer before it');
+    it.dispose();
+  });
+
+  // Harm: a machine opened anew while the page is open answers Ask again, and the choice keeps the old one's words.
+  testWidgets('the choice follows the machine opened anew', (tester) async {
+    backend.theAgentsItHas = const [
+      Agent(name: 'a', label: 'a', binary: 'a', version: '', from: '', allowedDomains: [], found: 'NOT_SIGNED_IN'),
+    ];
+    says('a', 'NOT_SIGNED_IN');
+    final offered = (await blockAgentsOn(
+      backend,
+      const Machine(name: 'box', socketPath: '/unused'),
+      on: () => backend,
+      machines: machines,
+    )).agents.single;
+    final it = signIn()..follow('a');
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: offered.choice)));
+    expect(find.textContaining('not signed in here'), findsOneWidget);
+    backend = FakeBackend(const [])
+      ..signsIn = true
+      ..theAgentsItHas = backend.theAgentsItHas;
+    says('a', 'SIGNED_IN');
+    machines.notifyListeners();
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('signed in through the Porelo-Vault'), findsOneWidget);
+    expect(offered.unready, isNull);
+    it.dispose();
   });
 
   // Harm: the API key the machine holds already cannot be taken over, so the person signs in a second time.

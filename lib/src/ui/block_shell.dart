@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:porelo_block/porelo_block.dart';
 import 'package:porelo_frontend/client.dart';
 
+import '../app/agent_sign_in.dart';
 import '../app/block_window.dart';
 import '../app/fleet_backend.dart';
 import '../app/window_log.dart';
@@ -379,12 +380,18 @@ Future<bool> openedVaultHere(Future<void> Function() unlock, Future<bool> Functi
 }
 
 /// The agents [machine] offers a start, each with the models its provider lists there.
+///
+/// Each says its sign-in as the backend [on] answers last said it, [machines] telling when that may be another one than
+/// [backend], as after the machine was opened anew.
 Future<BlockAgents> blockAgentsOn(
   FleetBackend backend,
   Machine machine, {
+  FleetBackend? Function()? on,
+  Listenable? machines,
   Duration modelsWait = const Duration(seconds: 10),
 }) async {
   final AgentsOnTheMachine listed;
+  final since = SignInsSaid.by(backend).turn;
   try {
     listed = await backend.agentsOn();
   } on DaemonRefusal catch (error) {
@@ -392,14 +399,35 @@ Future<BlockAgents> blockAgentsOn(
   } on FeatureNotSupported catch (error) {
     throw BlockRefusal('FeatureNotSupported', '$error', notOffered: true);
   }
+  Agent now(Agent agent) {
+    final current = on?.call() ?? backend;
+    // Whatever another backend said came after this list.
+    return SignInsSaid.by(current).of(agent, since: identical(current, backend) ? since : 0);
+  }
+
+  Widget choice(Agent agent) => ListenableBuilder(
+    listenable: Listenable.merge([machines]),
+    builder: (context, _) => ListenableBuilder(
+      listenable: SignInsSaid.by(on?.call() ?? backend),
+      builder: (context, _) => StartAgentChoice(agent: now(agent)),
+    ),
+  );
   final wait = serviceWait(modelsWait, machine: machine.name);
   final agents = await Future.wait([
-    for (final agent in listed.agents) _blockAgent(backend, agent, machine.name, wait),
+    for (final agent in listed.agents)
+      _blockAgent(backend, agent, machine.name, wait, choice: choice(agent), now: () => now(agent)),
   ]);
   return BlockAgents(agents, {for (final each in listed.failures.entries) each.key: each.value});
 }
 
-Future<BlockAgent> _blockAgent(FleetBackend backend, Agent agent, String machine, Duration wait) async {
+Future<BlockAgent> _blockAgent(
+  FleetBackend backend,
+  Agent agent,
+  String machine,
+  Duration wait, {
+  required Widget choice,
+  required Agent Function() now,
+}) async {
   final name = agent.label.isEmpty ? agent.name : agent.label;
   var models = const <BlockModel>[];
   String? why;
@@ -425,17 +453,35 @@ Future<BlockAgent> _blockAgent(FleetBackend backend, Agent agent, String machine
       why = 'The models of $name could not be listed on $machine: $reason. Type the model.';
     }
   }
-  return BlockAgent(
+  return _ListedAgent(
     agent.name,
-    choice: StartAgentChoice(agent: agent),
+    choice: choice,
     label: agent.label.isEmpty ? null : StartAgentChoice.named(agent),
-    unready: agent.found == 'NOT_SIGNED_IN'
+    notReady: () => now().found == 'NOT_SIGNED_IN'
         ? '$name is not signed in on $machine; its row under Agents on that machine signs it in.'
         : null,
     models: models,
     modelsWhy: why,
     efforts: agent.efforts,
   );
+}
+
+/// An agent whose sign-in is read when a block asks, so its choice and the reason below it never say two things.
+class _ListedAgent extends BlockAgent {
+  const _ListedAgent(
+    super.name, {
+    required super.choice,
+    required this.notReady,
+    super.label,
+    super.models,
+    super.modelsWhy,
+    super.efforts,
+  });
+
+  final String? Function() notReady;
+
+  @override
+  String? get unready => notReady();
 }
 
 /// What changes the rail: the merge [_make] makes, made anew when the list of machines changes.

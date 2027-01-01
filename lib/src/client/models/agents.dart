@@ -174,6 +174,36 @@ class Agent {
     this.commitsAs = const GitIdentity(name: '', email: ''),
   });
 
+  /// This agent once the machine has said, after it was listed, whether its vault holds a sign-in for it: [inTheVault],
+  /// or null where it has not said so since.
+  ///
+  /// **What the agent holds in files of its own stands**: the vault's answer is not about them. Nor does it name a
+  /// provider or paths, so those of the list go with the sign-in they were about.
+  Agent asTheVaultSays({required bool? inTheVault}) {
+    if (inTheVault == null) return this;
+    final changes = inTheVault ? found == 'NOT_SIGNED_IN' || found == 'CANNOT_SAY' : signedInThroughTheVault;
+    if (!changes) return this;
+    return Agent(
+      efforts: efforts,
+      found: inTheVault ? 'SIGNED_IN' : 'NOT_SIGNED_IN',
+      foundVia: inTheVault ? 'vault' : null,
+      loginFlow: loginFlow,
+      canLogIn: canLogIn,
+      loginArguments: loginArguments,
+      loginDocumentation: loginDocumentation,
+      loginCommand: loginCommand,
+      name: name,
+      label: label,
+      binary: binary,
+      version: version,
+      from: from,
+      allowedDomains: allowedDomains,
+      refusedDomains: refusedDomains,
+      artifacts: artifacts,
+      commitsAs: commitsAs,
+    );
+  }
+
   /// Reads one from a reply.
   factory Agent.from(contract.Agent said) => Agent(
     name: said.name,

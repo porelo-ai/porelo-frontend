@@ -17,6 +17,7 @@ Future<StartWork> _open(
   Readiness answer, {
   List<Map<String, dynamic>>? agents,
   List<ProviderModel>? models,
+  String? signInState,
   Future<void> Function()? onImport,
   Future<void> Function()? onStore,
   Future<void> Function(Agent agent)? onLogIn,
@@ -27,6 +28,12 @@ Future<StartWork> _open(
   final machine = _machine = FakeBackend(const <Task>[])..nextReadiness = answer;
   if (agents != null) {
     machine.theAgentsItHas = agents.map((each) => Agent.from(said(contract.Agent.fromJson, each))).toList();
+  }
+  if (signInState != null) {
+    machine.signsIn = true;
+    for (final each in machine.theAgentsItHas) {
+      machine.signInOf[each.name] = AgentSignIn(agent: each.name, state: signInState);
+    }
   }
   if (models != null) machine.modelsOf = <String, List<ProviderModel>>{machine.theProjectsItHas.first.name: models};
   final starting = StartWork();
@@ -159,6 +166,39 @@ void main() {
       tester.getTopLeft(find.byKey(const ValueKey<String>('start-agent-choice in'))).dy,
       lessThan(tester.getTopLeft(find.byKey(const ValueKey<String>('start-agent-choice asks-nobody'))).dy),
     );
+  });
+
+  testWidgets('asked again whether work can start, the picker says what the vault holds now', (tester) async {
+    // Harm: the start is free, yet the agent still reads as not signed in, so a person signs in again for nothing.
+    final starting = await _open(
+      tester,
+      _missing,
+      agents: <Map<String, dynamic>>[
+        <String, dynamic>{'name': 'an-agent', 'label': 'An Agent', 'found': 'NOT_SIGNED_IN'},
+      ],
+      signInState: 'NOT_SIGNED_IN',
+    );
+    Future<String> words() async {
+      await tester.ensureVisible(find.byKey(const Key('start-agent')));
+      await tester.tap(find.byKey(const Key('start-agent')));
+      await tester.pumpAndSettle();
+      final choice = find.byKey(const ValueKey<String>('start-agent-choice an-agent')).last;
+      final said = tester
+          .widgetList<Text>(find.descendant(of: choice, matching: find.byType(Text)))
+          .map((each) => each.data)
+          .join(' ');
+      await tester.tap(choice);
+      await tester.pumpAndSettle();
+      return said;
+    }
+
+    expect(await words(), contains('not signed in here'));
+    _machine
+      ..signInOf['an-agent'] = const AgentSignIn(agent: 'an-agent', state: 'SIGNED_IN')
+      ..nextReadiness = _chosen('FLAG');
+    await starting.askAgain();
+    await tester.pumpAndSettle();
+    expect(await words(), contains('signed in through the Porelo-Vault'));
   });
 
   testWidgets("an agent signed in through the Porelo-Vault says so, not that it is signed in on the machine", (

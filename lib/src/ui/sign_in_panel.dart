@@ -70,6 +70,13 @@ class _SignInPanelState extends State<SignInPanel> {
       final import = importTheSignInCommand(signingIn, busy: busy);
       final anyway = signInAnywayCommand(signingIn, busy: busy);
       final offersSignIn = (!signingIn.signedIn || signingIn.heldByCanStart) && !signingIn.alreadySignedIn;
+      final saysOrOffers =
+          offersSignIn ||
+          signingIn.alreadySignedIn ||
+          signingIn.out ||
+          signingIn.words != null ||
+          signingIn.heldByCanStart;
+      if (!saysOrOffers) return const SizedBox.shrink();
       final scheme = Theme.of(context).colorScheme;
       return Container(
         key: Key('sign-in-panel $keyed'),

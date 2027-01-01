@@ -1920,8 +1920,16 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
     if (answer.outcome == StartOutcome.credentialMissing) _foundSignedIn.remove(answer.agent);
   }
 
-  /// The agents to pick from, the ones found signed in first and otherwise in the machine's order.
+  /// How many answers about sign-ins the machine had given when [agents] were asked for.
+  int _listedAt = 0;
+
+  /// The agents to pick from, as the machine last said of their sign-ins, the ones signed in first and otherwise in
+  /// the machine's order.
   List<Agent> get agentsInOrder {
+    final on = _machine;
+    final agents = on == null
+        ? this.agents
+        : <Agent>[for (final each in this.agents) SignInsSaid.by(on).of(each, since: _listedAt)];
     bool first(Agent each) => each.found == 'SIGNED_IN' || foundSignedIn(each);
     return <Agent>[...agents.where(first), ...agents.where((each) => !first(each))];
   }
@@ -2142,8 +2150,10 @@ class StartWork extends ChangeNotifier with QuietAfterDispose, ChatChoice {
     minutesText = '30';
     notifyListeners();
     try {
+      final since = SignInsSaid.by(backend).turn;
       final answered = await backend.agentsOn();
       if (opening != _opening) return;
+      _listedAt = since;
       final installed = answered.agents;
       final couldNotBeRead = answered.failures;
       // `Agents` answers one entry per name — they are keyed by name on the daemon side — so

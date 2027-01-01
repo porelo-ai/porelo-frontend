@@ -202,7 +202,8 @@ class ShellBlockFrame implements BlockFrame {
     if (fleet == null) {
       throw BlockRefusal('NotWatchedYet', '${machine.name} is not answering yet: it is being opened.');
     }
-    return blockAgentsOn(fleet.backend, machine);
+    final machines = services().machines;
+    return blockAgentsOn(fleet.backend, machine, on: () => machines.watching(machine)?.backend, machines: machines);
   }
 
   @override

@@ -7,6 +7,42 @@ import 'fleet_backend.dart';
 import 'held_credentials.dart';
 import 'quiet_after_dispose.dart';
 
+/// What a machine said last of whether its vault holds each agent's sign-in, for every page that lists its agents.
+///
+/// `Agents` may answer from a reading made before a key was stored; `AgentSignIns` reads the vault at each call and
+/// answers for all of them. Kept with the machine's backend, so a machine opened anew starts with nothing said.
+class SignInsSaid extends ChangeNotifier {
+  SignInsSaid._();
+
+  /// What [machine] said since it was opened.
+  factory SignInsSaid.by(FleetBackend machine) => _by[machine] ??= SignInsSaid._();
+
+  static final Expando<SignInsSaid> _by = Expando<SignInsSaid>();
+
+  final Map<String, ({bool held, int turn})> _said = <String, ({bool held, int turn})>{};
+
+  /// Counts the answers: read before agents are listed, it tells which answers are newer than that list.
+  int get turn => _turn;
+  int _turn = 0;
+
+  /// [agent] as the machine last said of it, by an answer that came after [since], the [turn] it was listed at.
+  Agent of(Agent agent, {required int since}) {
+    final said = _said[agent.name];
+    return agent.asTheVaultSays(inTheVault: said == null || said.turn <= since ? null : said.held);
+  }
+
+  /// Keeps what it says of [listed]. One it cannot say, as with a shut vault, leaves what was said before.
+  void _take(Iterable<AgentSignIn> listed) {
+    _turn++;
+    for (final each in listed) {
+      if (each.state == 'SIGNED_IN' || each.state == 'NOT_SIGNED_IN') {
+        _said[each.agent] = (held: each.signedIn, turn: _turn);
+      }
+    }
+    notifyListeners();
+  }
+}
+
 /// One sign-in of one agent on one machine, as that machine's own login: asked whether it is needed, started or
 /// found running, attached to in a terminal on that machine, waited on, or left to go on.
 ///
@@ -282,6 +318,7 @@ class SigningIn extends ChangeNotifier with QuietAfterDispose {
       if (turn != _turn) return;
       served = true;
       asking = false;
+      SignInsSaid.by(on)._take(listed);
       final its = listed.where((each) => each.agent == agent).firstOrNull;
       if (its == null) return _unsaid();
       _taken(its);
@@ -453,6 +490,7 @@ class SigningIn extends ChangeNotifier with QuietAfterDispose {
       if (turn != _turn) return;
       importing = false;
       refusal = null;
+      SignInsSaid.by(on)._take(listed);
       final its = listed.where((each) => each.agent == agent).firstOrNull;
       if (its == null) return _unsaid();
       _taken(its);
@@ -509,6 +547,9 @@ class SigningIn extends ChangeNotifier with QuietAfterDispose {
     }
     if (reply.stored) {
       state = 'SIGNED_IN';
+      if ((_on, _agent) case (final on?, final agent?)) {
+        SignInsSaid.by(on)._take([AgentSignIn(agent: agent, state: 'SIGNED_IN')]);
+      }
       words = 'Signed in to $who on $machine.';
       return _confirm();
     }
