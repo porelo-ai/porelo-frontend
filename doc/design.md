@@ -387,8 +387,11 @@ is; a second consumer of the client code is what would change that.
 
 ### Host membership and connection files
 
-- A project is on one host at a time, and a Machine Admin decides which projects a host carries, never which persons:
-  every member of a project is on its host.
+- A host carries a project whole or by some of its repositories, so one project may be on several hosts. A repository is
+  on one host at most, and a project carried whole keeps its repositories off every other host.
+- A Machine Admin decides which projects and repositories a host carries, never which persons. A host that carries a
+  project, whole or in part, gives an account to every member of the whole project. Left out is a member who is locked
+  in it, and one whose card is not trusted, is revoked or has expired.
 - A host's *Projects* page offers its Machine Admin *Put a project on it…*: a choice of the organization's projects that
   have a Git repository and that no machine carries whole, with those whose placing waits on this host, then the same
   dialog, signed change and following as from the project's own page, with the page's machine chosen and no other
@@ -412,8 +415,9 @@ is; a second consumer of the client code is what would change that.
 
 ### Releasing approved commits to central
 
-- *Bring it to central…*, on a project's page on its host, is the one way the window releases a host's approved main to
-  the central forge: through the machine's own `PushToCentral`, after the person agreed to the commits it names.
+- *Bring it to central…*, on a project's page on a host that carries it, is the one way the window releases that host's
+  approved main to the central forge: through the machine's own `PushToCentral`, after the person agreed to the commits
+  it names.
 - The host refuses what a person's role does not allow, and the page says it in the machine's words.
 
 ### Work on several repositories
@@ -446,7 +450,7 @@ is; a second consumer of the client code is what would change that.
   person's connection once it is up: so many waiting, up to date, the forge moved on, or that it cannot say, which never
   reads as up to date; ahead by a count nobody gave cannot say either.
 - The answer can be five minutes old and says when it was read.
-- The row only says it: the work is brought there from the project's page on its host.
+- The row only says it: the work is brought there from the project's page on that host.
 
 ### Machine setup authorization
 
@@ -1179,7 +1183,7 @@ interfaces, plain types, shared words and stand-ins;
   daemon has no stock (`MethodNotFound`) is not offered; one not reached is refused as not connected, and without the
   account's settings nothing is asked, since how long a certificate may live is then not known. An answer the window
   cannot read is declined, and no answer after the certificates went out is said as not known. A machine a block is told of names, beside its id and the
-  name the window shows, the organization's name of the host it is, as a project's row names the host it is placed on.
+  name the window shows, the organization's name of the host it is, as a project's row names the hosts it is placed on.
 - **A task's console beside a block's page** (`lib/src/app/console_panel.dart`, `lib/src/ui/shell/console_panel_*.dart`):
   `showConsole` opens the live terminal of a listed, running task in a side panel on the right of the page area, under
   a head naming the agent and the task with *Open on the Task page* and a close button; the terminal is the one
