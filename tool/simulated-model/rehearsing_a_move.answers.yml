@@ -1,0 +1,24 @@
+# What the simulated model answers Pi in integration_test/rehearsing_a_move.feature, in its one scenario whose task works:
+# the one whose push is reviewed and forwarded. The rehearsal of porelo-host hands this file to the program it runs on
+# its host, beside its own answers, so every name here begins with "window-". Requests beside a conversation stand there.
+# The file's name carries the time its prompt was written, taken from the prompt, since a resumed rehearsal meets the
+# tasks of its earlier try. "newest" must stand in the prompt or in the result of the last call, so a commit or a push
+# that fails ends the step here.
+conversations:
+  - name: window-gate
+    first: "Add the file rehearsal-gate-"
+    answers:
+      - name: window-add, commit and push the file
+        newest: "Add the file rehearsal-gate-"
+        values:
+          - name: stamp
+            find: 'rehearsal-gate-([0-9]+)\.txt'
+        calls:
+          - tool: bash
+            input:
+              command: >-
+                echo "rehearsal {{stamp}}" > rehearsal-gate-{{stamp}}.txt && git add rehearsal-gate-{{stamp}}.txt
+                && git commit -q -m "Add rehearsal-gate-{{stamp}}.txt" && git push 2>&1 && echo "The file is pushed"
+      - name: window-say that the file is pushed
+        newest: "The file is pushed"
+        text: I added the file, committed it and pushed it.

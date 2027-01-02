@@ -6,7 +6,7 @@
 #   tool/rehearse_window.sh run   --vm USER@VM --vm-key FILE --host PERSON@ADDRESS --host-key 'TYPE BASE64' \
 #                                 --host-name NAME --project PROJECT --report DIR [--budget-minutes 60]
 #
-# `check` says what the VM lacks and changes nothing. `run` checks first, copies this checkout's HEAD to the VM,
+# `check` says what the VM lacks and leaves nothing behind. `run` checks first, copies this checkout's HEAD to the VM,
 # runs integration_test/rehearsing_a_move_test.dart there through tool/e2e.sh, and writes the report into DIR:
 # one line per scenario (`OK`, `FAIL`, or `SKIPPED` with why it did not run), a picture of the window for each one
 # that failed, the HTML and JUnit report, and the test's own output.
@@ -14,7 +14,12 @@
 # The test person's key never enters the VM: SSH_AUTH_SOCK must name an agent holding it (a throwaway one, never
 # the operator's), and only the VM's connection forwards it, for the run alone. The VM is reached with --vm-key.
 # The host's key is the one the rehearsal read when the server was rented; nothing that answers is trusted on its
-# own word. REHEARSAL_CENTRAL_TOKEN, where set, names a program that prints the test identity's token for the central
+# own word. The one task that works is answered by the simulated model the rehearsal's step `tasks` runs on the host,
+# from tool/simulated-model/rehearsing_a_move.answers.yml of this checkout: nothing of it is set up here, and no
+# provider's key is needed. REHEARSAL_MODEL_RESULTS names that program's folder of results, relative to the person's
+# home on the host. The first request without an answer ends the window's part at once, and the report names it; it
+# also holds the requests, in requests.txt, and in tasks/ the vault.log and resolver.log of the project's tasks.
+# REHEARSAL_CENTRAL_TOKEN, where set, names a program that prints the test identity's token for the central
 # forge: it goes on standard input alone into a vault of the run's own on the VM, never the account's, and goes with
 # the run's copy on every ending, so that porelo on the VM can ask the forge who holds which key.
 set -euo pipefail
@@ -46,9 +51,10 @@ done
 case "$mode" in check | run) ;; *) usage ;; esac
 [ -n "$vm" ] && [ -n "$vm_key" ] || usage
 case "$budget" in '' | *[!0-9]*) echo "rehearse: --budget-minutes is a whole number of minutes" >&2 && exit 64 ;; esac
-# The agent the window starts on the host, and its model: the rehearsal's tasks step's, whose provider key is in the
-# person's vault there, so a start needs no sign-in.
-task_model=${REHEARSAL_TASK_MODEL:-z-ai/glm-5.3-flash}
+# The agent the window starts on the host, and its model: the rehearsal's tasks step's, whose invented key for the
+# simulated model is in the person's vault there, so a start needs no sign-in.
+task_model=${REHEARSAL_TASK_MODEL:-claude-haiku-5-5}
+host_results=${REHEARSAL_MODEL_RESULTS:-}
 # Every value goes into a command line on the VM, so each is held to what it can be: no quote, no space, no option.
 shaped() {
     [ -z "$2" ] || printf '%s\n' "$2" | grep -Eqx "$3" || {
@@ -62,8 +68,11 @@ shaped --host-key "$host_key" '(ssh|ecdsa-sha2|sk-ssh)-[a-z0-9@.-]+ [A-Za-z0-9+/
 shaped --host-name "$host_name" '[A-Za-z0-9][A-Za-z0-9._-]*'
 shaped --project "$project" '[A-Za-z0-9][A-Za-z0-9._-]*'
 shaped REHEARSAL_TASK_MODEL "$task_model" '[A-Za-z0-9][A-Za-z0-9._/:-]*'
+shaped REHEARSAL_MODEL_RESULTS "$host_results" '[A-Za-z0-9._][A-Za-z0-9._/-]*'
 
 here=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=tool/simulated_model.sh
+. "$here/tool/simulated_model.sh"
 flutter_version=$(sed -n 's/^ *flutter: *\([0-9][0-9.]*\) *$/\1/p' "$here/pubspec.yaml" | head -1)
 [ -n "$flutter_version" ] || {
     echo "rehearse: pubspec.yaml names no flutter version" >&2
@@ -94,7 +103,7 @@ in_the_login_shell() {
 check() {
     local missing
     # shellcheck disable=SC2016 # expanded on the VM, not here
-    missing=$(on_vm 'for t in xvfb-run dbus-run-session clang cmake ninja pkg-config git curl xz python3 porelo; do
+    missing=$(on_vm 'for t in xvfb-run dbus-run-session clang cmake ninja pkg-config git curl xz python3 porelo porelo-client; do
             command -v "$t" >/dev/null || echo "tool $t"
         done
         for p in libgtk-3-dev libsecret-1-dev; do dpkg -s "$p" >/dev/null 2>&1 || echo "package $p"; done
@@ -121,6 +130,18 @@ check() {
         echo "rehearse: porelo on $vm cannot read the organization with the agent given" >&2
         return 1
     fi
+    # Porelo's own commands the run keeps its token with, tried in a vault of the check's own, with an invented token for
+    # an address nobody answers at.
+    # shellcheck disable=SC2016 # expanded on the VM, not here
+    on_vm 'set -e; d=$(mktemp -d); export PORELO_VAULT=$d/vault.bin
+        trap "porelo credentials forget rehearsal-check >/dev/null 2>&1 || true; porelo vault lock >/dev/null 2>&1 || true; rm -rf $d" EXIT
+        head -c 32 /dev/urandom | base64 -w0 | { cat; echo; } | porelo vault init --passphrase-stdin >/dev/null
+        printf invented | porelo credentials declare --id rehearsal-check --instance git@https://check.invalid/ \
+            --holder PERSON --kind token >/dev/null
+        porelo credentials forget rehearsal-check >/dev/null' </dev/null || {
+        echo "rehearse: porelo on $vm does not keep and forget a credential as the run needs it" >&2
+        return 1
+    }
     echo "rehearse: $vm has what the run needs; Flutter $flutter_version is fetched into ~/$flutter_dir if missing"
 }
 
@@ -131,6 +152,10 @@ fi
 
 [ -n "$host" ] && [ -n "$host_key" ] && [ -n "$host_name" ] && [ -n "$project" ] && [ -n "$report" ] || usage
 case "$host" in *@*) ;; *) echo "rehearse: --host is PERSON@ADDRESS" >&2 && exit 64 ;; esac
+[ -n "$host_results" ] || {
+    echo "rehearse: REHEARSAL_MODEL_RESULTS names no folder; the rehearsal's step tasks sets it" >&2
+    exit 64
+}
 if [ -z "${SSH_AUTH_SOCK:-}" ] || ! ssh-add -l >/dev/null 2>&1; then
     echo "rehearse: SSH_AUTH_SOCK names no agent holding the test person's key" >&2
     exit 1
@@ -142,33 +167,39 @@ address=${host#*@}
 run="rehearsal/$(date -u +%Y%m%dT%H%M%SZ)-$commit"
 mkdir -p "$report"
 # A report left from an earlier run would be read as this one's.
-rm -f "$report/results.json" "$report/run.log" "$report/report.html" "$report/results.xml" "$report/scenarios.txt"
-rm -rf "$report/pictures"
+rm -f "$report/results.json" "$report/run.log" "$report/report.html" "$report/results.xml" "$report/scenarios.txt" \
+    "$report/requests.txt"
+rm -rf "$report/pictures" "$report/model" "$report/tasks"
 
 # Taken away on every ending: the central forge's token and its declaration where this run put them, what still
-# runs of the window's part, porelod's agent put back where this run pointed it at the person's, the run's copy, and
-# the host's key where this run added it.
-added_key='' pointed='' agent_before='' holder='' central_match='' vault='' declared=''
+# runs of the window's part, porelod's agent and vault put back where this run pointed it at its own, the run's copy,
+# and the host's key where this run added it.
+added_key='' pointed='' agent_before='' holder='' watch='' central_match='' vault='' in_vault='' declared=''
 # shellcheck disable=SC2329
 cleanup() {
     if [ -n "$declared" ]; then
-        as_the_person_on_vm "porelo credentials forget '$central_match'" </dev/null >/dev/null 2>&1 ||
-            echo "rehearse: the declaration of $central_match could not be taken off $vm; forget it there" >&2
+        on_vm "${in_vault}porelo credentials forget '$declared'" </dev/null >/dev/null 2>&1 ||
+            echo "rehearse: the credential $declared could not be taken off $vm (porelo credentials forget $declared there)" >&2
     fi
     if [ -n "$vault" ]; then
         on_vm "PORELO_VAULT=$vault porelo vault lock" </dev/null >/dev/null 2>&1 || true
     fi
     if [ -n "$pointed" ]; then
-        on_vm "if [ -n '$agent_before' ]; then systemctl --user set-environment SSH_AUTH_SOCK='$agent_before'
+        on_vm "systemctl --user unset-environment PORELO_VAULT
+            if [ -n '$agent_before' ]; then systemctl --user set-environment SSH_AUTH_SOCK='$agent_before'
             else systemctl --user unset-environment SSH_AUTH_SOCK; fi; systemctl --user restart porelod" ||
             echo "rehearse: porelod on $vm could not be given its own agent back; restart it there" >&2
     fi
+    [ -z "$watch" ] || kill -- "-$watch" 2>/dev/null || true
     [ -z "$holder" ] || kill "$holder" 2>/dev/null || true
     on_vm "if [ -f ~/$run/pid ]; then kill -TERM -- -\$(cat ~/$run/pid) 2>/dev/null || true; fi
         if [ -f ~/$run/agent.pid ]; then kill -TERM \$(cat ~/$run/agent.pid) 2>/dev/null || true; fi; rm -rf ~/$run
         if [ -n '$added_key' ]; then ssh-keygen -R '$address' >/dev/null 2>&1 || true; fi" || true
 }
 trap cleanup EXIT
+
+# A script on standard input, run on the host as the person, through the forwarded agent.
+on_the_host() { as_the_person_on_vm "ssh -x -o BatchMode=yes '$host' sh -s"; }
 
 echo "rehearse: $commit to $vm:~/$run"
 git -C "$here" archive --format=tar HEAD | on_vm "mkdir -p ~/$run && tar -x -C ~/$run"
@@ -234,12 +265,12 @@ on_vm "set -e; systemctl --user set-environment SSH_AUTH_SOCK=\$HOME/$run/agent.
     exit 1
 }
 
-# The central forge's token, declared for https://<forge>/<owner>/ as porelo on the VM names forge and owner: porelo
-# looks the token up under the organization's address over https. It is kept in a vault of the run's own; the
+# The central forge's token, declared for the whole forge as porelo on the VM names it: porelo asks it for the
+# organization and for who holds which key, which lies outside the organization's address. It is kept in a vault of the run's own; the
 # account's vault is never opened, read or changed. Its passphrase is made on the VM and goes to the vault on standard
 # input alone, kept nowhere but the cache the unlock fills; the vault goes with the run's copy. Every porelo call of
-# the run names it in PORELO_VAULT. A declaration the VM person already has is used and left there.
-in_vault=''
+# the run names it in PORELO_VAULT. The token is a record of the person's under the run's own id, which the clean-up
+# forgets; one of the person's own for the same instance collides, and porelo's words say which.
 if [ -n "${REHEARSAL_CENTRAL_TOKEN:-}" ]; then
     [ -x "$REHEARSAL_CENTRAL_TOKEN" ] || {
         echo "rehearse: REHEARSAL_CENTRAL_TOKEN names no program" >&2
@@ -270,22 +301,21 @@ print("https://" + a["forge"] + "/" + m[1] + "/" if m else "")') || true
         echo "rehearse: the central token program gave nothing" >&2
         exit 1
     }
-    printf '%s\n' "$token" | on_vm "${in_vault}porelo vault put --json central-forge" >/dev/null || {
+    printf '%s' "$token" | on_vm "${in_vault}porelo credentials declare --id rehearsal-forge \\
+        --instance 'github@${central_match%/*/}/' --holder PERSON --kind token" >/dev/null || {
         token=''
-        echo "rehearse: the central-forge token could not be put into the run's vault on $vm" >&2
+        echo "rehearse: the central forge's token could not be declared on $vm" >&2
         exit 1
     }
     token=''
-    if as_the_person_on_vm "porelo credentials list" </dev/null | awk '{print $1}' | grep -qxF "$central_match"; then
-        echo "rehearse: the person on $vm declares $central_match already; that declaration is used"
-    else
-        declared=yes
-        as_the_person_on_vm "porelo credentials declare '$central_match' --kind token --vault central-forge" \
-            </dev/null >/dev/null || {
-            echo "rehearse: $central_match could not be declared on $vm" >&2
-            exit 1
-        }
-    fi
+    declared=rehearsal-forge
+    # porelod asks the forge with the vault it was started with: for the run, the run's own.
+    on_vm "set -e; systemctl --user set-environment PORELO_VAULT=$vault; systemctl --user restart porelod
+        for _ in \$(seq 50); do [ -S /run/user/\$(id -u)/porelo/porelod.sock ] && break; sleep 0.2; done
+        systemctl --user is-active --quiet porelod" </dev/null || {
+        echo "rehearse: porelod on $vm could not be started on the run's vault" >&2
+        exit 1
+    }
 fi
 
 # Who porelo on the VM takes itself to be, kept beside it: an organization read as someone not in it lists no host.
@@ -310,6 +340,22 @@ if f'"{sys.argv[2]}"' not in words:
     sys.exit(f"rehearse: the organization porelo reads on the VM does not list the host {sys.argv[2]}; see org-on-vm.json")
 EOF
 
+on_the_host <<<"test -s \"\$HOME/$host_results/address\"" || {
+    echo "rehearse: no simulated model wrote its address into $host_results on $host; the rehearsal's step tasks starts it" >&2
+    exit 1
+}
+# Ends the window's part at the first request without an answer: the program refuses every later one, so nothing the
+# window waits for can come. In a process group of its own, so the look under way ends with the watch.
+set -m
+(
+    until on_the_host <<<"test -e \"\$HOME/$host_results/missing.json\"" 2>/dev/null; do sleep 3; done
+    echo "rehearse: a request without an answer; the window's part is ended" >&2
+    # The window's number may not be written yet.
+    until on_vm "[ -s ~/$run/pid ] && { kill -TERM -- -\$(cat ~/$run/pid) 2>/dev/null || true; }" </dev/null; do sleep 1; done
+) &
+watch=$!
+set +m
+
 echo "rehearse: the window against $host, at most $budget minutes"
 status=0
 # In a session of its own whose number is kept, so an ending here takes the whole of it down there too.
@@ -322,6 +368,46 @@ as_the_person_on_vm \
         timeout --signal=TERM ${budget}m dbus-run-session -- \
         tool/e2e.sh --machine integration_test/rehearsing_a_move_test.dart" \
     >"$report/results.json" 2>"$report/run.log" || status=$?
+kill -- "-$watch" 2>/dev/null || true
+watch=''
+# What the program was asked, and whom the project's tasks reached, before any of them is removed.
+mkdir -p "$report/model" "$report/tasks"
+model_red=''
+# The agent's last words may come after the window saw what it waited for, so a verdict short of answers is asked again.
+for left in 9 8 7 6 5 4 3 2 1 0; do
+    if on_the_host <<<"cd \"\$HOME/$host_results\" && tar -c *.json*" | tar -x -C "$report/model"; then
+        model_says=$(judge_the_model "$report/model" rehearsing_a_move "$report/requests.txt" 0 2>&1) && break
+    else
+        model_says="rehearse: the simulated model's results could not be read from $host"
+    fi
+    if [ "$left" -eq 0 ] || [ -e "$report/model/missing.json" ]; then
+        model_red=yes
+        break
+    fi
+    sleep 5
+done
+printf '%s\n' "$model_says" | tee -a "$report/run.log"
+# Each task's folder comes with the logs it has, so one without them is named.
+on_the_host <<<"cd /run/user/\$(id -u)/porelo && for each in porelo-${project}_*/ porelo-${project}_*/vault.log porelo-${project}_*/resolver.log; do
+        [ ! -e \"\$each\" ] || printf '%s\\n' \"\$each\"
+    done | tar -c --no-recursion -T -" | tar -x -C "$report/tasks" || {
+    echo "rehearse: the logs of the tasks on $host could not be read" | tee -a "$report/run.log" >&2
+    model_red=yes
+}
+# The providers a task could have asked, as Porelo's package on the host names them.
+mkdir -p "$report/model/providers"
+on_the_host <<<"tar -C /usr/share/porelo/providers -c ." | tar -x -C "$report/model/providers" || true
+judge_the_tasks_logs "$report/tasks" "$report/model/providers" 2>&1 | tee -a "$report/run.log" || model_red=yes
+# A request without an answer may have come since the requests were read.
+if [ ! -e "$report/model/missing.json" ]; then
+    late=$(on_the_host <<<"cd \"\$HOME/$host_results\" && { [ ! -e missing.json ] || cat missing.json; }") ||
+        late="the simulated model's results could not be read again from $host"
+    if [ -n "$late" ]; then
+        printf 'rehearse: after the window ended: %s\n' "$late" | tee -a "$report/run.log" >&2
+        model_red=yes
+    fi
+fi
+[ -z "$model_red" ] || [ "$status" -ne 0 ] || status=1
 # The pictures of failed scenarios, before the run's copy is taken away.
 if on_vm "[ -d ~/$run/pictures ]"; then on_vm "tar -C ~/$run -c pictures" | tar -x -C "$report" || true; fi
 [ "$status" -ne 124 ] || echo "rehearse: the window's part ran out its $budget minutes and was stopped" | tee -a "$report/run.log" >&2
