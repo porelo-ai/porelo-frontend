@@ -303,6 +303,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- On a Mac, a server whose setup or take-down runs in another command is shown as busy, in place of a system error.
 - `porelo-host give-token` interrupted with Ctrl-C while the host works always says that the token was already sent. Where ssh ended a moment earlier, it ended without a word.
 - An analysis or a plan that stopped because the tokens its agents used could not be read says so, and for a plan the window also says how it goes on: by another usage bound, once the model answers again. Before, the window said that its bound was reached.
 - Where *Start again* on a stopped story of the *Planning* board waits for another task of that story, the window says so. Before, it named only what had stopped the story.

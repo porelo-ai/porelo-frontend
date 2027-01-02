@@ -662,6 +662,15 @@ class HostRuns extends ChangeNotifier {
     }
   }
 
+  /// The numbers by which [system] says that another process holds a lock. One system's number is another failure on the
+  /// next: 35 is a held lock on a Mac and a deadlock on Linux.
+  @visibleForTesting
+  static List<int> heldLockNumbers(String system) => switch (system) {
+    'macos' => const [35, 13],
+    'windows' => const [32, 33],
+    _ => const [11, 13],
+  };
+
   /// Whether a setup or take-down of [record]'s server runs on this computer now, one started in a terminal too.
   Future<bool> commandRuns(String project, HostUpRecord record) {
     final file = File(_lockPath(project, record));
@@ -673,7 +682,7 @@ class HostRuns extends ChangeNotifier {
         return false;
       } on FileSystemException catch (error) {
         // Only contention proves another command is running; other failures need a refusal.
-        if (![11, 13, 32, 33].contains(error.osError?.errorCode)) rethrow;
+        if (!heldLockNumbers(Platform.operatingSystem).contains(error.osError?.errorCode)) rethrow;
         return true;
       } finally {
         // Closing any descriptor can release this process's fcntl lock, so close before any action.
