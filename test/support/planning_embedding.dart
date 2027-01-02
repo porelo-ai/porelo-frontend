@@ -38,7 +38,7 @@ class _PlacedHost extends FakeBlockHost {
 /// A start form alone, outside the window, whose planner starts the tasks and which offers the board's machine's
 /// agents.
 StoryWork planningStoryWork(ProjectBoard board, Story story, String to) =>
-    StoryWork(board, story, to, agentChoices: const _MachinesAgents());
+    StoryWork(board, story, to, agentChoices: const _MachinesAgents(), machines: {board: 'this computer'});
 
 class _MachinesAgents implements PlanningAgents {
   const _MachinesAgents();
@@ -64,6 +64,7 @@ PlanningAgents blockAgents() => BlockPlanningAgents(
   World.planningClient,
   project: () => World.boardPlace.project,
   machineOf: _machineOf,
+  machineName: () => 'this computer',
 );
 
 BlockMachine? _machineOf(PlannerSource source, String? project) =>

@@ -304,8 +304,10 @@ Future<void> prepareWork(WidgetTester tester, String condition) async {
 Future<void> chooseWork(WidgetTester tester, String choice) async {
   switch (choice) {
     case 'other machine':
+      // Told apart by the board behind it: both may carry one machine's name.
+      final chosen = tester.widget<DropdownButton<Object>>(find.byKey(const Key('story-work-machine'))).value;
       await workTap(tester, 'story-work-machine');
-      await tester.tap(find.text('elsewhere').last);
+      await tester.tap(find.byWidgetPredicate((each) => each is DropdownMenuItem<Object> && each.value != chosen).last);
       await World.settle(tester);
     case 'open story menu':
       await workTap(tester, 'planning-menu ST291');
