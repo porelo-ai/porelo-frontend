@@ -32,9 +32,12 @@ class PersonTerminal {
   final String? withheldVariable;
 
   static const _endLimit = Duration(seconds: 2);
+  static const _interruptLimit = Duration(seconds: 1);
+  static const _sshFailed = 255;
   static const _lineFeed = 0x0a;
   static const _carriageReturn = 0x0d;
 
+  final _stopping = Completer<int>();
   Future<Process>? _running;
   Future<void>? _unbroken;
   bool _stopped = false;
@@ -53,11 +56,10 @@ class PersonTerminal {
   }) async {
     stdout.encoding = utf8;
     stderr.encoding = utf8;
-    final stopping = Completer<int>();
     void stop(int code) {
-      if (stopping.isCompleted || _settled) return;
+      if (_stopping.isCompleted || _settled) return;
       _stopped = true;
-      stopping.complete(code);
+      _stopping.complete(code);
     }
 
     // Heard before the echo goes, so that no interrupt between the two leaves the terminal silent.
@@ -69,7 +71,7 @@ class PersonTerminal {
     var hidden = false;
     try {
       hidden = _hideInput();
-      final code = await Future.any([work(), stopping.future]);
+      final code = await Future.any([work(), _stopping.future]);
       if (_stopped) {
         await _endRunning();
         await _unbroken?.then((_) {}, onError: (Object _) {});
@@ -164,6 +166,17 @@ class PersonTerminal {
     } on ProcessException catch (error) {
       throw CommandRefused('$program does not start (${error.message})');
     }
+  }
+
+  /// The exit code of [process], an ssh; where an interrupt may have ended it, that interrupt is waited for first.
+  ///
+  /// Ctrl-C reaches ssh and this command at once, and ssh's end may be heard before this command's own signal.
+  Future<int> ended(Process process) async {
+    final code = await process.exitCode;
+    if (code < 0 || code == _sshFailed) {
+      await _stopping.future.timeout(hostMachineWait(_interruptLimit), onTimeout: () => code);
+    }
+    return code;
   }
 
   /// Writes [lines] to [process], each ended by a line feed, and closes its input.

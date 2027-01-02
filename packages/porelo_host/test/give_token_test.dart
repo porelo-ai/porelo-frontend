@@ -205,8 +205,11 @@ void main() {
     ('HUP', 129),
     ('INT-ssh', 130),
     ('INT-deaf-ssh', 130),
+    ('INT-killed-first-ssh', 130),
+    ('INT-255-first-ssh', 130),
   ]) {
-    // Harm: the terminal draws the password or what is typed while KeePassXC and ssh run, or stays without echo.
+    // Harm: the terminal draws the password or what is typed while KeePassXC and ssh run, or stays without echo; or an
+    // interrupt that ends ssh first does not say that the token was already sent.
     test('a real terminal draws no input and has its echo back for $action', () async {
       final fixture = await _Fixture.create();
       final child = await Process.start('/usr/bin/python3', ['-I', '-c', _ptyHarness, action]);
@@ -218,6 +221,9 @@ void main() {
           'environment': fixture.environment({
             'WAITS': action == 'phases' || action.endsWith('ssh') ? '1' : '',
             'DEAF': action == 'INT-deaf-ssh' ? '1' : '',
+            'ENDS_255': action == 'INT-255-first-ssh' ? '1' : '',
+            // So long that a slow machine's signal still comes within the wait for it.
+            'STAND_IN_LIMITS': action.endsWith('-first-ssh') ? 'machines=100' : '',
           }),
         }),
       );
@@ -366,6 +372,9 @@ print('ssh started', flush=True)
 if os.environ.get('DEAF'):
     import signal
     for name in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP): signal.signal(name, signal.SIG_IGN)
+if os.environ.get('ENDS_255'):
+    import signal
+    signal.signal(signal.SIGINT, lambda *_: os._exit(255))
 if os.environ.get('WAITS'):
     with open(os.environ['STAND_IN_GO'] + '/ssh-pid', 'w') as held: held.write(str(os.getpid()))
 required = ['BatchMode=yes', 'StrictHostKeyChecking=yes', 'ForwardAgent=no', 'ProxyCommand=none', 'ControlPath=none',
@@ -414,6 +423,15 @@ try:
                 elif action == 'INT': os.write(master, b'\x03')
                 elif action in ('TERM', 'HUP'): os.kill(child.pid, getattr(signal, 'SIG' + action))
                 else: os.write(master, asked['master'].encode() + b'\n')
+            elif name == 'ssh' and action.endswith('-first-ssh'):
+                # The order a busy machine can bring about: ssh's end is heard before the command's own signal.
+                ssh = int(open(asked['go'] + '/ssh-pid').read())
+                os.kill(ssh, signal.SIGINT)
+                while os.path.exists('/proc/%d' % ssh):
+                    if time.monotonic() > limit: raise RuntimeError('ssh did not end')
+                    time.sleep(0.02)
+                time.sleep(0.2)
+                os.kill(child.pid, signal.SIGINT)
             elif name == 'ssh' and action.startswith('INT-'): os.write(master, b'\x03')
             else:
                 os.write(master, b'unexpected typed input\n')

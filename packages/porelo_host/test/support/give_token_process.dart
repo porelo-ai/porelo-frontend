@@ -8,6 +8,7 @@ import 'package:porelo_host/porelo_host.dart';
 /// from the root down for the system's own.
 Future<void> main(List<String> arguments) async {
   final [keepassxc, ssh, _, ...options] = arguments;
+  hostLimits = LimitFactors.parse(Platform.environment['STAND_IN_LIMITS'] ?? '');
   final me = int.parse('${(await Process.run('/usr/bin/id', ['-u'])).stdout}'.trim());
   final code = await TokenGiver(
     GiveTokenRequest.parse(options),

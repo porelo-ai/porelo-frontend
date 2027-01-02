@@ -156,7 +156,7 @@ class TokenGiver {
     final shown = Future.wait([_show(process.stdout, cut), _show(process.stderr, cut)]);
     _sent = true;
     await PersonTerminal.feed(process, [token]);
-    final code = await process.exitCode;
+    final code = await _terminal.ended(process);
     await shown;
     // Dart names a signal by a negative code, which no exit code can carry.
     return code < 0 && !Platform.isWindows ? 128 - code : code;

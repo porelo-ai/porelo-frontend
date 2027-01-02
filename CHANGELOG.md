@@ -303,6 +303,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- `porelo-host give-token` interrupted with Ctrl-C while the host works always says that the token was already sent. Where ssh ended a moment earlier, it ended without a word.
 - An analysis or a plan that stopped because the tokens its agents used could not be read says so, and for a plan the window also says how it goes on: by another usage bound, once the model answers again. Before, the window said that its bound was reached.
 - Where *Start again* on a stopped story of the *Planning* board waits for another task of that story, the window says so. Before, it named only what had stopped the story.
 - The *Start work* dialog closes after a start that succeeded over a stopped issue, and the keys released in it are certified. Before, it stayed open and asked to start again.
