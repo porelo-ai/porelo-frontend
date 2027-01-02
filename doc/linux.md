@@ -25,8 +25,7 @@ should stop there.
 ```bash
 sudo apt install -y ca-certificates curl gnupg
 curl -fsSL https://fuinorg.jfrog.io/artifactory/api/security/keypair/porelo-packages/public -o /tmp/porelo.asc \
-  && gpg --show-keys --with-colons /tmp/porelo.asc \
-  | grep -q '^fpr:::::::::BF27A2FA637F505CAFBE431768D19D175D904415:' \
+  && [ "$(gpg --show-keys --with-colons /tmp/porelo.asc | grep '^fpr:')" = 'fpr:::::::::BF27A2FA637F505CAFBE431768D19D175D904415:' ] \
   && sudo gpg --yes --dearmor -o /usr/share/keyrings/porelo.gpg < /tmp/porelo.asc \
   || echo "The key was not fetched or is not Porelo's, so none was stored." >&2
 sudo tee /etc/apt/sources.list.d/porelo.list <<'EOF'
@@ -42,8 +41,7 @@ sudo apt install porelo-frontend
 ```bash
 sudo dnf install -y curl gnupg2
 curl -fsSL https://fuinorg.jfrog.io/artifactory/api/security/keypair/porelo-packages/public -o /tmp/porelo.asc \
-  && gpg --show-keys --with-colons /tmp/porelo.asc \
-  | grep -q '^fpr:::::::::BF27A2FA637F505CAFBE431768D19D175D904415:' \
+  && [ "$(gpg --show-keys --with-colons /tmp/porelo.asc | grep '^fpr:')" = 'fpr:::::::::BF27A2FA637F505CAFBE431768D19D175D904415:' ] \
   && sudo install -m 644 /tmp/porelo.asc /etc/pki/rpm-gpg/RPM-GPG-KEY-porelo \
   || echo "The key was not fetched or is not Porelo's, so none was stored." >&2
 sudo tee /etc/yum.repos.d/porelo.repo <<'EOF'
