@@ -73,7 +73,8 @@ class TokenHandOns {
     final String origin;
     try {
       // Porelo names an organization's address without its user, so an ssh address may come without git's.
-      final scp = RegExp(r'^(?:git@)?([^:/@]+):[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$').firstMatch(repository);
+      final scp = RegExp(r'^(?:git@)?([^:/@]+):(?!\.{1,2}/)[A-Za-z0-9._-]+/(?!\.{1,2}$)[A-Za-z0-9._-]+$')
+          .firstMatch(repository);
       final uri = scp == null ? Uri.tryParse(repository) : null;
       if (scp == null &&
           (uri == null ||

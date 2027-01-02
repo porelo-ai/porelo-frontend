@@ -299,6 +299,14 @@ void main() {
     });
   }
 
+  // Harm: a path that climbs out of its owner is asked about as if it named a repository.
+  for (final address in ['$_host:acme/..', '$_host:../access.git', 'git@$_host:acme/.']) {
+    test('a path of dots names no repository: $address', () async {
+      await expectLater(flow.run(address: address), throwsA(isA<OrganizationRefused>()));
+      expect(flow.calls, isEmpty);
+    });
+  }
+
   // Harm: a user other than git's, which may be a credential, is passed on as part of an address.
   test('an ssh address with another user is refused before access', () async {
     await expectLater(
@@ -946,19 +954,21 @@ class _Backend extends FakeBackend {
     final at = need.instance.isEmpty
         ? CredentialInstance(adapter: fitting.single, address: 'https://${asked.host}$port/')
         : need.instance;
+    // At an ssh address git takes a key alone, so no token answers there.
+    final tokenOverSsh = asked.scheme == 'ssh' && need.kind == 'token';
     final found = theRecords
         .where(
           (each) =>
-              each.kind == need.kind && each.instance.adapter == at.adapter && each.instance.address == at.address,
+              !tokenOverSsh &&
+              each.kind == need.kind &&
+              each.instance.adapter == at.adapter &&
+              each.instance.address == at.address,
         )
         .toList();
     if (found.length > 1) {
       return CredentialChecked(outcome: 'COLLIDES', instance: at, collidesWith: [for (final each in found) each.id]);
     }
-    // At an ssh address git takes a key alone, so no token answers there.
-    if (found.isEmpty || (asked.scheme == 'ssh' && need.kind == 'token')) {
-      return CredentialChecked(outcome: 'NO_CREDENTIAL', instance: at);
-    }
+    if (found.isEmpty) return CredentialChecked(outcome: 'NO_CREDENTIAL', instance: at);
     return CredentialChecked(
       outcome: found.single.present ? 'READY' : 'MISSING_VALUE',
       instance: at,
