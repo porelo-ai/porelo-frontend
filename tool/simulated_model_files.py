@@ -1,6 +1,7 @@
-"""Puts the simulated model's two files into an account of a test VM, and the account's own back.
+"""Puts the simulated model's files into an account of a test VM, and the account's own back.
 
 Usage: simulated_model_files.py take|back RUN PORT, with the program's certificate on standard input for take.
+After a line `provider-a` there, the declaration of the stub agent's provider follows, where the run needs that one too.
 Sent to the VM by tool/simulated_model.sh, which says what the files are for.
 """
 import os
@@ -18,6 +19,7 @@ packaged = "/usr/share/porelo/providers/anthropic.yaml"
 files = {
     "ca-certificates.pem": config + "/porelo/ca-certificates.pem",
     "anthropic.yaml": data + "/porelo/providers/anthropic.yaml",
+    "provider-a.yaml": data + "/porelo/providers/provider-a.yaml",
 }
 
 
@@ -52,38 +54,45 @@ def owner():
     return (read(folder + "/owner") or b"").decode().strip()
 
 
+def to_the_model(name, provider):
+    provider, found = re.subn(rb"(?m)^upstream:.*$", f"upstream: https://127.0.0.1:{port}".encode(), provider)
+    if found != 1:
+        sys.exit(f"walk: the provider file {name} names {found} upstreams instead of one")
+    return provider
+
+
 def take():
     if os.path.lexists(folder):
         if owner() == run:
             return  # They still stand as this run put them there.
         sys.exit(f"walk: the account still has the simulated model's files of {owner() or 'another run'}; take that run "
                  f"away first with tool/walk_idea.sh clean. What the account had is kept in {folder}")
-    for path in files.values():
-        if os.path.islink(path):
-            sys.exit(f"walk: {path} is a link, which a walk does not replace")
     provider = read(files["anthropic.yaml"]) or read(packaged)
     if provider is None:
         sys.exit("walk: no provider anthropic of porelo here: install the package porelo-providers")
-    provider, found = re.subn(rb"(?m)^upstream:.*$", f"upstream: https://127.0.0.1:{port}".encode(), provider)
-    if found != 1:
-        sys.exit(f"walk: the provider file anthropic names {found} upstreams instead of one")
+    certificate, _, stub = sys.stdin.buffer.read().partition(b"\nprovider-a\n")
     trusted = read(files["ca-certificates.pem"])
     ours = {
-        "ca-certificates.pem": (trusted + b"\n" if trusted else b"") + sys.stdin.buffer.read(),
-        "anthropic.yaml": provider,
+        "ca-certificates.pem": (trusted + b"\n" if trusted else b"") + certificate,
+        "anthropic.yaml": to_the_model("anthropic", provider),
     }
+    if stub:
+        ours["provider-a.yaml"] = to_the_model("provider-a", stub)
+    for name in ours:
+        if os.path.islink(files[name]):
+            sys.exit(f"walk: {files[name]} is a link, which a walk does not replace")
     made = f"{folder}.{run}"
     shutil.rmtree(made, ignore_errors=True)
     os.makedirs(made, mode=0o700)
     write(made + "/owner", run.encode(), 0o600)
-    for name, path in files.items():
-        kept = read(path)
+    for name in ours:
+        kept = read(files[name])
         if kept is not None:
-            write(f"{made}/{name}.kept", kept, mode_of(path))
+            write(f"{made}/{name}.kept", kept, mode_of(files[name]))
         write(f"{made}/{name}.ours", ours[name], 0o600)
     os.rename(made, folder)
-    for name, path in files.items():
-        write(path, ours[name], 0o600)
+    for name in ours:
+        write(files[name], ours[name], 0o600)
 
 
 def back():
@@ -95,6 +104,8 @@ def back():
         return
     changed = []
     for name, path in files.items():
+        if not os.path.exists(f"{folder}/{name}.ours"):
+            continue
         kept, now = read(f"{folder}/{name}.kept"), read(path)
         if now == kept:
             continue

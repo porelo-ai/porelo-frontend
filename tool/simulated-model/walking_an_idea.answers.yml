@@ -1,0 +1,129 @@
+# What the simulated model answers Pi in integration_test/walking_an_idea.feature, one conversation for each task,
+# named for its role and what it works on, so a request without an answer names both. Written by hand; Pi does in its
+# task what the calls say. The planner's tools are on the task's MCP endpoint, called from the shell as the task's
+# guide says, and take its project by themselves.
+# "newest" must stand in the last message, so a call the planner refuses ends the run here.
+conversations:
+  - name: assistant of the board, new story
+    first: "Make one new story, without any issue."
+    answers:
+      - name: make the story
+        newest: "Make one new story, without any issue."
+        values:
+          - name: title
+            find: 'Title: (A hello file for [a-z0-9-]+)\.'
+          - name: repository
+            find: 'at the top of the repository ([a-z0-9-]+) that says hello'
+        calls:
+          - tool: bash
+            input:
+              command: |-
+                python3 - <<'STORY'
+                import json, os, urllib.request
+
+                def call(tool, **arguments):
+                    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}
+                    headers = {"Authorization": "Bearer " + os.environ["PORELO_TOKEN_PORELO_MCP"], "Content-Type": "application/json"}
+                    request = urllib.request.Request(os.environ["PORELO_URL_PORELO_MCP"], json.dumps(body).encode(), headers)
+                    with urllib.request.urlopen(request, timeout=60) as answer:
+                        result = json.load(answer).get("result", {"isError": True})
+                    if result.get("isError"):
+                        raise SystemExit(f"The planner refuses {tool}: {json.dumps(result)}")
+                    return result["structuredContent"]
+
+                story = {"title": "{{title}}", "priority": "Low", "test": "hello.txt is there and says hello.",
+                         "gain": "A user gains a file hello.txt at the top of the repository {{repository}} that says hello."}
+                call("createStory", body={"idea": {"story": story, "issues": []}, "seen": {}})
+                print("The story is made")
+                STORY
+      - name: say that the story is made
+        newest: "The story is made"
+        text: I made the story as you wrote it, without any issue.
+  - name: assistant of the pre-analysis, first issues
+    first: "This talk is the pre-analysis of the story"
+    answers:
+      - name: read the story
+        newest: "This talk is the pre-analysis of the story"
+        values:
+          - name: story
+            find: 'This talk is the pre-analysis of the story ([^ ,]+),'
+        calls:
+          - tool: bash
+            input:
+              command: |-
+                cat > /tmp/planner.py <<'PLANNER'
+                import json, os, urllib.request
+
+                STORY = "{{story}}"
+
+                def call(tool, **arguments):
+                    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": arguments}}
+                    headers = {"Authorization": "Bearer " + os.environ["PORELO_TOKEN_PORELO_MCP"], "Content-Type": "application/json"}
+                    request = urllib.request.Request(os.environ["PORELO_URL_PORELO_MCP"], json.dumps(body).encode(), headers)
+                    with urllib.request.urlopen(request, timeout=60) as answer:
+                        result = json.load(answer).get("result", {"isError": True})
+                    if result.get("isError"):
+                        raise SystemExit(f"The planner refuses {tool}: {json.dumps(result)}")
+                    return result["structuredContent"]
+                PLANNER
+                cd /tmp && python3 - <<'READ'
+                from planner import STORY, call
+                call("getStory", story=STORY)
+                print("The story is read")
+                READ
+      - name: propose the first issue
+        newest: "The story is read"
+        text: >-
+          I propose one issue for this story: hello.txt at the top of the repository says hello, size S, worked by an
+          agent. Shall I make it?
+      - name: make the first issue
+        newest: "Yes. Make exactly these issues under the story"
+        values:
+          - name: repository
+            find: 'one in the repository ([a-z0-9-]+), titled'
+        calls:
+          - tool: bash
+            input:
+              command: |-
+                cd /tmp && python3 - <<'ISSUES'
+                from planner import STORY, call
+                issue = {"key": "hello", "repository": "{{repository}}", "title": "Add hello.txt to {{repository}}",
+                         "parts": {"whatMustBeTrue": "hello.txt at the top of {{repository}} says hello."},
+                         "size": "S", "worker": "AGENT", "state": "Accepted", "story": STORY}
+                call("applyBoardChange", body={"creates": [issue]})
+                print("The issue is made")
+                ISSUES
+      - name: say that the issue is made
+        newest: "The issue is made"
+        text: I made the issue under the story, in Accepted.
+  - name: builder of Add hello.txt to idea-walk-foo-1
+    first: "Build idea-walk-foo-1#"
+    answers:
+      - name: add, commit and push hello.txt
+        newest: "Build idea-walk-foo-1#"
+        calls:
+          - tool: bash
+            input:
+              command: >-
+                echo hello > hello.txt && git add hello.txt && git commit -q -m "Add hello.txt"
+                && git push 2>&1 && echo "hello.txt is pushed"
+      - name: say that hello.txt is pushed
+        newest: "hello.txt is pushed"
+        text: The file hello.txt at the top of the repository says hello, and the change is pushed.
+  - name: reader of Add hello.txt to idea-walk-foo-1
+    first: "Read the work of Porelo task"
+    answers:
+      - name: read hello.txt in the landed commit
+        newest: "Read the work of Porelo task"
+        values:
+          - name: commit
+            find: 'the work of Porelo task \S+: commit ([0-9a-f]{40}) on '
+        calls:
+          - tool: bash
+            input:
+              command: >-
+                cd "$(dirname "$(find /workspace -maxdepth 2 -name .git | head -1)")" && git fetch -q origin &&
+                [ "$(git show {{commit}}:hello.txt)" = hello ] && echo "hello.txt says hello"
+      - name: find nothing
+        newest: "hello.txt says hello"
+        text: "Findings:"

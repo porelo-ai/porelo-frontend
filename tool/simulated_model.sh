@@ -6,7 +6,7 @@
 # It runs on this computer, and an ssh tunnel leads to it from a port of the VM's own 127.0.0.1, so the VM needs no Java.
 # Porelo there takes it for the provider `anthropic`: the account gets a provider file with its address and its
 # certificate among the authorities Porelo trusts, and the run's own vault holds an invented key for that address and no
-# other provider's. Both files are kept beside and put back on every ending, a kept run's too; a resume takes them again.
+# other provider's. The files are kept beside and put back on every ending, a kept run's too; a resume takes them again.
 #
 # The fixed answers are tool/simulated-model/<test>.answers.yml; a test without that file runs with a real model. The
 # report holds them in model/: the program's results, one folder for each attempt, and requests.txt, the requests of the
@@ -118,7 +118,7 @@ for left in range(30, -1, -1):
     echo "walk: the simulated model answers at https://127.0.0.1:$model_port on $vm, from $test.answers.yml"
 }
 
-# Takes and puts back the two files of the account on the VM. What it keeps lies in one folder, made whole under another
+# Takes and puts back the run's files of the account on the VM. What it keeps lies in one folder, made whole under another
 # name first and moved into place, so a half kept file is never put back; its owner is the run, so a second walk neither
 # keeps the first one's files as the person's nor puts them back under it.
 model_files() {
@@ -128,8 +128,17 @@ PY
 )\" $1 '$name' '${model_port:-0}'"
 }
 
-# The account's own files for the provider and the authorities, kept, and the run's in their place.
-take_the_model_files() { model_files take <"$report/model/cert.pem"; }
+# The account's own files for the provider and the authorities, kept, and the run's in their place. Where the answers
+# refuse a key, the stub agent's provider too, as the step that starts the stub declares it.
+take_the_model_files() {
+    {
+        cat "$report/model/cert.pem"
+        if grep -q '^refused:' "$here/tool/simulated-model/$test.answers.yml"; then
+            printf '\nprovider-a\n'
+            sed -n "/<<'YAML'\$/,/^YAML\$/p" "$here/integration_test/step/the_test_machine_has_porelos_stub_agent.dart" | sed '1d;$d'
+        fi
+    } | model_files take
+}
 # shellcheck disable=SC2329 # run by the caller's cleanup
 put_back_the_model_files() { model_files back </dev/null; }
 
@@ -167,11 +176,11 @@ end_the_watch() {
 # What the requests in the results folder $1 say of the answers of the test $2, as a sorted list in the file $3 and in
 # words: false where a request had no answer, where the watch ended the window, or where an answer was not asked for
 # within $4 seconds, so that the agent did not come to its end. A program that serves another test too has its requests
-# left out of the list.
+# left out of the list. With $5 above 1, the step a run begins at, only the conversations it held are judged.
 judge_the_model() {
-    python3 -I - "$1" "$here/tool/simulated-model/$2.answers.yml" "$3" "$4" <<'EOF'
+    python3 -I - "$1" "$here/tool/simulated-model/$2.answers.yml" "$3" "$4" "${5:-1}" <<'EOF'
 import json, os, re, sys, time
-results, answers, listed, wait = sys.argv[1:]
+results, answers, listed, wait, first_step = sys.argv[1:]
 def read():
     with open(os.path.join(results, "requests.jsonl"), encoding="utf-8") as lines:
         return [json.loads(line) for line in lines if line.endswith("\n")]
@@ -185,11 +194,14 @@ for line in open(answers, encoding="utf-8"):
         conversation = entry[1]
     elif part == "conversations" and (entry := re.match(r"      - name: (.+?)\s*$", line)):
         expected.append((conversation, entry[1]))
+    elif part == "refused" and (entry := re.match(r"  - name: (.+?)\s*$", line)):
+        expected.append((None, entry[1]))
 if not expected:
     sys.exit(f"walk: no answer could be read in {answers}")
 def unused(requests):
     asked = {(each["conversation"], each["answer"]) for each in requests}
-    return [each for each in expected if each not in asked]
+    held = {conversation for conversation, _ in asked}
+    return [each for each in expected if each not in asked and (first_step == "1" or each[0] in held)]
 stopped = os.path.join(results, "stopped.txt")
 missing = os.path.join(results, "missing.json")
 # The agent's last words may come after the window saw what it waited for.
@@ -208,11 +220,12 @@ elif os.path.exists(stopped):
     said.append(open(stopped, encoding="utf-8").read().strip())
 elif any(each["answer"] is None for each in requests):
     said.append("a request had no answer")
-said += [f"never asked for: {answer} of {conversation}" for conversation, answer in unused(requests)]
+said += [f"never asked for: {answer}{f' of {conversation}' if conversation else ''}" for conversation, answer in unused(requests)]
 for each in said:
     print(f"walk: the simulated model: {each}")
 if not said:
-    print(f"walk: the simulated model gave every one of its {len(expected)} answers, to {len(requests)} requests")
+    given = len({(each["conversation"], each["answer"]) for each in requests})
+    print(f"walk: the simulated model gave {given} of its {len(expected)} answers, to {len(requests)} requests")
 sys.exit(1 if said else 0)
 EOF
 }

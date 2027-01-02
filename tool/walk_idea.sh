@@ -346,6 +346,8 @@ check() {
             echo "a packaged planner at /usr/libexec/porelo/planner, which the account'"'"'s porelo-planner service starts beside the run'"'"'s"
         # One planner runs per account, and the window follows it. Cleaning a kept run up needs none of this.
         if [ "$mode" != clean ]; then
+            ! porelo task list --json 2>/dev/null | grep -q "\"startsHeld\":\[{" ||
+                echo "unattended starts of the account are held: after a restart, porelo lift restart lets them go on"
             d=${XDG_DATA_HOME:-$HOME/.local/share}/porelo
             for a in "$agent" github; do
                 [ -x "$d/adapters/$a/adapter" ] || [ -x "/usr/libexec/porelo/adapters/$a/adapter" ] ||
@@ -1078,7 +1080,13 @@ cleanup() {
     if [ -n "$taken" ]; then
         # Judged by what porelod lists afterwards: the clear's exit also counts what it could not reach of the run's vault.
         # The project is the run's alone, so a task of it still up (a discussion nobody ended) goes with it.
-        as_the_person_on_vm "${in_vault:-}porelo project clear --yes --force '$porelo_project'" </dev/null >/dev/null 2>&1 || true
+        # A start still under way when the run ended, such as the reader's right after its builder, holds the project until
+        # its task is up, so the clear is tried again.
+        for each in 1 2 3 4 5 6 7 8 9 10; do
+            as_the_person_on_vm "${in_vault:-}porelo project clear --yes --force '$porelo_project'" </dev/null >/dev/null 2>&1 || true
+            [ "$(placed)" = True ] || break
+            [ "$each" -eq 10 ] || sleep 10
+        done
         if [ "$(placed)" = True ]; then
             # The project's deploy keys are in the run's vault: kept beside the run, a later clear can still forget them.
             # Moved there once the organization is done with, which is asked with the vault where porelod knows it.
@@ -1412,6 +1420,8 @@ read_the_tasks_logs() {
         project_tasks
     } | tr ' ' '\n' | grep -Ex 'porelo[-_][A-Za-z0-9._-]+' | sort -u) || return 0
     mkdir -p "$report/tasks"
+    # Of a task a step removes itself, the step kept them.
+    on_vm "[ ! -d ~/$run/logs ] || tar -C ~/$run/logs -c ." </dev/null | tar -x -C "$report/tasks" 2>/dev/null || true
     for each in $listed; do
         # A folder for each task the run knows, by its container's name: one that stays without logs turns the verdict red.
         mkdir -p "$report/tasks/$each"
@@ -1721,13 +1731,14 @@ as_the_person_on_vm \
         PORELO_WALK_AGENT_QUIT='$agent_quit' \
         PORELO_WALK_FROM='$from' PORELO_WALK_STATE=\$HOME/$run/walk-state.json \
         PORELO_WALK_STEPS=\$HOME/$run/steps.txt PORELO_WALK_TASKS=\$HOME/$run/tasks.txt \
+        PORELO_WALK_LOGS=\$HOME/$run/logs \
         PORELO_WALK_PROBE_LOG=\$HOME/$run/probe.log \
         PORELO_REHEARSAL_SHOTS=\$HOME/$run/pictures \
         timeout --signal=TERM ${budget}m dbus-run-session -- \
         tool/e2e.sh --machine integration_test/${test}_test.dart" \
     </dev/null >"$report/results.json" 2>"$report/run.log" || status=$?
 if [ -n "$simulated" ]; then
-    judge_the_model "$model_results" "$test" "$report/model/requests.txt" 60 2>&1 | tee -a "$report/run.log" || model_red=yes
+    judge_the_model "$model_results" "$test" "$report/model/requests.txt" 60 "$from" 2>&1 | tee -a "$report/run.log" || model_red=yes
     end_the_watch
     read_the_tasks_logs || true
     # The providers the account knows, its own anthropic among them, which the run keeps aside under another name.
@@ -1759,6 +1770,11 @@ if ! grep -q '^OK ' "$report/scenarios.txt" 2>/dev/null || grep -q '^FAIL ' "$re
     grep -q '^FAIL ' "$work/these-steps" ||
     { [ "$test" != forwarding_to_a_branch ] && ! grep -q '^OK ' "$work/these-steps"; }; then
     [ "$status" -ne 0 ] || status=1
+fi
+# What a step repairs by hand for a real model's failure is a fault where the answers are fixed.
+if [ -n "$simulated" ] && grep -q '^ *HAND: ' "$work/these-steps"; then
+    echo "walk: a step went on by hand, which fixed answers never need; see steps.txt" | tee -a "$report/run.log" >&2
+    model_red=yes
 fi
 [ -z "${model_red:-}" ] || [ "$status" -ne 0 ] || status=1
 cat "$report/steps.txt"
