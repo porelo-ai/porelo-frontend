@@ -412,7 +412,7 @@ void main() {
   // Harm: a person whose service is stopped is told nothing to do, or one whose service runs is sent to start it.
   for (final (how, reason, errno, inAVm, stopped) in [
     ('no socket is there', DisconnectionReason.socketUnavailable, 2, false, true),
-    ('its socket refuses', DisconnectionReason.socketUnavailable, 111, false, true),
+    ('its socket refuses', DisconnectionReason.socketUnavailable, Platform.isMacOS ? 61 : 111, false, true),
     ('its socket may not be opened', DisconnectionReason.socketUnavailable, 13, false, false),
     ('it did not answer in time', DisconnectionReason.timedOut, 2, false, false),
     ("the forward to a Mac's VM is missing", DisconnectionReason.socketUnavailable, 2, true, false),
