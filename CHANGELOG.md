@@ -303,6 +303,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- A plan's picture opens with its work over the whole width. Before, a promised end or time limit hours later squeezed the work together; it is now found by scrolling.
 - The logs of two tasks of the same name on two machines are kept apart. Before, opening the second one showed the first one's lines.
 - *Start work* on the *Planning* board names an installed agent that cannot be used, such as one whose adapter is too old, with the reason, and starts the work with any other agent. One such agent kept the whole work from starting.
 - An analysis on the *Planning* board whose agents could not be started says why in one sentence, with the start's whole output below it, line by line.
