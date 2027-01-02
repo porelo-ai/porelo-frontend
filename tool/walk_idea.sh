@@ -90,7 +90,14 @@
 # make and delete ORG's repositories: it goes on standard input alone into a vault of the run's own on the VM, and to
 # GitHub's API as a curl config on standard input, never on a command line. WALK_PROVIDER_KEY_FILE names the file
 # holding the OpenRouter key the tasks' agent pi signs in with: it goes from that file on standard input alone into the
-# same vault, never read into this shell. Every ending takes away what the run made: the story's repositories, deleted
+# same vault, never read into this shell.
+#
+# A test with fixed answers, tool/simulated-model/<test>.answers.yml, needs no such key and reaches no provider: its
+# tasks are answered by the simulated model, as tool/simulated_model.sh says, which needs a Java 25 and openssl on this
+# computer. The first request without an answer ends the window's part at once, and the run names it. The report's
+# tasks/ holds each task's vault.log and resolver.log, which show whom it reached.
+#
+# Every ending takes away what the run made: the story's repositories, deleted
 # whole with their branches and pull requests, the run's vault and copy on the VM; it exits non-zero naming what it
 # left, a repository with the command that deletes it.
 set -euo pipefail
@@ -176,7 +183,7 @@ case "$test" in walking_an_idea | a_tasks_results_land | the_planner_moves_work_
 case "$budget" in '' | *[!0-9]*) echo "walk: --budget-minutes is a whole number of minutes" >&2 && exit 64 ;; esac
 # Every task of the walk runs this agent and model: the assistant, the builder and the reader.
 agent=${WALK_AGENT:-pi}
-task_model=${WALK_TASK_MODEL:-z-ai/glm-5.3-flash}
+task_model=${WALK_TASK_MODEL:-}
 task_minutes=${PORELO_WALK_TASK_MINUTES:-30}
 # What ends the assistant's agent session, typed as the person would; the test's own default where unset.
 agent_quit=${WALK_AGENT_QUIT:-}
@@ -235,11 +242,28 @@ if [ "$mode" = run ]; then
     for each in "${issue_templates[@]}"; do issue_repos+=("$(own "$each")"); done
     for each in "$porelo_project" "${issue_repos[@]}"; do shaped "the story's repository" "$each" '[A-Za-z0-9][A-Za-z0-9._-]{0,99}'; done
 fi
+here=$(cd "$(dirname "$0")/.." && pwd)
+# shellcheck source=tool/simulated_model.sh
+. "$here/tool/simulated_model.sh"
+# A run taken up again is of the test it was started with.
+if [ "$mode" = resume ] || [ "$mode" = clean ]; then
+    kept_test=$(sed -n 's/^declare -- test="\([a-z_]*\)"$/\1/p' "$report/state.sh" 2>/dev/null) || true
+    test=${kept_test:-$test}
+fi
+# A test with fixed answers is answered by the simulated model; its answers are written for pi, whose tools they name.
+simulated=''
+if has_answers "$test"; then
+    simulated=yes
+    [ "$agent" = pi ] || {
+        echo "walk: the fixed answers of $test are written for the agent pi, not for $agent" >&2
+        exit 64
+    }
+fi
+[ -n "$task_model" ] || if [ -n "$simulated" ]; then task_model=$SIMULATED_TASK_MODEL; else task_model=z-ai/glm-5.3-flash; fi
 shaped WALK_AGENT "$agent" '[A-Za-z0-9][A-Za-z0-9._-]*'
 shaped WALK_TASK_MODEL "$task_model" '[A-Za-z0-9][A-Za-z0-9._/:-]*'
 shaped WALK_AGENT_QUIT "$agent_quit" '[/A-Za-z0-9._-]+'
 
-here=$(cd "$(dirname "$0")/.." && pwd)
 flutter_version=$(sed -n 's/^ *flutter: *\([0-9][0-9.]*\) *$/\1/p' "$here/pubspec.yaml" | head -1)
 [ -n "$flutter_version" ] || {
     echo "walk: pubspec.yaml names no flutter version" >&2
@@ -309,8 +333,9 @@ check() {
     local missing
     planner_checked
     porelo_checked
+    [ -z "$simulated" ] || [ "$mode" = clean ] || model_checked
     # shellcheck disable=SC2016 # expanded on the VM, not here
-    missing=$(on_vm "mode=$mode; agent=$agent; given=${porelo_dir:+yes}; "'for t in xvfb-run dbus-run-session clang cmake ninja pkg-config git curl jq xz python3 porelo; do
+    missing=$(on_vm "mode=$mode; agent=$agent; given=${porelo_dir:+yes}; provider=$([ -n "$simulated" ] && echo anthropic || echo openrouter); "'for t in xvfb-run dbus-run-session clang cmake ninja pkg-config git curl jq xz python3 porelo; do
             command -v "$t" >/dev/null || echo "tool $t"
         done
         for p in libgtk-3-dev libsecret-1-dev; do dpkg -s "$p" >/dev/null 2>&1 || echo "package $p"; done
@@ -326,8 +351,12 @@ check() {
                 [ -x "$d/adapters/$a/adapter" ] || [ -x "/usr/libexec/porelo/adapters/$a/adapter" ] ||
                     echo "no adapter $a of porelo: install its package"
             done
-            [ -s "$d/providers/openrouter.yaml" ] || [ -s /usr/share/porelo/providers/openrouter.yaml ] ||
-                echo "no provider openrouter of porelo: install the package porelo-providers"
+            [ -s "$d/providers/$provider.yaml" ] || [ -s "/usr/share/porelo/providers/$provider.yaml" ] ||
+                echo "no provider $provider of porelo: install the package porelo-providers"
+            # Found before anything is made, not once the run would put its own there.
+            m=${XDG_STATE_HOME:-$HOME/.local/state}/porelo-frontend/simulated-model
+            [ "$mode" != run ] || [ ! -e "$m" ] ||
+                echo "the files of an earlier walk'"'"'s simulated model, $(cat "$m/owner" 2>/dev/null): take that run away with clean, or put back by hand the *.kept files of $m"
             # The assistant changes the board with the planner'"'"'s tools, which porelo-mcp gives its task.
             command -v porelo-mcp >/dev/null || echo "no porelo-mcp: install its package"
             # --porelo puts porelod into ~/.local/bin, where the unit of the package does not look.
@@ -517,7 +546,7 @@ done
     exit 1
 }
 # A resume too: the report is blanked of it.
-[ "$mode" = clean ] || { [ -n "${WALK_PROVIDER_KEY_FILE:-}" ] && [ -r "$WALK_PROVIDER_KEY_FILE" ] && [ -s "$WALK_PROVIDER_KEY_FILE" ]; } || {
+[ "$mode" = clean ] || [ -n "$simulated" ] || { [ -n "${WALK_PROVIDER_KEY_FILE:-}" ] && [ -r "$WALK_PROVIDER_KEY_FILE" ] && [ -s "$WALK_PROVIDER_KEY_FILE" ]; } || {
     echo "walk: WALK_PROVIDER_KEY_FILE names no readable file holding the OpenRouter key" >&2
     exit 1
 }
@@ -985,6 +1014,13 @@ cleanup() {
         # Only the window's part and the run's planner go; the state stays for a repair by hand and the next step.
         on_vm "if [ -f ~/$run/pid ]; then kill -TERM -- -\$(cat ~/$run/pid) 2>/dev/null || true; fi" </dev/null || true
         stop_the_planner || echo "walk: the run's planner may still run on $vm: systemctl --user stop $(planner_unit)" >&2
+        if [ -n "$simulated" ]; then
+            # A task still up goes on asking the port its start named, where nothing listens now, and the run's vault
+            # holds no key of a real provider.
+            read_the_tasks_logs || true
+            put_back_the_model_files || echo "walk: the account's files on $vm are not as before the run, as said above" >&2
+            stop_the_model
+        fi
         [ -z "$holder" ] || kill "$holder" 2>/dev/null || true
         token=''
         rm -rf "$work"
@@ -1026,6 +1062,7 @@ cleanup() {
         }
     fi
     local tasks='' listed='' each keep_vault=''
+    [ -z "$simulated" ] || read_the_tasks_logs || true
     # The tasks the window noted, and every task of the project porelod lists now that was not there before the
     # window's part: one the window started after it last looked, such as a reader of a rework, or in a resume.
     if [ -n "$before_known" ]; then
@@ -1111,6 +1148,12 @@ cleanup() {
         on_vm "${in_vault:-}porelo credentials forget '$each'" </dev/null >/dev/null 2>&1 ||
             left+=("the credential $each on $vm (porelo credentials forget $each there)")
     done
+    # Once no task of the run is left and its key is forgotten.
+    if [ -n "$simulated" ]; then
+        put_back_the_model_files || left+=("the account's provider file anthropic or its ca-certificates.pem on $vm, as said above")
+        stop_the_model
+        rm -f "$report/model/key.pem"
+    fi
     if [ -n "$vault" ]; then
         # Also where it was kept beside the run.
         on_vm "v=$vault; [ -f \$v ] || v=\$HOME/$run.vault/vault.bin; PORELO_VAULT=\$v porelo vault lock" \
@@ -1360,13 +1403,32 @@ for task in json.load(sys.stdin)["tasks"]:
         print(task.get("container") or task.get("name") or "", task.get("task") or "")' "$porelo_project" 2>/dev/null |
         tr ' ' '\n' | grep -Ex '[A-Za-z0-9][A-Za-z0-9._-]{2,}' || true
 }
+# The logs of the run's tasks, by which a run with the simulated model is judged: what Porelo's broker sent where, and
+# every name a task asked for. Read while the tasks are still there.
+read_the_tasks_logs() {
+    local each listed
+    listed=$({
+        on_vm "cat ~/$run/tasks.txt 2>/dev/null" </dev/null || true
+        project_tasks
+    } | tr ' ' '\n' | grep -Ex 'porelo[-_][A-Za-z0-9._-]+' | sort -u) || return 0
+    mkdir -p "$report/tasks"
+    for each in $listed; do
+        # A folder for each task the run knows, by its container's name: one that stays without logs turns the verdict red.
+        mkdir -p "$report/tasks/$each"
+        on_vm "cd /run/user/\$(id -u)/porelo/'$each' 2>/dev/null && tar -c --ignore-failed-read vault.log resolver.log 2>/dev/null" \
+            </dev/null >"$work/logs.tar" || [ -s "$work/logs.tar" ] || continue
+        tar -x -C "$report/tasks/$each" -f "$work/logs.tar" 2>/dev/null || true
+    done
+}
 placed() { porelod_call Projects '{}' | python3 -I -c 'import json, sys
 print(any(p.get("name") == sys.argv[1] for p in json.load(sys.stdin)["projects"]))' "$porelo_project"; }
 # A run whose copy on the VM is gone was taken away already, by its own ending or an earlier clean: nothing of the
 # forge or the VM is touched again, as what a second clean would judge is no longer the run's.
 if [ "$mode" = clean ] && [ "$(on_vm "if [ -d ~/$run ]; then echo kept; else echo gone; fi" </dev/null || true)" = gone ]; then
-    echo "walk: ~/$run is gone on $vm: the run was cleaned up already; nothing is touched" >&2
+    echo "walk: ~/$run is gone on $vm: the run was cleaned up already; nothing else is touched" >&2
     rm -rf "$work"
+    # But for the account's own files, which a clean-up that lost its connection may have left aside.
+    [ -z "$simulated" ] || put_back_the_model_files || exit 1
     exit 0
 fi
 if [ "$mode" = run ]; then
@@ -1482,13 +1544,24 @@ print("https://" + a["forge"] + "/" + m[1] + "/" if m else "")') || true
         exit 1
     }
     declared=walk-forge
-    # The tasks' agent pi signs in at OpenRouter with it.
-    tr -d '\r\n' <"$WALK_PROVIDER_KEY_FILE" | on_vm "${in_vault}porelo credentials declare --id walk-openrouter --instance openrouter@https://openrouter.ai/ \\
-        --holder PERSON --kind api-key" >/dev/null || {
-        echo "walk: the OpenRouter key could not be declared on $vm" >&2
-        exit 1
-    }
-    declared+=' walk-openrouter'
+    if [ -n "$simulated" ]; then
+        # The certificate and the provider file first: a key belongs to the provider at its address.
+        start_the_model && take_the_model_files || exit 1
+        printf 'invented-key-of-the-simulated-model' | on_vm "${in_vault}porelo credentials declare --id walk-simulated \\
+            --instance 'anthropic@https://127.0.0.1:$model_port/' --holder PERSON --kind api-key" >/dev/null || {
+            echo "walk: the simulated model's invented key could not be declared on $vm" >&2
+            exit 1
+        }
+        declared+=' walk-simulated'
+    else
+        # The tasks' agent pi signs in at OpenRouter with it.
+        tr -d '\r\n' <"$WALK_PROVIDER_KEY_FILE" | on_vm "${in_vault}porelo credentials declare --id walk-openrouter --instance openrouter@https://openrouter.ai/ \\
+            --holder PERSON --kind api-key" >/dev/null || {
+            echo "walk: the OpenRouter key could not be declared on $vm" >&2
+            exit 1
+        }
+        declared+=' walk-openrouter'
+    fi
     # porelod reads the organization's https addresses with the vault it was started with: for the run, the run's own.
     on_vm "set -e; systemctl --user set-environment PORELO_VAULT=$vault; systemctl --user restart porelod
     for _ in \$(seq 50); do [ -S /run/user/\$(id -u)/porelo/porelod.sock ] && break; sleep 0.2; done
@@ -1584,9 +1657,10 @@ print("https://" + a["forge"] + "/" + m[1] + "/" if m else "")') || true
 
     # What a resume or a clean takes the run up with.
     declare -p created org_added person before_tasks before_known test vm org planner project porelo_project mail issue_repos name run since issue_heads vault in_vault central_match \
-        declared pointed agent_before swapped porelo_commit taken planned own_planner branch_of t0_of | sed 's/^declare -A/declare -gA/' >"$report/state.sh"
+        declared model_port pointed agent_before swapped porelo_commit taken planned own_planner branch_of t0_of | sed 's/^declare -A/declare -gA/' >"$report/state.sh"
 fi
 
+if [ "$mode" = resume ] && [ -n "$simulated" ]; then start_the_model && take_the_model_files || exit 1; fi
 echo "walk: the window walks $project from step $from, at most $budget minutes"
 status=0
 # The planner fetches the project's https repositories with git, as a person's own login would: a git configuration of
@@ -1631,8 +1705,10 @@ forwarding=''
     export PORELO_REHEARSAL_HOST_NAME='this machine' PORELO_REHEARSAL_PROJECT='$porelo_project'
     export PORELO_REHEARSAL_AGENT='$agent' PORELO_REHEARSAL_MODEL='$task_model'
     "
+[ -z "$simulated" ] || watch_the_model
+# The number is written outside systemd-run, which would make one $ of the two.
 as_the_person_on_vm \
-    "$forwarding cd ~/$run && exec systemd-run --user --scope --quiet setsid sh -c 'echo \$\$ >pid; exec \"\$@\"' walk env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS \
+    "$forwarding cd ~/$run && exec setsid sh -c 'echo \$\$ >pid; exec \"\$@\"' walk systemd-run --user --scope --quiet env -u DISPLAY -u WAYLAND_DISPLAY -u DBUS_SESSION_BUS_ADDRESS \
         PATH=\$HOME/$flutter_dir/bin:\$PATH \
         PORELO_E2E_HOST=localhost PORELO_E2E_REMOTE_SOCKET=/run/user/\$(id -u)/porelo/porelod.sock \
         PORELO_E2E_ACCOUNT_RUNTIME=1 XDG_RUNTIME_DIR=/run/user/\$(id -u) \
@@ -1650,6 +1726,23 @@ as_the_person_on_vm \
         timeout --signal=TERM ${budget}m dbus-run-session -- \
         tool/e2e.sh --machine integration_test/${test}_test.dart" \
     </dev/null >"$report/results.json" 2>"$report/run.log" || status=$?
+if [ -n "$simulated" ]; then
+    judge_the_model "$model_results" "$test" "$report/model/requests.txt" 60 2>&1 | tee -a "$report/run.log" || model_red=yes
+    end_the_watch
+    read_the_tasks_logs || true
+    # The providers the account knows, its own anthropic among them, which the run keeps aside under another name.
+    mkdir -p "$work/providers"
+    on_vm "d=\$(mktemp -d) && { cp /usr/share/porelo/providers/*.yaml ~/.local/share/porelo/providers/*.yaml \$d/ 2>/dev/null || true; } &&
+        { [ ! -f ~/.local/state/porelo-frontend/simulated-model/anthropic.yaml.kept ] ||
+            cp ~/.local/state/porelo-frontend/simulated-model/anthropic.yaml.kept \$d/kept.yaml; } &&
+        tar -C \$d -c . ; rm -rf \$d" </dev/null | tar -x -C "$work/providers" || true
+    judge_the_tasks_logs "$report/tasks" "$work/providers" 2>&1 | tee -a "$report/run.log" || model_red=yes
+    # A request that came only after the last answer was given is still one without an answer.
+    if [ -e "$model_results/missing.json" ] && [ -z "${model_red:-}" ]; then
+        echo "walk: a request without an answer came after the last one: $(cat "$model_results/missing.json")" | tee -a "$report/run.log"
+        model_red=yes
+    fi
+fi
 # The steps and pictures, before the run's copy is taken away; a run taken up again adds its steps to the earlier ones.
 on_vm "cat ~/$run/steps.txt 2>/dev/null" </dev/null >"$report/steps.txt" || true
 on_vm "cat ~/$run/probe.log 2>/dev/null" </dev/null >"$report/probe.log" || true
@@ -1667,6 +1760,7 @@ if ! grep -q '^OK ' "$report/scenarios.txt" 2>/dev/null || grep -q '^FAIL ' "$re
     { [ "$test" != forwarding_to_a_branch ] && ! grep -q '^OK ' "$work/these-steps"; }; then
     [ "$status" -ne 0 ] || status=1
 fi
+[ -z "${model_red:-}" ] || [ "$status" -ne 0 ] || status=1
 cat "$report/steps.txt"
 # A red step keeps the run for a repair by hand and the next step.
 if grep -q '^FAIL ' "$work/these-steps"; then kept=yes; elif [ "$status" -eq 0 ]; then kept=''; fi

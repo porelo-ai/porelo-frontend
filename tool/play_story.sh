@@ -38,10 +38,11 @@
 # --seed, --issue-repo, --porelo-project, --planner, --porelo, --snapshot and --revert-hook go to it as they are
 # (--issue-repo and --porelo-project naming templates the walk copies into repositories of the story's own name, such as
 # tasks-results-foo-1), its test is the story's and its project goes without mail, and its environment is the walk's own
-# (SSH_AUTH_SOCK holding the test person's key, WALK_FORGE_TOKEN, WALK_PROVIDER_KEY_FILE; tool/walk_idea.sh says what
-# each is). Its report, in DIR/walk, becomes this one's; a run it kept after a red step is taken up or away with
-# tool/walk_idea.sh, as it says. The walk numbers its own steps, one number for a doing and its reading, so its lines
-# are taken in order for the feature's steps that note one: every step but `the interface is running`.
+# (SSH_AUTH_SOCK holding the test person's key, WALK_FORGE_TOKEN and, where its test asks a real model,
+# WALK_PROVIDER_KEY_FILE; tool/walk_idea.sh says what each is). Its report, in DIR/walk, becomes this one's; a run it
+# kept after a red step is taken up or away with tool/walk_idea.sh, as it says. The walk numbers its own steps, one
+# number for a doing and its reading, so its lines are taken in order for the feature's steps that note one: every step
+# but `the interface is running`.
 set -euo pipefail
 
 usage() {
@@ -413,12 +414,12 @@ print(r[0][\"archive\"], r[0][\"sha256\"]) if r else None')
     [ "$status" -ne 124 ] || echo "play: the window's part ran out its $budget minutes and was stopped" | tee -a "$report/run.log" >&2
 }
 
+walk_status=0
 # The story played by tool/walk_idea.sh; its report, in DIR/walk, taken up as this one's.
 play_walk() {
-    local status=0
     "$here/tool/walk_idea.sh" run --vm "$vm" --vm-key "$vm_key" "${reach[@]}" --report "$report/walk" --test "$story" --mail drop \
-        --budget-minutes "$budget" "${walk[@]}" || status=$?
-    echo "play: tool/walk_idea.sh ended with $status"
+        --budget-minutes "$budget" "${walk[@]}" || walk_status=$?
+    echo "play: tool/walk_idea.sh ended with $walk_status"
     cp "$report/walk/scenarios.txt" "$report/scenarios.txt" 2>/dev/null || true
     cp "$report/walk/steps.txt" "$report/noted.txt" 2>/dev/null || : >"$report/noted.txt"
     [ ! -d "$report/walk/pictures" ] || cp -R "$report/walk/pictures" "$report/pictures"
@@ -682,5 +683,11 @@ if waiting:
     sys.exit(2)
 print(f"STORY {story}: passed")
 EOF
+if [ "$played" -eq 0 ] && [ "$walk_status" -ne 0 ]; then
+    # Every step held, and the walk is red for what it judges besides: the simulated model's requests, the tasks' logs.
+    sed -i '$d' "$report/steps.txt"
+    echo "STORY $story: failed after its steps: tool/walk_idea.sh ended with $walk_status; see walk/run.log" >>"$report/steps.txt"
+    played=1
+fi
 cat "$report/steps.txt"
 exit "$played"

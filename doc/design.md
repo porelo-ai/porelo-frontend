@@ -217,6 +217,14 @@ reads its effect on the board, in the repositories and on the forge, never in wh
 works in repositories of the test organization made for its story, deleted whole when it ends; a red step keeps them,
 and the VM's state, for `resume` or `clean`. The script's head says what each command takes and needs.
 
+A test with a file `tool/simulated-model/<test>.answers.yml` runs its real agents against a simulated model instead of a
+provider: `porelo-adapters`' test program answers from that file, runs where the script runs and is reached from the VM
+through an ssh tunnel, where Porelo takes it for the provider `anthropic`. The run gets no provider's key. The first
+request without an answer ends the window's part at once. The report names that request, lists the answers given in
+`model/requests.txt`, equal in two runs of the same course, and holds each task's `vault.log` and `resolver.log`; a run
+whose tasks reached a real provider is red. What the account had of the two files the run replaces is put back on every
+ending.
+
 ### Each machine planning its own projects
 
 `tool/walk_each_machine.sh` walks `integration_test/each_machine_plans_its_own_projects.feature` through the real

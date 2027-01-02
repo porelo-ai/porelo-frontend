@@ -1,0 +1,32 @@
+# What the simulated model answers Pi in integration_test/forwarding_to_a_branch.feature, one conversation for each
+# scenario, known by the file its prompt names. Written by hand; Pi does in its task what the calls say. "newest" must
+# stand in the prompt or in the result of the last call, so a commit or a push that fails ends the run here.
+conversations:
+  - name: forwarded-to-existing
+    first: "Add the file forwarded-to-existing.txt"
+    answers:
+      - name: add, commit and push the file
+        newest: "Add the file forwarded-to-existing.txt"
+        calls:
+          - tool: bash
+            input:
+              command: >-
+                echo forwarded > forwarded-to-existing.txt && git add forwarded-to-existing.txt && git commit -q -m "Add forwarded-to-existing.txt"
+                && git push 2>&1 && echo "forwarded-to-existing.txt is pushed"
+      - name: say that the file is pushed
+        newest: "forwarded-to-existing.txt is pushed"
+        text: I added forwarded-to-existing.txt, committed it and pushed it.
+  - name: forwarded-to-typed
+    first: "Add the file forwarded-to-typed.txt"
+    answers:
+      - name: add, commit and push the file
+        newest: "Add the file forwarded-to-typed.txt"
+        calls:
+          - tool: bash
+            input:
+              command: >-
+                echo forwarded > forwarded-to-typed.txt && git add forwarded-to-typed.txt && git commit -q -m "Add forwarded-to-typed.txt"
+                && git push 2>&1 && echo "forwarded-to-typed.txt is pushed"
+      - name: say that the file is pushed
+        newest: "forwarded-to-typed.txt is pushed"
+        text: I added forwarded-to-typed.txt, committed it and pushed it.

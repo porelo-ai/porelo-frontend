@@ -296,6 +296,18 @@
                 </plugins>
             </build>
         </profile>
+        <!-- The program that answers the agents of a walk with fixed answers, as tool/simulated_model.sh uses it: on a
+             classpath alone, by dependency:build-classpath. Only here, so no other build fetches it. -->
+        <profile>
+            <id>simulated-model</id>
+            <dependencies>
+                <dependency>
+                    <groupId>org.fuin.porelo</groupId>
+                    <artifactId>porelo-simulated-model</artifactId>
+                    <version>0.5.1-20270102.150546-1</version>
+                </dependency>
+            </dependencies>
+        </profile>
         <!-- A machine leased for the run and swept after it, whether the tests passed or not. With
              e2e: ./mvnw verify -Pe2e,leased, PORELO_MACHINES_API set, and the key as PORELO_MACHINES_SSH (CI) or
              a file named by PORELO_MACHINES_KEY (a person). Only here, so no other build fetches the tool.
