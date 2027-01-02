@@ -20,7 +20,7 @@ it did leaves the server before you say so.
 
 Each system has a page of its own, from nothing to the running app:
 
-- [Linux](linux.md): Ubuntu, Debian and Fedora, from Porelo's package repository.
+- [Linux](linux.md): Ubuntu, Debian, Fedora and RHEL 10, from Porelo's package repository.
 - [Windows](windows.md): as an installed app, or unpacked into a folder.
 - [macOS](macos.md): for a Mac with Apple silicon.
 

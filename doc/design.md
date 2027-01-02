@@ -323,8 +323,9 @@ The packaging requirement is met and retired; this is what it is made of.
   backend's own rule. Flutter adds one the CLI never had: the bundle links the GTK3 stack too,
   so the build machine's GTK is the oldest GTK the package can run against, and the build runs on
   the oldest distribution that must be supported. That is `ubuntu-22.04`: measured,
-  its packages install on every system Porelo supports, Ubuntu 26.04, Debian 13, Fedora 43 and
-  Fedora 44, and the workflow proves that on each build in those four images, pinned by digest.
+  its packages install on every system Porelo supports. The workflow proves that on each build for Ubuntu
+  26.04, Debian 13, Fedora 43 and Fedora 44, in images pinned by digest; for RHEL 10 it was measured on
+  AlmaLinux 10 alone, and no build repeats it.
 - **The C library floor:** both packages declare the oldest glibc they need, the `.deb` as
   `libc6 (>= …)` from `dpkg-shlibdeps`, the `.rpm` as `libc.so.6(GLIBC_…)(64bit)`. `tool/package.sh`
   holds it with `porelo-release`'s `check-linkage --declared-only`, as Porelo's own packages hold

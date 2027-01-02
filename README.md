@@ -25,7 +25,7 @@ or drop it. Nothing it did leaves the server before you say so.
 
 Each system has a page of its own, from nothing to the running app:
 
-- [Linux](https://porelo-ai.github.io/frontend/linux/): Ubuntu, Debian and Fedora
+- [Linux](https://porelo-ai.github.io/frontend/linux/): Ubuntu, Debian, Fedora and RHEL 10
 - [Windows](https://porelo-ai.github.io/frontend/windows/)
 - [macOS](https://porelo-ai.github.io/frontend/macos/): a Mac with Apple silicon
 

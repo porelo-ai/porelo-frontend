@@ -1,6 +1,6 @@
 # Porelo Control Tower on Linux
 
-You have a computer with Ubuntu 26.04, Debian 13, Fedora 43 or Fedora 44 and want to see an agent work on it.
+You have a computer with Ubuntu 26.04, Debian 13, Fedora 43, Fedora 44 or RHEL 10 and want to see an agent work on it.
 
 This page takes you there in this order:
 
@@ -10,40 +10,64 @@ This page takes you there in this order:
 
 ## 1. Install the app
 
-The commands ask for your password, since they install packages.
+The commands ask for your password, since they install packages. They name two sources of Porelo's packages:
+
+- **Releases**: the finished versions.
+- **Snapshots**: the builds of the newest state.
+
+Your system takes the newer version of the two.
+
+The commands fetch Porelo's key and store it only if its fingerprint is the right one. Otherwise they say so, and you
+should stop there.
 
 ### Ubuntu and Debian
 
-First the tool that fetches the repository's key:
-
 ```bash
-sudo apt update && sudo apt install -y curl
+sudo apt install -y ca-certificates curl gnupg
+curl -fsSL https://fuinorg.jfrog.io/artifactory/api/security/keypair/porelo-packages/public -o /tmp/porelo.asc \
+  && gpg --show-keys --with-colons /tmp/porelo.asc \
+  | grep -q '^fpr:::::::::BF27A2FA637F505CAFBE431768D19D175D904415:' \
+  && sudo gpg --yes --dearmor -o /usr/share/keyrings/porelo.gpg < /tmp/porelo.asc \
+  || echo "The key was not fetched or is not Porelo's, so none was stored." >&2
+sudo tee /etc/apt/sources.list.d/porelo.list <<'EOF'
+deb [signed-by=/usr/share/keyrings/porelo.gpg] https://fuinorg.jfrog.io/artifactory/porelo-dist-deb releases main
+deb [signed-by=/usr/share/keyrings/porelo.gpg] https://fuinorg.jfrog.io/artifactory/porelo-dist-deb snapshots main
+EOF
+sudo apt update
+sudo apt install porelo-frontend
 ```
 
-Then the key, the repository and the app:
+### Fedora and RHEL 10
 
 ```bash
-curl -fsSL https://fuinorg.jfrog.io/artifactory/api/security/keypair/porelo-packages/public \
-  | sudo tee /usr/share/keyrings/porelo.asc > /dev/null
-echo "deb [signed-by=/usr/share/keyrings/porelo.asc] https://fuinorg.jfrog.io/artifactory/porelo-dist-deb snapshots main" \
-  | sudo tee /etc/apt/sources.list.d/porelo.list
-sudo apt update && sudo apt install porelo-frontend
-```
-
-### Fedora
-
-```bash
-sudo tee /etc/yum.repos.d/porelo.repo > /dev/null <<'REPO'
+sudo dnf install -y curl gnupg2
+curl -fsSL https://fuinorg.jfrog.io/artifactory/api/security/keypair/porelo-packages/public -o /tmp/porelo.asc \
+  && gpg --show-keys --with-colons /tmp/porelo.asc \
+  | grep -q '^fpr:::::::::BF27A2FA637F505CAFBE431768D19D175D904415:' \
+  && sudo install -m 644 /tmp/porelo.asc /etc/pki/rpm-gpg/RPM-GPG-KEY-porelo \
+  || echo "The key was not fetched or is not Porelo's, so none was stored." >&2
+sudo tee /etc/yum.repos.d/porelo.repo <<'EOF'
 [porelo]
 name=Porelo
+baseurl=https://fuinorg.jfrog.io/artifactory/porelo-dist-rpm/releases
+enabled=1
+gpgcheck=0
+repo_gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-porelo
+
+[porelo-snapshots]
+name=Porelo snapshots
 baseurl=https://fuinorg.jfrog.io/artifactory/porelo-dist-rpm/snapshots
 enabled=1
 gpgcheck=0
-REPO
+repo_gpgcheck=1
+gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-porelo
+EOF
 sudo dnf install porelo-frontend
 ```
 
-The repository's index is signed, not each package, so there is no package signature to check.
+`dnf` shows the key's fingerprint and asks whether to import it, once for each source. Answer yes only if it is
+`BF27A2FA637F505CAFBE431768D19D175D904415`.
 
 ## 2. Let work run on this computer
 
@@ -76,6 +100,8 @@ You want to watch what a task shows on its screen, or click in it yourself.
    sudo apt install tigervnc-viewer   # Ubuntu and Debian
    sudo dnf install tigervnc          # Fedora
    ```
+
+   RHEL 10 has no package of it. There *View* works only if you install TigerVNC's `vncviewer` another way.
 
 2. In *Work*, open the menu of the task's row and press *View*. The screen opens in a window of its own.
 3. Close that window, or press *Close the view* in the task's row. The task goes on working.
