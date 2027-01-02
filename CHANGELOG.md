@@ -27,6 +27,14 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- A plan runs without its deputy unless you switch it on. In a project whose work rules name a role for the deputy, the switch stands on a running plan's page, in the line above its picture, and in the dialog that releases a plan, where it is off each time the dialog opens. A plan no longer waits for its deputy: where the deputy is on but not running, the page says why. Update porelo-planner together with the window, since plans work only with matching versions of the two. After the planner's update the deputy of every running plan is off.
+- The head of the *Planning* board counts the open issues that are not on the project, and a press on the count scrolls to them.
+- A plan's assistant and its deputy each have a figure of their own, on the board, on the plan's page and in its picture.
+- The number of tasks proposed at a plan's release counts the tasks of its deputy and its assistant too, and says how many they are.
+- An agent keeps its color in a plan's picture as long as the plan exists.
+- Work that is done stays in a running plan's picture: a paler bar with a check mark over the time it was built, in its agent's row.
+- The list of a plan's stories stands in the plan's own order, and a story keeps its color when it moves.
+- A story whose last known end lies before one of its issues starts shows a dash in place of that end.
 - Wherever the window names a task that runs with less protection, it says so: in the lists, the emergency stop, the stop of a VM, held messages, the consoles, the gate and its reviews, pull requests, the dialogs of one task, the removal of a project, *Take Porelo off* and the notification of a task that asks. The words, or the sign that holds them, name what the task itself lacks and then what its machine lacks. A task whose runtime is not known is marked as well, and a push keeps its mark after its task is removed.
 - Before the first task under a weaker runtime starts on a machine, the window says once which runtime it is and what it does not protect: on the last page of *Start work*, in *Start agents*, in *Recreate*, and in a dialog before *Start again*. *Start again* and *Recreate* ask the machine for it first.
 - The details of a task whose container runtime was not recorded say that it is not known.
