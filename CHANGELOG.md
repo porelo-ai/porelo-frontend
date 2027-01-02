@@ -34,7 +34,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - An agent keeps its color in a plan's picture as long as the plan exists.
 - Work that is done stays in a running plan's picture: a paler bar with a check mark over the time it was built, in its agent's row.
 - The list of a plan's stories stands in the plan's own order, and a story keeps its color when it moves.
-- A story whose last known end lies before one of its issues starts shows a dash in place of that end.
+- A story whose last known end lies before one of its issues starts, or one of whose issues waits for your answer, shows a dash in place of that end. Such an issue says *waits for your answer* in the plan's picture.
 - Wherever the window names a task that runs with less protection, it says so: in the lists, the emergency stop, the stop of a VM, held messages, the consoles, the gate and its reviews, pull requests, the dialogs of one task, the removal of a project, *Take Porelo off* and the notification of a task that asks. The words, or the sign that holds them, name what the task itself lacks and then what its machine lacks. A task whose runtime is not known is marked as well, and a push keeps its mark after its task is removed.
 - Before the first task under a weaker runtime starts on a machine, the window says once which runtime it is and what it does not protect: on the last page of *Start work*, in *Start agents*, in *Recreate*, and in a dialog before *Start again*. *Start again* and *Recreate* ask the machine for it first.
 - The details of a task whose container runtime was not recorded say that it is not known.
@@ -303,7 +303,10 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
-- An analysis or a plan that stopped because the tokens its agents used could not be read says so. Before, the window said that its bound was reached.
+- An analysis or a plan that stopped because the tokens its agents used could not be read says so, and for a plan the window also says how it goes on: by another usage bound, once the model answers again. Before, the window said that its bound was reached.
+- Where *Start again* on a stopped story of the *Planning* board waits for another task of that story, the window says so. Before, it named only what had stopped the story.
+- The *Start work* dialog closes after a start that succeeded over a stopped issue, and the keys released in it are certified. Before, it stayed open and asked to start again.
+- Where a board lacks the text field *Plan*, the window no longer says that a project kept in a local directory keeps no plans.
 - Where your card is kept on this computer and the organization did not take it, such as for a person who may not push to its repository, the window names `porelo org join` on the organization's pages and what that command needs first. Before, *Add me* stayed there and was refused each time.
 - *Add a project* makes the project and its Git repository also where the Porelo organization's repository was chosen by an SSH address. Before, the window refused it, since it could not tell the forge from the address.
 - Where this computer's Porelo service is not running, *Add a project* says so and names `porelo setup`, which starts it. Before, it said only that the forge token handoff could not be confirmed.
