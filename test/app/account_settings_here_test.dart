@@ -41,4 +41,26 @@ void main() {
       expect(machineSettings.of(machineLimits.local ?? Machine.local().name), isNull, reason: '$answer');
     }
   });
+
+  // Harm: a daemon that answers while the program is asked loses what it gave, and every start is refused again.
+  test('what a daemon gave meanwhile stands, also where the program then fails', () async {
+    const given = AccountSettings(
+      certificateDays: 3,
+      cardDays: 30,
+      renewNoticeDays: 7,
+      askedAboutDays: 90,
+      keptDays: 60,
+    );
+    final here = machineLimits.local ?? Machine.local().name;
+    for (final answer in <Ran>[(code: 74, out: '', err: ''), (code: 0, out: settings(), err: '')]) {
+      machineSettings.forget(here);
+      await readAccountSettingsHere(
+        run: (program, arguments, {inDirectory, environment = const {}, input}) async {
+          machineSettings.keep(here, given);
+          return answer;
+        },
+      );
+      expect(machineSettings.of(here), given, reason: '$answer');
+    }
+  });
 }

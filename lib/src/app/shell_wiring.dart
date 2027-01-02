@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener, Listenable, Voi
 
 import 'package:porelo_frontend/client.dart';
 
+import '../wire/limit_factors.dart' show AccountSettings, machineSettings;
 import 'account_settings_here.dart';
 import 'agent_inventory.dart';
 import 'agent_sign_in.dart';
@@ -387,12 +388,25 @@ class ShellWiring {
 
   bool _settingsAsked = false;
 
-  /// Asks once for this account's settings where no daemon of this computer gives them, and again at a refresh.
+  /// Asks once for this account's settings where no daemon of this computer gives them, and again at a refresh: one
+  /// that is not there, or one that does not answer and never gave them. What waits for the daemon's limits goes on
+  /// waiting for one that may still answer.
   void _readSettingsHere() {
-    if (_settingsAsked || !machines.all.any(machines.lacksPorelo)) return;
+    if (_settingsAsked) return;
+    final none = machines.all.any(machines.lacksPorelo);
+    if (!none && !machines.all.any(_keepsItsSettingsBack)) return;
     _settingsAsked = true;
-    unawaited(readAccountSettingsHere().whenComplete(machines.settingsAskedWithoutPorelo));
+    final read = readAccountSettingsHere().whenComplete(() => _settingsReadHere = machineSettings.of(null));
+    unawaited(none ? read.whenComplete(machines.settingsAskedWithoutPorelo) : read);
   }
+
+  /// What the last read without a daemon kept, which a refresh reads again; what a daemon gave stands.
+  AccountSettings? _settingsReadHere;
+
+  bool _keepsItsSettingsBack(Machine machine) =>
+      machine.isThisComputer &&
+      machines.watching(machine)?.reachability == Reachability.unreachable &&
+      (!machineSettings.gave(machine.name) || identical(machineSettings.of(machine.name), _settingsReadHere));
 
   bool? _poreloWasHere;
 

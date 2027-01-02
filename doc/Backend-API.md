@@ -48,7 +48,8 @@ distribution that is this computer.
 - **An https address that is read over ssh alone** ends with 77, `reason` `address-needs-ssh` and the ssh form in
   `address`, null where Porelo cannot say it.
 - **The account's settings** come from `settings --json`, the values of the daemon's `accountSettings`, where this computer
-  has no Porelo. An answer that fails or cannot be read leaves none, and what needs a limit refuses.
+  has no Porelo, or one whose daemon does not answer and never gave them. An answer that fails or cannot be read leaves
+  none, and what needs a limit refuses.
 - **A change that needs the forge's API** ends without a vault with 77 and `vault-shut`; the window shows its words.
 
 ## A project's source, address and removal
