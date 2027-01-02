@@ -335,6 +335,49 @@ void main() {
     }
   });
 
+  // Harm: while its machine is away, a message of a weaker task reads as one that came through every protection.
+  testWidgets('a resolved message keeps the mark of its sender while its machine is not watched', (tester) async {
+    final state = await prepare(tester, locked: false);
+    try {
+      final machine = state.machines.all.last;
+      final backend = state.backends[machine.name]!;
+      backend.heldForAPerson.add(
+        HeldMessage.from(
+          said(contract.HeldMessage.fromJson, {
+            'task': 'alpha',
+            'message': 'held.json',
+            'standing': 'held',
+            'direction': 'out',
+            'weaker': true,
+            'runtime': 'microsandbox',
+            'lacks': ['gate'],
+          }),
+        ),
+      );
+      await state.machines.of(machine).mailboxes.refresh();
+      await World.settle(tester);
+      backend.heldForAPerson.clear();
+      await state.machines.of(machine).mailboxes.refresh();
+      await World.settle(tester);
+      final mark = find.descendant(
+        of: find.byKey(const Key('recently-resolved')),
+        matching: find.byIcon(Icons.gpp_maybe_outlined),
+      );
+      expect(mark, findsOneWidget, reason: 'the message says itself what its sender lacked');
+      // Listed and not watched, as while it reconnects.
+      final away = Completer<void>();
+      final back = state.machines.whileTakenOff([machine], () => away.future);
+      await World.settle(tester);
+      expect(state.machines.watching(machine), isNull);
+      expect(mark, findsOneWidget, reason: 'what was recorded does not depend on the machine');
+      away.complete();
+      await World.settle(tester);
+      await back;
+    } finally {
+      await state.dispose();
+    }
+  });
+
   // Harm: a narrow row can hide who writes or target another machine when the person decides.
   testWidgets('a message row at 390 keeps its own machine names and one reachable decision action', (tester) async {
     const taskName = 'porelo-example-a-task-with-a-long-name';

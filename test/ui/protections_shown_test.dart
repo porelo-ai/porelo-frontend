@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +10,7 @@ import 'package:porelo_contracts_daemon/gate.dart' as gate;
 import 'package:porelo_contracts_daemon/messaging.dart' as messaging;
 import 'package:porelo_contracts_daemon/task_control.dart' as contract;
 import 'package:porelo_frontend/client.dart';
+import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 import 'package:porelo_frontend/src/app/project_forge.dart' show waitingChangesOn;
@@ -45,6 +47,7 @@ import '../support/entry_process.dart';
 import '../support/expand_list_rows.dart';
 import '../support/said.dart';
 import '../support/take_off_answers.dart';
+import '../support/lima.dart';
 
 const _shell = 'porelo-checkout-shell';
 const _second = Machine(name: 'elsewhere', socketPath: '/unused/elsewhere.sock');
@@ -982,35 +985,54 @@ void main() {
   }
 
   // Harm: the last look at the tasks of a machine before Porelo goes shows a weaker one as any other.
-  testWidgets('taking Porelo off a machine marks the weaker of the tasks that run there', (tester) async {
-    await _start(tester);
-    World.elsewhere.publish([_task(_running.weaker, _weaker), _task(_running.beside, _ordinary)]);
-    await World.machines.add(
+  for (final (kind, machine) in [
+    (
+      'a machine',
       const Machine(
         name: 'elsewhere',
         socketPath: '/unused/elsewhere.sock',
         host: 'runner@elsewhere.example.org',
         remoteSocket: '/run/user/1000/porelo/porelod.sock',
       ),
-    );
-    await World.settle(tester);
-    World.startAsRoot = (command) async => EntryProcess(command)
-      ..rawLine(
-        takeOffAnswer(
-          blocks: [
-            for (final task in [_running.weaker, _running.beside])
-              '{"kind":"task","account":"runner","name":"${_short(task)}"}',
-          ].join(','),
-        ),
-      )
-      ..end(0);
-    await toTheMachinesPage(tester, 'elsewhere');
-    await World.tapInView(tester, 'machine.takeDown');
-    for (final task in [_running.weaker, _running.beside]) {
-      expect(_in(_dialog, find.textContaining('task ${_short(task)}')), findsOneWidget);
-    }
-    expect(_said(tester, _dialog).single, allOf(contains(_gate), contains(_egress)));
-  });
+    ),
+    // Its account stands apart from its address.
+    ('a Lima VM', Machine.lima(name: 'elsewhere', vm: 'elsewhere', hostKey: FakeLima.key, account: 'runner')),
+  ]) {
+    testWidgets('taking Porelo off $kind marks the weaker of the tasks that run there', (tester) async {
+      if (machine.isLima) {
+        final before = desk;
+        desk = MacDesk({...Platform.environment, 'HOME': '/Users/alice', 'XDG_CACHE_HOME': '/Users/alice/.cache'});
+        addTearDown(() => desk = before);
+        // No Porelo in Lima's own account, or the window lists the VM under that one.
+        World.lima =
+            (FakeLima()
+                  ..vms = {machine.vm: 'Running'}
+                  ..withPorelo = {})
+                .lima;
+        addTearDown(() => World.lima = null);
+      }
+      await _start(tester);
+      World.elsewhere.publish([_task(_running.weaker, _weaker), _task(_running.beside, _ordinary)]);
+      await World.machines.add(machine);
+      await World.settle(tester);
+      World.startAsRoot = (command) async => EntryProcess(command)
+        ..rawLine(
+          takeOffAnswer(
+            blocks: [
+              for (final task in [_running.weaker, _running.beside])
+                '{"kind":"task","account":"runner","name":"${_short(task)}"}',
+            ].join(','),
+          ),
+        )
+        ..end(0);
+      await toTheMachinesPage(tester, 'elsewhere');
+      await World.tapInView(tester, 'machine.takeDown');
+      for (final task in [_running.weaker, _running.beside]) {
+        expect(_in(_dialog, find.textContaining('task ${_short(task)}')), findsOneWidget);
+      }
+      expect(_said(tester, _dialog).single, allOf(contains(_gate), contains(_egress)));
+    });
+  }
 
   // Harm: a person merges the work of a task nobody could hold at a gate, as if it had passed one.
   testWidgets('a pull request is marked by the trailer of its commit alone', (tester) async {
