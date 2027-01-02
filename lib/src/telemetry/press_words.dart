@@ -911,6 +911,7 @@ abstract final class PressWords {
     'organization-host-port',
     'organization-host-web-port',
     'organization-https-word',
+    'organization-join-command',
     'organization-key',
     'organization-machine',
     'organization-member-role',
