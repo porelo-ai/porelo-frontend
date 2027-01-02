@@ -303,6 +303,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Where your card is kept on this computer and the organization did not take it, such as for a person who may not push to its repository, the window names `porelo org join` on the organization's pages and what that command needs first. Before, *Add me* stayed there and was refused each time.
 - *Add a project* makes the project and its Git repository also where the Porelo organization's repository was chosen by an SSH address. Before, the window refused it, since it could not tell the forge from the address.
 - A plan's picture opens with its work over the whole width. Before, a promised end or time limit hours later squeezed the work together; it is now found by scrolling.
 - The logs of two tasks of the same name on two machines are kept apart. Before, opening the second one showed the first one's lines.

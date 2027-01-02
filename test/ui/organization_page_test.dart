@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +10,7 @@ import 'package:porelo_frontend/src/app/commands.dart';
 import 'package:porelo_frontend/src/app/host_progress.dart';
 import 'package:porelo_frontend/src/app/host_runs.dart';
 import 'package:porelo_frontend/src/app/host_session.dart';
+import 'package:porelo_frontend/src/app/identity.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/ui/command_menu.dart';
 import 'package:porelo_frontend/src/ui/filtered_list_section.dart';
@@ -113,6 +115,46 @@ class _Checking extends FixtureOrganization implements FoundingChecks {
     ];
   }
 }
+
+/// Keeps the card on this computer and files it nowhere, as Porelo does for a person who may not push.
+class _RefusesTheCard extends FixtureOrganization {
+  _RefusesTheCard(super.view, {super.keys});
+
+  bool kept = false;
+
+  @override
+  Future<void> apply(OrganizationWrite write) async {
+    kept = true;
+    throw const OrganizationRefused("the organization's repository did not take the change", reason: 'cannot-say');
+  }
+}
+
+const _keptCard = {
+  'login': 'nora',
+  'name': 'Nora',
+  'email': null,
+  'fingerprint': 'SHA256:mine',
+  'key': 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKn6IPaRukSTWN/i3bjSm8ARCGDymgqyDGgVDZ2gFjrF',
+  'created': '2026-10-31',
+  'expires': '2026-11-30',
+  'predecessor': null,
+  'card': 'login: "nora"\n',
+  'agent': 'holds',
+  'agent_holds_key': true,
+  'revoked': false,
+  'card_refused': null,
+  'organization': [
+    {
+      'address': 'ssh://forge.example.org:222/acme/access.git',
+      'filed': 'absent',
+      'revision': '9d0fcc5',
+      'may_file': true,
+      'who_may': <Object?>[],
+    },
+  ],
+  'forge': null,
+  'pending': <Object?>[],
+};
 
 void main() {
   // Harm: a row added above takes the open menu's row away from it, and what the person came for cannot be pressed.
@@ -1016,6 +1058,57 @@ void main() {
       expect(fixture.writes.single.change, OrganizationChange.addCard);
       expect(fixture.writes.single.input['key'], 'SHA256:second');
     });
+
+    // Harm: a card that could not be filed is asked for again and refused each time, and nothing says what does work.
+    for (final section in [OrganizationSection.people, OrganizationSection.owners]) {
+      testWidgets('a refused card names the command where it was asked for, on ${section.label}', (tester) async {
+        // The page's own read of the card still runs when the refusal comes.
+        final firstRead = Completer<void>();
+        var reads = 0;
+        tester.view.physicalSize = const Size(1280, 800);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final fixture = _RefusesTheCard(
+          organizationFor('', persons: const []),
+          keys: const [OrganizationKey(fingerprint: 'SHA256:mine', vouched: true)],
+        );
+        final organization = Organization(fixture);
+        addTearDown(organization.dispose);
+        final identity = IdentityModel(
+          Identity(
+            run: (program, arguments, {inDirectory, environment = const {}, input}) async {
+              final kept = fixture.kept;
+              if (reads++ == 0) await firstRead.future;
+              return kept
+                  ? (code: 0, out: jsonEncode(_keptCard), err: '')
+                  : (code: 65, out: jsonEncode({'reason': 'no-identity', 'words': 'no card is kept here'}), err: '');
+            },
+          ),
+        );
+        addTearDown(identity.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: OrganizationPage(section: section, organization: organization, identity: identity),
+            ),
+          ),
+        );
+        await World.settle(tester);
+        expect(find.text('porelo org join'), findsNothing);
+        await pressOrganizationAction(tester, 'addCard');
+        await tester.enterText(find.byKey(const Key('organization-card-login')), 'nora');
+        await tester.enterText(find.byKey(const Key('organization-card-name')), 'Nora');
+        await World.settle(tester);
+        await tester.tap(find.byKey(const Key('organization-confirm')));
+        await World.settle(tester);
+        firstRead.complete();
+        await World.settle(tester);
+        expect(find.text('You are not in acme yet'), findsOneWidget);
+        expect(find.textContaining('this window cannot file it'), findsOneWidget);
+        expect(find.text('porelo org join'), findsOneWidget);
+        expect(_action('addCard'), findsNothing);
+      });
+    }
 
     group('accepting a new card', () {
       const key = 'AAAAC3NzaC1lZDI1NTE5AAAAIKn6IPaRukSTWN/i3bjSm8ARCGDymgqyDGgVDZ2gFjrF';

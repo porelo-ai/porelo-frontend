@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart' show sha256;
 import 'package:material_ui/material_ui.dart';
 import 'package:porelo_host/porelo_host.dart' show checkHostName;
 
+import '../app/desk.dart';
 import '../app/this_computer.dart';
 import '../app/host_runs.dart' show HostPreparation;
 import '../app/commands.dart';
@@ -18,6 +19,7 @@ import 'choice_field.dart';
 import 'expandable_list_row.dart';
 import '../client/models.dart' show defaultProject;
 import 'command_menu.dart';
+import 'command_to_copy.dart';
 import 'identity_view.dart';
 import 'filtered_list_section.dart';
 import '../app/project_getting.dart';
@@ -193,11 +195,51 @@ class _OrganizationPageState extends State<OrganizationPage> {
     unawaited(widget.section == OrganizationSection.projects ? _readProjectsAgain() : widget.organization.refresh());
     final identity = widget.identity;
     if (identity != null && !identity.busy) unawaited(identity.load());
+    identity?.addListener(_readMyCardWhenIdle);
+    _writing = widget.organization.busy;
+    widget.organization.addListener(_afterAWrite);
+  }
+
+  @override
+  void dispose() {
+    widget.identity?.removeListener(_readMyCardWhenIdle);
+    widget.organization.removeListener(_afterAWrite);
+    super.dispose();
+  }
+
+  bool _writing = false;
+
+  // Whether the card is to be read once more, where another read still ran when it was wanted.
+  bool _cardToRead = false;
+
+  void _readMyCardWhenIdle() {
+    final identity = widget.identity;
+    if (!_cardToRead || identity == null || identity.busy) return;
+    _cardToRead = false;
+    unawaited(identity.load());
+  }
+
+  /// A card the organization did not take is kept on this computer all the same, which the notice beside *Add me* says.
+  void _afterAWrite() {
+    final ended = _writing && !widget.organization.busy;
+    _writing = widget.organization.busy;
+    if (!ended || widget.organization.view?.myCard != null) return;
+    _cardToRead = true;
+    _readMyCardWhenIdle();
   }
 
   @override
   void didUpdateWidget(OrganizationPage old) {
     super.didUpdateWidget(old);
+    if (old.identity != widget.identity) {
+      old.identity?.removeListener(_readMyCardWhenIdle);
+      widget.identity?.addListener(_readMyCardWhenIdle);
+    }
+    if (old.organization != widget.organization) {
+      old.organization.removeListener(_afterAWrite);
+      _writing = widget.organization.busy;
+      widget.organization.addListener(_afterAWrite);
+    }
     // A Refresh of the window reads the organization itself; the numbers are read here.
     if (old.refresh != widget.refresh && widget.section == OrganizationSection.projects) {
       unawaited(widget.organization.countRepositories());
@@ -209,7 +251,7 @@ class _OrganizationPageState extends State<OrganizationPage> {
     final organization = widget.organization;
     return ListenableBuilder(
       // The connections too: what a machine says of a project waiting for its token is said on its row.
-      listenable: Listenable.merge([organization, ?widget.connections]),
+      listenable: Listenable.merge([organization, ?widget.connections, ?widget.identity]),
       builder: (context, _) {
         final view = organization.view;
         // Not lazy: an explanation being read stays open, and the warning can reach the owners.
@@ -415,7 +457,11 @@ class _OrganizationPageState extends State<OrganizationPage> {
   List<Widget> _organization(BuildContext context, Organization organization, OrganizationView view) {
     void show(Widget dialog) => unawaited(showDialog<void>(context: context, builder: (_) => dialog));
     return [
-      if (view.myCard == null) _NoCard(view: view, onAdd: () => show(_KeyDialog(organization, adding: true))),
+      if (view.myCard == null)
+        if (widget.identity?.card case final kept? when !kept.revoked)
+          _CardNotFiled(view: view)
+        else
+          _NoCard(view: view, onAdd: () => show(_KeyDialog(organization, adding: true))),
       if (view.stale)
         Text(
           key: const Key('organization-stale'),
@@ -1307,6 +1353,54 @@ class _NoCard extends StatelessWidget {
             ),
           ),
           FilledButton(key: const ValueKey('organization.addCard'), onPressed: onAdd, child: const Text('Add me')),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The person's card is kept on this computer and not in the organization: Porelo makes no second one, so what files
+/// or proposes the kept one is named in place of *Add me*.
+class _CardNotFiled extends StatelessWidget {
+  const _CardNotFiled({required this.view});
+
+  final OrganizationView view;
+
+  /// Where a terminal reaches the Porelo of this computer, which holds the card.
+  static String get _where => desk.isWindows
+      ? 'a terminal of your WSL distribution'
+      : desk.isMac
+      ? 'a terminal of your Lima VM'
+      : 'a terminal';
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(Space.normal),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.person_add_outlined),
+          const SizedBox(width: Space.normal),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('You are not in ${view.name} yet', style: Theme.of(context).textTheme.titleSmall),
+                Text(
+                  'Your card is kept on this computer, but this window cannot file it. Run this command in $_where: '
+                  'it files your card, or proposes it to an Organization Admin.',
+                ),
+                const SizedBox(height: Space.small),
+                const CommandToCopy(command: 'porelo org join', textKey: Key('organization-join-command')),
+                const SizedBox(height: Space.small),
+                Text(
+                  'On a new computer it first needs a Porelo-Vault, which “porelo vault init” makes, and in it your token '
+                  'for ${view.vouchedBy}.',
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     ),
