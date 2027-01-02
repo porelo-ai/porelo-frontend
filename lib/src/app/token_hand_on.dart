@@ -10,6 +10,7 @@ import 'host_token_sources.dart';
 import 'machines.dart';
 import 'keystore.dart';
 import 'organization_source.dart';
+import 'tunnel.dart' show ConnectToSocket, SocketProbe, connectToSocket, probeSocket;
 import 'vault.dart';
 
 /// The host of a block's bare https origin, refused before any credential is touched.
@@ -37,7 +38,10 @@ typedef TypeToken = Future<bool> Function(Machine machine, CredentialInstance in
 /// Hands tokens on using the existing vault and host steps, with questions supplied by the caller.
 class TokenHandOns {
   /// Uses this computer's vault; injected dependencies remain owned by the caller.
-  TokenHandOns({this.localBackend, this.deviceKeys, this.signIn});
+  TokenHandOns({this.localBackend, this.deviceKeys, this.signIn, this.connect = connectToSocket});
+
+  /// Connects to the service's own socket where it did not answer, to tell a stopped one from any other failure.
+  final ConnectToSocket connect;
 
   /// Runs a forge's sign-in on this computer's machine in a terminal, answering whether it ended well, or null where
   /// the person chose to paste a token instead, which `askFirst` lets them; null as a whole where none can be run, and
@@ -144,7 +148,21 @@ class TokenHandOns {
     final vault = Vault(keys: deviceKeys ?? PlatformDeviceKeyStore());
     try {
       _checkHere(stillHere);
-      await backend.open();
+      try {
+        await backend.open();
+      } on Disconnected catch (lost) {
+        // A VM's socket here is this window's forward, whose absence says nothing of the service.
+        if (machine.isLima ||
+            lost.reason != DisconnectionReason.socketUnavailable ||
+            await probeSocket(machine.socketPath, connect) != SocketProbe.nobody) {
+          rethrow;
+        }
+        throw const OrganizationRefused(
+          "This computer's Porelo service is not running, so no forge token was handed over. "
+          'Run “porelo setup” in a terminal, which starts it, then try again.',
+          answered: false,
+        );
+      }
       _checkHere(stillHere);
       await vault.lookAt(backend, machine.name);
       if (!stillHere()) throw const OrganizationRefused('The forge token handoff was canceled.');

@@ -1,17 +1,21 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:porelo_frontend/client.dart';
+import 'package:porelo_frontend/src/app/desk.dart';
 import 'package:porelo_frontend/src/app/device_key.dart';
 import 'package:porelo_frontend/src/app/fleet_backend.dart';
 import 'package:porelo_frontend/src/app/host_token_sources.dart';
 import 'package:porelo_frontend/src/app/organization_source.dart';
 import 'package:porelo_frontend/src/app/token_hand_on.dart';
+import 'package:porelo_frontend/src/app/tunnel.dart' show ConnectToSocket, connectToSocket;
 import 'package:porelo_frontend/src/app/vault.dart';
 import 'package:porelo_frontend/src/app/machines.dart';
 
 import '../features/support/world.dart' show FakeBackend;
 import '../features/support/credentials.dart' show checkingAmong;
+import '../support/lima.dart' show FakeLima;
 
 const _host = 'forge.example.org';
 const _id = 'token-forge-example-org';
@@ -405,6 +409,39 @@ void main() {
     expect(flow.calls, ['open']);
   });
 
+  // Harm: a person whose service is stopped is told nothing to do, or one whose service runs is sent to start it.
+  for (final (how, reason, errno, inAVm, stopped) in [
+    ('no socket is there', DisconnectionReason.socketUnavailable, 2, false, true),
+    ('its socket refuses', DisconnectionReason.socketUnavailable, 111, false, true),
+    ('its socket may not be opened', DisconnectionReason.socketUnavailable, 13, false, false),
+    ('it did not answer in time', DisconnectionReason.timedOut, 2, false, false),
+    ("the forward to a Mac's VM is missing", DisconnectionReason.socketUnavailable, 2, true, false),
+  ]) {
+    test('the command that starts the service is named ${stopped ? '' : 'never '}where $how', () async {
+      if (inAVm) {
+        final before = desk;
+        desk = MacDesk({'HOME': '/Users/alice'});
+        Machine.thisComputersVm = Machine.lima(name: 'build', vm: 'work', hostKey: FakeLima.key);
+        addTearDown(() {
+          desk = before;
+          Machine.thisComputersVm = null;
+        });
+      }
+      flow.backend.openFailure = Disconnected('cannot reach it', reason: reason);
+      flow.connect = (_) => Future.error(SocketException('no', osError: OSError('no', errno)));
+      final names = contains('porelo setup');
+      await expectLater(
+        flow.run(),
+        throwsA(
+          isA<OrganizationRefused>()
+              .having((e) => e.words, 'words', stopped ? names : isNot(names))
+              .having((e) => e.answered, 'answered', false),
+        ),
+      );
+      expect(flow.calls, ['open']);
+    });
+  }
+
   // Harm: an exception in a question or in the terminal falls through to the write.
   for (final stage in ['unlock', 'check', 'type']) {
     test('an exception during $stage prevents every later step', () async {
@@ -769,6 +806,9 @@ void main() {
 class _ForgeFlow {
   final calls = <String>[];
 
+  /// How the service's own socket takes a connection.
+  ConnectToSocket connect = connectToSocket;
+
   /// The commands a token was typed at.
   final puts = <List<String>>[];
   late final backend = _Backend(this);
@@ -803,6 +843,7 @@ class _ForgeFlow {
     final service = TokenHandOns(
       localBackend: backend,
       deviceKeys: MemoryDeviceKeyStore(),
+      connect: connect,
       signIn: signInEnds == null
           ? null
           : (machine, command, {required askFirst}) async {
