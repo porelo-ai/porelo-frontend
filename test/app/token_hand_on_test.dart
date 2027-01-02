@@ -270,6 +270,44 @@ void main() {
     });
   }
 
+  // Harm: Porelo names an organization's address without its user, and the person's own forge is refused for it; or the
+  // token is asked for at the ssh address, where Porelo takes a key alone, and is never found though it was stored.
+  for (final (address, destination) in [
+    ('ssh://$_host:2222/acme/access.git', 'https://$_host/acme/access.git'),
+    ('$_host:acme/access.git', 'https://$_host/acme/access.git'),
+    ('ssh://git@$_host:2222/acme/access.git', 'https://$_host/acme/access.git'),
+    ('git@$_host:acme/access.git', 'https://$_host/acme/access.git'),
+    ('ssh://other.example.org:2222/acme/access.git', 'https://other.example.org/acme/access.git'),
+  ]) {
+    test('an ssh address asks for the token of the forge it names alone: $address', () async {
+      await flow.run(address: address);
+      expect(flow.backend.needs.map((need) => need.address).toSet(), {destination});
+    });
+  }
+
+  // Harm: the token of one forge is handed on for an address that names another.
+  for (final (address, other) in [
+    ('ssh://other.example.org:2222/acme/access.git', 'other.example.org/'),
+    ('https://$_host:8443/acme/access.git', '$_host:8443/'),
+  ]) {
+    test('an address of another host or port gets no token of this forge: $address', () async {
+      flow.backend.theRecords = [_vaultToken];
+      flow.accepted = false;
+      await expectLater(flow.run(address: address), throwsA(isA<OrganizationRefused>()));
+      expect(flow.calls, [..._read, 'check', 'type']);
+      expect(flow.puts.single.join(' '), contains('@https://$other'));
+    });
+  }
+
+  // Harm: a user other than git's, which may be a credential, is passed on as part of an address.
+  test('an ssh address with another user is refused before access', () async {
+    await expectLater(
+      flow.run(address: 'ssh://private-word@$_host:2222/acme/access.git'),
+      throwsA(isA<OrganizationRefused>().having((e) => e.words, 'words', isNot(contains('private-word')))),
+    );
+    expect(flow.calls, isEmpty);
+  });
+
   // Harm: a forge on a port of its own is asked about as the one without it, and its token stored for that one.
   test('a chosen adapter keeps the port of an https address', () async {
     await flow.run(address: 'https://$_host:8443/acme/access.git', forgeAdapter: 'forgejo');
@@ -902,8 +940,11 @@ class _Backend extends FakeBackend {
     if (need.instance.isEmpty && fitting.length > 1) {
       return CredentialChecked(outcome: 'INSTANCE_AMBIGUOUS', detail: 'the adapters ${fitting.join(' and ')} both fit');
     }
+    // An https address keeps its port; an ssh one says nothing of the web's.
+    final asked = Uri.parse(need.address);
+    final port = asked.scheme == 'https' && asked.hasPort ? ':${asked.port}' : '';
     final at = need.instance.isEmpty
-        ? CredentialInstance(adapter: fitting.single, address: _instance.address)
+        ? CredentialInstance(adapter: fitting.single, address: 'https://${asked.host}$port/')
         : need.instance;
     final found = theRecords
         .where(
@@ -914,7 +955,10 @@ class _Backend extends FakeBackend {
     if (found.length > 1) {
       return CredentialChecked(outcome: 'COLLIDES', instance: at, collidesWith: [for (final each in found) each.id]);
     }
-    if (found.isEmpty) return CredentialChecked(outcome: 'NO_CREDENTIAL', instance: at);
+    // At an ssh address git takes a key alone, so no token answers there.
+    if (found.isEmpty || (asked.scheme == 'ssh' && need.kind == 'token')) {
+      return CredentialChecked(outcome: 'NO_CREDENTIAL', instance: at);
+    }
     return CredentialChecked(
       outcome: found.single.present ? 'READY' : 'MISSING_VALUE',
       instance: at,

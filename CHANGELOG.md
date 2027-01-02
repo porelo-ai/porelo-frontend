@@ -303,6 +303,7 @@ follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- *Add a project* makes the project and its Git repository also where the Porelo organization's repository was chosen by an SSH address. Before, the window refused it, since it could not tell the forge from the address.
 - A plan's picture opens with its work over the whole width. Before, a promised end or time limit hours later squeezed the work together; it is now found by scrolling.
 - The logs of two tasks of the same name on two machines are kept apart. Before, opening the second one showed the first one's lines.
 - *Start work* on the *Planning* board names an installed agent that cannot be used, such as one whose adapter is too old, with the reason, and starts the work with any other agent. One such agent kept the whole work from starting.

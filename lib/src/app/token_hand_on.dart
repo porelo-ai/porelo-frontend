@@ -72,7 +72,8 @@ class TokenHandOns {
     final String destination;
     final String origin;
     try {
-      final scp = RegExp(r'^git@([^:]+):[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$').firstMatch(repository);
+      // Porelo names an organization's address without its user, so an ssh address may come without git's.
+      final scp = RegExp(r'^(?:git@)?([^:/@]+):[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$').firstMatch(repository);
       final uri = scp == null ? Uri.tryParse(repository) : null;
       if (scp == null &&
           (uri == null ||
@@ -81,12 +82,17 @@ class TokenHandOns {
               !RegExp(r'^/[A-Za-z0-9][A-Za-z0-9._-]{0,99}/[A-Za-z0-9][A-Za-z0-9._-]{0,99}/?$').hasMatch(uri.path) ||
               uri.hasQuery ||
               uri.hasFragment ||
-              (uri.scheme == 'https' ? uri.userInfo.isNotEmpty : uri.userInfo != 'git'))) {
+              (uri.userInfo.isNotEmpty && (uri.scheme == 'https' || uri.userInfo != 'git')))) {
         throw const FormatException();
       }
       address = forgeAddress(scp?.group(1) ?? uri!.host);
-      // The machine maps the repository's own address to its instance, its port and scheme included.
-      destination = scp == null ? repository : 'ssh://git@$address/${repository.split(':').last}';
+      // The machine maps the repository's own address to its instance, its port and scheme included. At an ssh address
+      // it takes a key alone, so a token is asked for at the forge's web address.
+      destination = scp != null
+          ? 'https://$address/${repository.split(':').last}'
+          : uri!.scheme == 'ssh'
+          ? 'https://$address${uri.path}'
+          : repository;
       // As the machine maps it: an https address keeps its port, and an ssh one says nothing of the web's.
       origin = uri != null && uri.scheme == 'https' && uri.hasPort
           ? 'https://$address:${uri.port}/'
